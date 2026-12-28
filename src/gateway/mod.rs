@@ -176,6 +176,8 @@ pub struct Gateway {
     pub sessions: DashMap<String, Arc<SessionHandle>>,
     pub changed: tokio::sync::watch::Sender<u64>,
     reload_lock: tokio::sync::Mutex<()>,
+    /// Held while a discovery is stored and published, so nobody is told "done" before the new table is in use.
+    store_lock: tokio::sync::Mutex<()>,
     slots: ArcSwap<(u32, Arc<Semaphore>)>,
     waiting: AtomicU32,
     pub rejected: AtomicU64,
@@ -214,6 +216,7 @@ impl Gateway {
             sessions: DashMap::new(),
             changed: tokio::sync::watch::channel(0).0,
             reload_lock: Default::default(),
+            store_lock: Default::default(),
             slots: ArcSwap::from_pointee((max, Arc::new(Semaphore::new(max as usize)))),
             waiting: AtomicU32::new(0),
             rejected: AtomicU64::new(0),
@@ -457,6 +460,7 @@ impl Gateway {
     pub async fn discover(self: &Arc<Self>, id: &str) -> Result<usize> {
         let up = self.server(id).context("server not found")?.up.clone();
         let d = up.discover().await?;
+        let _one = self.store_lock.lock().await;
         let now = now_ms();
         let mut changed = false;
         let mut tx = crate::db::write(&self.shared.db).await?;

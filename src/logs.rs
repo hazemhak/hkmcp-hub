@@ -183,6 +183,8 @@ impl Visit for Fields {
                 let _ = write!(self.message, "{v:?}");
             }
             "server" => self.server = Some(format!("{v:?}").trim_matches('"').to_string()),
+            // Where a dependency's message comes from in its source.
+            n if n.starts_with("log.") => {}
             n => {
                 let _ = write!(self.rest, " {n}={v:?}");
             }

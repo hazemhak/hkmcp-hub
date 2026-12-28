@@ -144,8 +144,14 @@ impl Hub {
         };
         let s = self.settings.load();
         let host = crate::net::tls::local_ip().map_or("localhost".into(), |i| i.to_string());
+        // Inside a container the address and port are not the ones people use.
+        let docker = std::env::var_os("HKMCP_DOCKER").is_some();
+        let host = if docker { "localhost".into() } else { host };
         // Printed, not logged: log files and the live log view must not hold it.
         eprintln!("\n  Finish setup in your browser:\n  http://{host}:{}/setup?token={token}\n", s.network.port);
+        if docker {
+            eprintln!("  From another computer, use this machine's address instead of localhost.\n");
+        }
         *self.auth.setup_token.lock().unwrap() = Some(token);
         Ok(())
     }

@@ -26,9 +26,11 @@
     <!-- The program knows how to create its service with a restricted account and private data folder. -->
     <CustomAction Id="AddService" FileKey="HubExe" ExeCommand="install" Execute="deferred" Impersonate="no" Return="check"/>
     <CustomAction Id="RemoveService" FileKey="HubExe" ExeCommand="uninstall" Execute="deferred" Impersonate="no" Return="ignore"/>
+    <CustomAction Id="UndoService" FileKey="HubExe" ExeCommand="uninstall" Execute="rollback" Impersonate="no" Return="ignore"/>
     <InstallExecuteSequence>
       <Custom Action="RemoveService" Before="RemoveFiles">Installed AND REMOVE="ALL"</Custom>
-      <Custom Action="AddService" After="InstallFiles">NOT REMOVE</Custom>
+      <Custom Action="UndoService" After="InstallFiles">NOT Installed</Custom>
+      <Custom Action="AddService" After="UndoService">NOT REMOVE</Custom>
     </InstallExecuteSequence>
   </Product>
 </Wix>

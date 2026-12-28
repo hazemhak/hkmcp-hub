@@ -73,7 +73,7 @@ docker compose up -d --build
 docker compose logs hkmcp-hub
 ```
 
-The log shows the setup address. Data is in the volume `hkmcp-data`. The image includes Node.js and uv for
+The log shows the setup address. From another computer, replace `localhost` in it with the address of the Docker machine. Data is in the volume `hkmcp-data`. The image includes Node.js and uv for
 MCP servers from npm and PyPI.
 
 - **Port.** The dashboard cannot change Docker's port mapping. If you change the port in the dashboard, change

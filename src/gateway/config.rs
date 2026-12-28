@@ -245,6 +245,30 @@ pub fn package_of(command: &str, args: &[String]) -> Option<String> {
     }
 }
 
+/// Every package the command would install, for the allowlist.
+fn packages_of(command: &str, args: &[String]) -> Vec<String> {
+    let mut found: Vec<String> = package_of(command, args).into_iter().collect();
+    let more: &[&str] = match program(command).as_str() {
+        "npx" => &["-p", "--package"],
+        "uvx" => &["--from", "--with", "--with-editable", "-w"],
+        "uv" => {
+            // `uv tool run <package>` is the long form of uvx.
+            if let Some(i) = args.windows(2).position(|w| w[0] == "tool" && w[1] == "run") {
+                found.extend(packages_of("uvx", &args[i + 2..]));
+            }
+            &["--with", "--with-editable", "-w"]
+        }
+        _ => &[],
+    };
+    for (i, a) in args.iter().enumerate() {
+        let (k, v) = a.split_once('=').map_or((a.as_str(), args.get(i + 1).map(String::as_str)), |(k, v)| (k, Some(v)));
+        if more.contains(&k) {
+            found.extend(v.unwrap_or("").split(',').filter_map(|p| package_of("npx", &[p.trim().to_string()])));
+        }
+    }
+    found
+}
+
 /// `docker run` flags this hub accepts, with whether they take a value.
 const DOCKER_FLAGS: &[(&str, bool)] = &[
     ("-i", false),
@@ -397,16 +421,45 @@ fn check_inline_code(program_name: &str, args: &[String]) -> Result<()> {
         return Ok(());
     }
     let bad: &[&str] = match program {
-        "node" => &["-e", "--eval", "-p", "--print", "-pe", "-r", "--require", "--import", "--inspect", "--inspect-brk"],
+        "node" => &["-e", "--eval", "-p", "--print", "-pe", "-r", "--require", "--import", "--loader", "--experimental-loader", "--inspect", "--inspect-brk"],
         "python" | "python3" => &["-c"],
-        "npx" => &["-c", "--call", "--shell", "--script-shell"],
         _ => &[],
     };
-    for a in args {
-        if !a.starts_with('-') {
+    // Options followed by a value, which must not be taken for the program's own name.
+    let with_value: &[&str] = match program {
+        "node" => &["-C", "--conditions", "--env-file", "--env-file-if-exists", "--title", "--test-reporter"],
+        "python" | "python3" => &["-W", "-X", "--check-hash-based-pycs"],
+        "npx" => &["-p", "--package", "--registry", "--cache"],
+        _ => &[],
+    };
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        if !a.starts_with('-') || a == "--" {
             break;
         }
+        if with_value.contains(&a.as_str()) {
+            args.next();
+            continue;
+        }
         let key = a.split('=').next().unwrap_or(a);
+        // npx accepts shortened options and guesses which ones have a value, so only known ones pass.
+        const NPX: &[&str] = &[
+            "-y",
+            "--yes",
+            "-q",
+            "--quiet",
+            "--silent",
+            "--package",
+            "--registry",
+            "--cache",
+            "--offline",
+            "--prefer-offline",
+            "--prefer-online",
+            "--ignore-scripts",
+        ];
+        if program == "npx" && !NPX.contains(&key) {
+            bail!("the npx option {key} is not allowed before the package name");
+        }
         if bad.contains(&key) || (program.starts_with("python") && a.starts_with("-c")) {
             bail!("{program} {key} runs code from the command line and is not allowed");
         }
@@ -416,7 +469,7 @@ fn check_inline_code(program_name: &str, args: &[String]) -> Result<()> {
 
 /// Variables that would let configuration inject code into an otherwise allowed program.
 const BLOCKED_ENV: &[&str] =
-    &["LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "PYTHONSTARTUP", "BASH_ENV", "ENV", "PATH", "HKMCP_MASTER_KEY"];
+    &["NODE_OPTIONS", "PYTHONSTARTUP", "BASH_ENV", "ENV", "PATH", "HKMCP_MASTER_KEY", "NPM_CONFIG_SCRIPT_SHELL", "NPM_CONFIG_NODE_OPTIONS"];
 
 /// Checks everything that decides whether this configuration may run at all.
 pub fn validate(kind: Kind, cfg: &ServerConfig, secrets: &Secrets, s: &Settings) -> Result<()> {
@@ -430,7 +483,8 @@ pub fn validate(kind: Kind, cfg: &ServerConfig, secrets: &Secrets, s: &Settings)
         if !ok {
             bail!("\"{k}\" is not a valid environment variable name");
         }
-        if BLOCKED_ENV.iter().any(|b| b.eq_ignore_ascii_case(k)) {
+        let up = k.to_ascii_uppercase().replace('-', "_");
+        if BLOCKED_ENV.contains(&up.as_str()) || up.starts_with("LD_") || up.starts_with("DYLD_") {
             bail!("the environment variable {k} is not allowed");
         }
     }
@@ -455,18 +509,17 @@ pub fn validate(kind: Kind, cfg: &ServerConfig, secrets: &Secrets, s: &Settings)
         Kind::Stdio => {
             check_command(&cfg.command, s)?;
             let prog = program(&cfg.command);
-            check_inline_code(&prog, &cfg.args)?;
+            // Checked as they will run, with every variable filled in.
+            let args = cfg.args.iter().map(|a| expand(a, cfg, secrets)).collect::<Result<Vec<String>>>()?;
+            check_inline_code(&prog, &args)?;
             if prog == "docker" {
-                check_docker(&cfg.args)?;
+                check_docker(&args)?;
             }
-            if let Some(pkg) = package_of(&cfg.command, &cfg.args) {
+            for pkg in packages_of(&cfg.command, &args) {
                 let list = &s.security.allowed_packages;
                 if !list.is_empty() && !list.iter().any(|p| glob(p, &pkg)) {
                     bail!("the package {pkg} is not on the allowed packages list (Settings, Security)");
                 }
-            }
-            for a in &cfg.args {
-                expand(a, cfg, secrets)?;
             }
         }
         Kind::Http | Kind::Sse | Kind::Rest => {
@@ -540,6 +593,24 @@ mod tests {
     }
 
     #[test]
+    fn variables_and_extra_packages_are_checked() {
+        let mut s = Settings::default();
+        s.security.allowed_packages = vec!["good*".into()];
+        let run = |cmd: &str, args: &[&str], var: &str| {
+            let mut c = ServerConfig { command: cmd.into(), args: args.iter().map(|s| s.to_string()).collect(), ..Default::default() };
+            c.variables.insert("v".into(), var.into());
+            validate(Kind::Stdio, &c, &Secrets::default(), &s)
+        };
+        assert!(run("npx", &["-y", "good-server@1", "evil"], "").is_ok(), "arguments of the server are its own");
+        assert!(run("uvx", &["--with", "good-extra", "good-server"], "").is_ok());
+        assert!(run("npx", &["-p", "good@1", "-p", "evil@1", "x"], "").is_err());
+        assert!(run("uvx", &["--with=evil", "good"], "").is_err());
+        assert!(run("uv", &["tool", "run", "evil"], "").is_err());
+        assert!(run("npx", &["{v}", "id"], "-c").is_err());
+        assert!(run("npx", &["-y", "{v}"], "evil").is_err());
+    }
+
+    #[test]
     fn command_allowlist() {
         assert!(stdio("npx", &["-y", "a@1"]).is_ok());
         assert!(stdio("npx.cmd", &["-y", "a@1"]).is_ok());
@@ -557,6 +628,10 @@ mod tests {
             ("node", &["--require=/tmp/x.js", "a.js"]),
             ("python3", &["-c", "1"]),
             ("npx", &["-c", "id"]),
+            ("npx", &["-y", "-p", "a@1", "-c", "id"]),
+            ("npx", &["--foo", "x", "--cal", "id"]),
+            ("python3", &["-W", "ignore", "-c", "1"]),
+            ("node", &["-C", "x", "-e", "1"]),
             ("uv", &["run", "bash", "-c", "id"]),
             ("uv", &["run", "python", "-c", "1"]),
             ("", &[]),
