@@ -31,6 +31,8 @@ pub struct Entry {
     pub publisher: String,
     pub version: String,
     pub status: String,
+    /// The name as it is searched.
+    pub keywords: String,
     pub category: &'static str,
     pub transports: Vec<String>,
     pub packages: Vec<String>,
@@ -73,10 +75,12 @@ const CATEGORIES: &[(&str, &[&str])] = &[
 
 /// A best guess from the name and description. The registries do not publish categories.
 fn categorize(text: &str) -> &'static str {
-    let t = format!(" {} ", text.to_lowercase());
+    // Words match from their start: "test" must not match "latest".
+    let words: Vec<String> = text.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '/' && c != '-').map(String::from).collect();
+    let t = format!(" {} ", words.join(" "));
     CATEGORIES
         .iter()
-        .map(|(c, words)| (*c, words.iter().filter(|w| t.contains(*w)).count()))
+        .map(|(c, words)| (*c, words.iter().filter(|w| t.contains(&format!(" {w}"))).count()))
         .max_by_key(|(c, n)| (*n, std::cmp::Reverse(CATEGORIES.iter().position(|(k, _)| k == c))))
         .filter(|(_, n)| *n > 0)
         .map_or("other", |(c, _)| c)
@@ -124,11 +128,13 @@ pub fn normalize(server: &Value, meta: &Value) -> Option<Entry> {
         .or_else(|| repo_url.as_deref().map(repo_key))
         .unwrap_or_else(|| format!("name:{}", name.to_lowercase()));
     Some(Entry {
-        category: categorize(&format!("{title} {name} {description}")),
+        category: categorize(&format!("{title} {} {description}", name.rsplit('/').next().unwrap_or(&name))),
+        // Most names start with io.github, which would make every search for "github" useless.
+        keywords: name.trim_start_matches("io.github.").to_string(),
         needs_auth: packages.iter().any(|p| secret(p, "environmentVariables")) || remotes.iter().any(|r| secret(r, "headers")),
         installable: packages.iter().any(|p| install::supported(p).is_ok())
             || remotes.iter().any(|r| matches!(r["type"].as_str(), Some("streamable-http" | "sse"))),
-        publisher: cut(name.split('/').next().unwrap_or(&name), 200),
+        publisher: cut(name.split('/').next().unwrap_or(&name).trim_start_matches("io.github."), 200),
         icon: server["icons"].as_array().and_then(|i| i.iter().find_map(|i| https(&i["src"]))),
         status: meta["status"].as_str().unwrap_or("active").to_string(),
         published_at: meta["publishedAt"].as_str().map(String::from),
@@ -249,6 +255,14 @@ mod tests {
         let other = from_npm(&json!({"package": {"name": "@a/x", "version": "1.0.0", "description": "d"}})).unwrap();
         assert_eq!(other.dedupe_key, e.dedupe_key);
         assert!(normalize(&json!({"version": "1"}), &Value::Null).is_none());
+    }
+
+    #[test]
+    fn category_words_start_at_word_boundaries() {
+        assert_eq!(categorize("The latest weather"), "other");
+        assert_eq!(categorize("Run tests on GitHub"), "developer-tools");
+        let e = normalize(&json!({"name": "io.github.sam/weather", "description": "Weather"}), &Value::Null).unwrap();
+        assert_eq!((e.category, e.keywords.as_str()), ("other", "sam/weather"));
     }
 
     #[test]

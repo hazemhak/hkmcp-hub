@@ -152,15 +152,16 @@ async fn upsert(tx: &mut SqliteConnection, registry: &str, pass: &str, e: &Entry
         }
     }
     sqlx::query(
-        "INSERT INTO catalog(registry_id,name,title,description,publisher,version,status,category,transports,packages,needs_auth,installable,icon,repo_url,dedupe_key,published_at,updated_at,pass,data)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(registry_id,name) DO UPDATE SET title=excluded.title,description=excluded.description,publisher=excluded.publisher,version=excluded.version,
+        "INSERT INTO catalog(registry_id,name,keywords,title,description,publisher,version,status,category,transports,packages,needs_auth,installable,icon,repo_url,dedupe_key,published_at,updated_at,pass,data)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(registry_id,name) DO UPDATE SET keywords=excluded.keywords,title=excluded.title,description=excluded.description,publisher=excluded.publisher,version=excluded.version,
            status=excluded.status,category=excluded.category,transports=excluded.transports,packages=excluded.packages,needs_auth=excluded.needs_auth,
            installable=excluded.installable,icon=excluded.icon,repo_url=excluded.repo_url,dedupe_key=excluded.dedupe_key,published_at=excluded.published_at,
            updated_at=excluded.updated_at,pass=excluded.pass,data=excluded.data",
     )
     .bind(registry)
     .bind(&e.name)
+    .bind(&e.keywords)
     .bind(&e.title)
     .bind(&e.description)
     .bind(&e.publisher)

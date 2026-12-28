@@ -197,12 +197,12 @@ async fn real_install_upgrade_and_rollback() {
         synced(hub, rid, t).await;
     };
     let pkg = "@modelcontextprotocol/server-memory";
-    reg.lock().unwrap().data.insert("com.test/server-000".into(), entry(pkg, "2025.8.4"));
+    reg.lock().unwrap().data.insert("com.test/server-000".into(), entry(pkg, "2026.7.4"));
     let rid = add(&hub, port).await;
     synced(&hub, &rid, 0).await;
     let mut b = json!({"registry": rid, "name": "com.test/server-000", "option": 0});
     let p = hub.admin.post("/marketplace/preview", b.clone()).await;
-    assert_eq!((p["command"].as_str(), p["problems"].as_array().unwrap().len()), (Some("npx -y @modelcontextprotocol/server-memory@2025.8.4"), 0), "{p}");
+    assert_eq!((p["command"].as_str(), p["problems"].as_array().unwrap().len()), (Some("npx -y @modelcontextprotocol/server-memory@2026.7.4"), 0), "{p}");
     b["approval"] = p["approval"].clone();
     let sid = hub.admin.post("/marketplace/install", b).await["id"].as_str().unwrap().to_string();
     let tools = hub.admin.post(&format!("/servers/{sid}/refresh"), json!({})).await["tools"].as_i64().unwrap();
@@ -214,14 +214,14 @@ async fn real_install_upgrade_and_rollback() {
     assert!(p["preview"]["problems"][0].as_str().unwrap().contains("npm has no"), "{p}");
     assert_eq!(hub.admin.call(Method::POST, &format!("/updates/{sid}/apply"), Some(json!({"approval": p["preview"]["approval"]}))).await.0, 409);
 
-    publish(&hub, &rid, "2025.9.25", pkg).await;
+    publish(&hub, &rid, "2026.8.31", pkg).await;
     let p = hub.admin.post(&format!("/updates/{sid}/preview"), json!({})).await;
     let r = hub.admin.post(&format!("/updates/{sid}/apply"), json!({"approval": p["preview"]["approval"]})).await;
-    assert_eq!(r["version"], "2025.9.25");
-    assert!(hub.admin.get(&format!("/servers/{sid}")).await["command_line"].as_str().unwrap().ends_with("@2025.9.25"));
+    assert_eq!(r["version"], "2026.8.31");
+    assert!(hub.admin.get(&format!("/servers/{sid}")).await["command_line"].as_str().unwrap().ends_with("@2026.8.31"));
     hub.admin.post(&format!("/servers/{sid}/rollback"), json!({})).await;
     let s = hub.admin.get(&format!("/servers/{sid}")).await;
-    assert!(s["command_line"].as_str().unwrap().ends_with("@2025.8.4") && s["installed_version"] == "2025.8.4", "{s}");
+    assert!(s["command_line"].as_str().unwrap().ends_with("@2026.7.4") && s["installed_version"] == "2026.7.4", "{s}");
     hub.admin.post(&format!("/servers/{sid}/refresh"), json!({})).await;
 }
 

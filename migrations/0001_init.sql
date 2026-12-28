@@ -218,6 +218,8 @@ CREATE TABLE catalog (
   id INTEGER PRIMARY KEY,
   registry_id TEXT NOT NULL REFERENCES registries(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  -- The name without common prefixes, for searching.
+  keywords TEXT NOT NULL,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   publisher TEXT NOT NULL,
@@ -242,18 +244,18 @@ CREATE INDEX idx_catalog_updated ON catalog(status, updated_at DESC);
 CREATE INDEX idx_catalog_category ON catalog(category);
 CREATE INDEX idx_catalog_dedupe ON catalog(dedupe_key);
 CREATE VIRTUAL TABLE catalog_fts USING fts5(
-  title, name, description, publisher,
+  title, keywords, description, publisher,
   content='catalog', content_rowid='id', tokenize='unicode61 remove_diacritics 2', prefix='2 3'
 );
 CREATE TRIGGER catalog_ai AFTER INSERT ON catalog BEGIN
-  INSERT INTO catalog_fts(rowid,title,name,description,publisher) VALUES (new.id,new.title,new.name,new.description,new.publisher);
+  INSERT INTO catalog_fts(rowid,title,keywords,description,publisher) VALUES (new.id,new.title,new.keywords,new.description,new.publisher);
 END;
 CREATE TRIGGER catalog_ad AFTER DELETE ON catalog BEGIN
-  INSERT INTO catalog_fts(catalog_fts,rowid,title,name,description,publisher) VALUES ('delete',old.id,old.title,old.name,old.description,old.publisher);
+  INSERT INTO catalog_fts(catalog_fts,rowid,title,keywords,description,publisher) VALUES ('delete',old.id,old.title,old.keywords,old.description,old.publisher);
 END;
-CREATE TRIGGER catalog_au AFTER UPDATE OF title,name,description,publisher ON catalog BEGIN
-  INSERT INTO catalog_fts(catalog_fts,rowid,title,name,description,publisher) VALUES ('delete',old.id,old.title,old.name,old.description,old.publisher);
-  INSERT INTO catalog_fts(rowid,title,name,description,publisher) VALUES (new.id,new.title,new.name,new.description,new.publisher);
+CREATE TRIGGER catalog_au AFTER UPDATE OF title,keywords,description,publisher ON catalog BEGIN
+  INSERT INTO catalog_fts(catalog_fts,rowid,title,keywords,description,publisher) VALUES ('delete',old.id,old.title,old.keywords,old.description,old.publisher);
+  INSERT INTO catalog_fts(rowid,title,keywords,description,publisher) VALUES (new.id,new.title,new.keywords,new.description,new.publisher);
 END;
 CREATE TABLE favorites (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-500.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: light;
+  --background: #f4f6f5;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --foreground: #15201e;
+  --muted: #e9eeec;
+  --muted-foreground: #586663;
+  --border: #d9e0de;
+  --input: #c3cecb;
+  --primary: #0b5c56;
+  --primary-foreground: #ffffff;
+  --accent: #e2eeeb;
+  --accent-foreground: #0b4a45;
+  --brand: #f5b83d;
+  --ring: #1b8a80;
+  --good: #00710f;
+  --warning: #8a5a00;
+  --destructive: #c42b2c;
+  --good-mark: #0aac23;
+  --warning-mark: #fbb315;
+  --critical-mark: #dc3c3d;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --grid: #e4e9e7;
+}
+.dark {
+  color-scheme: dark;
+  --background: #0f1514;
+  --card: #171e1d;
+  --popover: #1c2423;
+  --foreground: #e8eeec;
+  --muted: #212a29;
+  --muted-foreground: #98a6a3;
+  --border: #293432;
+  --input: #3a4745;
+  --primary: #3fb5a8;
+  --primary-foreground: #04211e;
+  --accent: #1d302d;
+  --accent-foreground: #a5e0d8;
+  --ring: #3fb5a8;
+  --good: #4cc95d;
+  --warning: #f3bd4b;
+  --destructive: #f07172;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --grid: #26302e;
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-ring: var(--ring);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  html {
+    @apply bg-background text-foreground font-sans;
+    font-size: 15px;
+  }
+  body {
+    @apply min-h-dvh antialiased;
+  }
+  button:not(:disabled),
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+  /* Code, addresses and commands read left to right in every language. */
+  code,
+  pre,
+  .ltr {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+  [dir="rtl"] pre,
+  [dir="rtl"] .ltr {
+    text-align: left;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
