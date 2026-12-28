@@ -6,40 +6,49 @@ permissions:
   contents: read
   actions: read
 jobs:
-  crash:
+  msi:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: native, path: native, run-id: 52307007453, github-token: "${{ github.token }}" }
+      - run: |
+          sudo apt-get update && sudo apt-get install -y wixl msitools
+          mkdir -p dist && export HKMCP_WINDOWS_EXE=native/hkmcp-hub.exe
+          sed -i 's/^web$/true/' build.sh && ./build.sh windows
+      - uses: actions/upload-artifact@v4
+        with: { name: files, path: dist }
+  windows:
+    needs: msi
     runs-on: windows-2022
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
-        with: { name: files, path: dist, run-id: 52300115997, github-token: "${{ github.token }}" }
+        with: { name: files, path: dist }
       - shell: pwsh
-        run: |
-          $e = (Resolve-Path dist/HKMCP-Hub-Windows-x64.exe).Path
-          & $e --version; "version $LASTEXITCODE"
-          & $e status; "status $LASTEXITCODE"
-          $p = Start-Process $e 'run --data-dir C:\hubtest --bind 127.0.0.1 --port 8199' -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
-          Start-Sleep 8; "run alive: $(-not $p.HasExited) $($p.ExitCode)"; Get-Content err.txt, out.txt
-          try { Invoke-RestMethod http://127.0.0.1:8199/health } catch { "$_" }
-          & $e install; "install $LASTEXITCODE"
-          Start-Sleep 3
-          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List Message
-          exit 0
-  native:
-    runs-on: windows-2022
-    env:
-      RUSTFLAGS: -C target-feature=+crt-static
+        run: ./packaging/windows/test-install.ps1
+  cross:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: dashboard, path: web/dist, run-id: 52300107910, github-token: "${{ github.token }}" }
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo build --release --locked --bin hkmcp-hub
+      - run: |
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          rustup toolchain install stable --profile minimal && rustup default stable && rustup target add x86_64-pc-windows-gnu
+          sed -i '/global_allocator/,/^static ALLOC/d' src/main.rs
+          CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked --target x86_64-pc-windows-gnu --bin hkmcp-hub
       - uses: actions/upload-artifact@v4
-        with: { name: native, path: target/release/hkmcp-hub.exe }
+        with: { name: cross, path: target/x86_64-pc-windows-gnu/release/hkmcp-hub.exe }
+  cross-run:
+    needs: cross
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: cross, path: . }
       - shell: pwsh
         run: |
-          $e = (Resolve-Path target/release/hkmcp-hub.exe).Path
-          & $e --version; "version $LASTEXITCODE"
-          & $e install; "install $LASTEXITCODE"
-          & $e status; sc.exe qc HKMCPHub; icacls C:\ProgramData\HKMCP-Hub
-          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List Message
+          ./hkmcp-hub.exe --version; "version $LASTEXITCODE"
+          $g = (Get-Command gdb -ErrorAction SilentlyContinue).Source; "gdb $g"
+          if ($g) { & $g -batch -ex run -ex bt --args ./hkmcp-hub.exe --version }
           exit 0

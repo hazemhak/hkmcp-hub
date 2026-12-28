@@ -54,15 +54,22 @@ linux() { # linux <rust architecture> <debian architecture>
 }
 windows() {
   say "Windows x64"
-  need x86_64-w64-mingw32-gcc "Run: sudo apt install gcc-mingw-w64-x86-64"
-  rustup target add x86_64-pc-windows-gnu >/dev/null
-  cargo build --release --locked --target x86_64-pc-windows-gnu --bin hkmcp-hub
-  cp target/x86_64-pc-windows-gnu/release/hkmcp-hub.exe dist/HKMCP-Hub-Windows-x64.exe
+  # Releases use a program built on Windows itself. Its path is in HKMCP_WINDOWS_EXE.
+  if [ -n "${HKMCP_WINDOWS_EXE:-}" ]; then
+    cp "$HKMCP_WINDOWS_EXE" dist/HKMCP-Hub-Windows-x64.exe
+  else
+    need x86_64-w64-mingw32-gcc "Run: sudo apt install gcc-mingw-w64-x86-64"
+    rustup target add x86_64-pc-windows-gnu >/dev/null
+    cargo build --release --locked --target x86_64-pc-windows-gnu --bin hkmcp-hub
+    cp target/x86_64-pc-windows-gnu/release/hkmcp-hub.exe dist/HKMCP-Hub-Windows-x64.exe
+  fi
   need wixl "Run: sudo apt install wixl"
   wixl --arch x64 -D "Version=$version" -D "Program=dist/HKMCP-Hub-Windows-x64.exe" -o dist/HKMCP-Hub-Windows-x64.msi packaging/windows/hkmcp-hub.wxs
   # wixl cannot add a folder to PATH, so this adds what Windows Installer needs for it.
   need msibuild "Run: sudo apt install msitools"
+  # An upgrade removes the old version first, before anything is changed.
   msibuild dist/HKMCP-Hub-Windows-x64.msi \
+    -q "UPDATE \`InstallExecuteSequence\` SET \`Sequence\` = 1450 WHERE \`Action\` = 'RemoveExistingProducts'" \
     -q "CREATE TABLE \`Environment\` (\`Environment\` CHAR(72) NOT NULL, \`Name\` CHAR(255) NOT NULL LOCALIZABLE, \`Value\` CHAR(255) LOCALIZABLE, \`Component_\` CHAR(72) NOT NULL PRIMARY KEY \`Environment\`)" \
     -q "INSERT INTO \`Environment\` (\`Environment\`, \`Name\`, \`Value\`, \`Component_\`) VALUES ('HubPath', '=-*PATH', '[~];[INSTALLDIR]', 'Program')" \
     -q "INSERT INTO \`InstallExecuteSequence\` (\`Action\`, \`Sequence\`) VALUES ('RemoveEnvironmentStrings', 3300)" \

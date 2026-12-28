@@ -27,10 +27,11 @@
     <CustomAction Id="AddService" FileKey="HubExe" ExeCommand="install" Execute="deferred" Impersonate="no" Return="check"/>
     <CustomAction Id="RemoveService" FileKey="HubExe" ExeCommand="uninstall" Execute="deferred" Impersonate="no" Return="ignore"/>
     <CustomAction Id="UndoService" FileKey="HubExe" ExeCommand="uninstall" Execute="rollback" Impersonate="no" Return="ignore"/>
+    <!-- Fixed numbers, because wixl can otherwise put steps in a wrong order. -->
     <InstallExecuteSequence>
-      <Custom Action="RemoveService" Before="RemoveFiles">Installed AND REMOVE="ALL"</Custom>
-      <Custom Action="UndoService" After="InstallFiles">NOT Installed</Custom>
-      <Custom Action="AddService" After="UndoService">NOT REMOVE</Custom>
+      <Custom Action="RemoveService" Sequence="3400">Installed AND REMOVE="ALL"</Custom>
+      <Custom Action="UndoService" Sequence="4010">NOT Installed</Custom>
+      <Custom Action="AddService" Sequence="4020">NOT REMOVE</Custom>
     </InstallExecuteSequence>
   </Product>
 </Wix>
