@@ -80,7 +80,9 @@ function Browse() {
   const q = useApi<{ total: number; size: number; items: Entry[] }>(`/marketplace?${query}`, { keep: true });
   const { run, busy } = useAction();
   const set = (k: string, v: string) => {
-    const n = new URLSearchParams(params);
+    // The address bar is ahead of `params` while a click is still being shown.
+    const n = new URLSearchParams(window.location.search);
+    if ((n.get(k) ?? "") === v) return;
     if (v) n.set(k, v);
     else n.delete(k);
     if (k !== "page") n.delete("page");
@@ -180,7 +182,7 @@ function Browse() {
                       key={e.registry_id + e.name}
                       e={e}
                       onOpen={() => {
-                        const n = new URLSearchParams(params);
+                        const n = new URLSearchParams(window.location.search);
                         n.set("registry", e.registry_id);
                         n.set("entry", e.name);
                         setParams(n);

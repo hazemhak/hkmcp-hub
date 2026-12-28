@@ -285,6 +285,8 @@ async fn sign_in_limits_and_two_factor() {
         last = try_login(json!({"username": "admin", "password": "wrong password"})).await.0;
     }
     assert_eq!(last, 429, "guessing is slowed down");
+    let r = client().post(format!("{}/api/v1/auth/login", hub.base())).json(&json!({"username": "admin", "password": "x"})).send().await.unwrap();
+    assert_eq!(r.headers()["retry-after"], "60");
 
     // Setup cannot run twice.
     let r =
@@ -383,4 +385,33 @@ async fn oauth_flow_end_to_end() {
     assert_eq!(refresh(old).await.0, 400);
     assert!(hub.try_mcp("chat", access).await.is_err());
     assert_eq!(refresh(n["refresh_token"].as_str().unwrap()).await.0, 400);
+}
+
+/// Programs run as the same user as the hub, yet must not reach its keys, database or environment.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn servers_cannot_read_the_hubs_files() {
+    let hub = TestHub::new().await;
+    hub.add_mock("mock", json!({})).await;
+    hub.add_mock("other", json!({"lazy": false})).await;
+    let key = hub.key(json!({"name": "k"})).await;
+    let c = hub.mcp("", &key).await;
+    let read = async |p: String| say(&c, "mock__read", json!({"path": p})).await;
+    let dir = hub.dir.display();
+    std::fs::write(hub.dir.join("servers/mock/own.txt"), "mine").unwrap();
+    assert_eq!(read(format!("{dir}/servers/mock/own.txt")).await, "read 4 bytes");
+    assert!(read("/etc/passwd".into()).await.starts_with("read "), "the rest of the system stays usable");
+    std::fs::write(hub.dir.join("servers/other/theirs.txt"), "theirs").unwrap();
+    let pid = hub.proc.as_ref().unwrap().0.id();
+    for p in ["master.key", "hub.db", "hub.db-wal", "servers/other/theirs.txt", "test-output.txt", "servers/mock/../../master.key"] {
+        assert!(hub.dir.join(p).exists(), "{p}");
+        let r = read(format!("{dir}/{p}")).await;
+        assert!(r.starts_with("refused"), "{p}: {r}");
+    }
+    // Root may look into any process, so this part only means something for an ordinary user.
+    let checks: &[&str] = if unsafe { libc::geteuid() } == 0 { &[] } else { &["environ", "mem", "fd/3", "root/etc/passwd"] };
+    for p in checks {
+        let r = read(format!("/proc/{pid}/{p}")).await;
+        assert!(r.starts_with("refused"), "{p}: {r}");
+    }
 }

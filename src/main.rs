@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-// Returns memory to the system after bursts, which keeps the idle footprint small.
+// Faster than the system allocator with many requests at once, and small when idle.
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 

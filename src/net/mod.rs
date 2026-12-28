@@ -337,7 +337,16 @@ pub fn router(hub: Arc<Hub>) -> Router {
         .nest("/api/v1", crate::api::router(hub.clone()))
         .fallback(fallback)
         .layer(axum::middleware::from_fn_with_state(hub.clone(), screen))
+        .layer(axum::middleware::map_response(retry_after))
         .with_state(hub)
+}
+
+/// Every limit counts per minute.
+async fn retry_after(mut r: Response) -> Response {
+    if r.status() == StatusCode::TOO_MANY_REQUESTS {
+        r.headers_mut().entry(header::RETRY_AFTER).or_insert(HeaderValue::from_static("60"));
+    }
+    r
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

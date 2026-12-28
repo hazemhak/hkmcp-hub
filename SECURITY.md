@@ -1,0 +1,57 @@
+# Security
+
+## Report a problem
+
+Tell the person who runs this hub, or open a private security advisory in the repository. Do not post details in public first.
+
+## What is protected
+
+| | |
+|---|---|
+| Passwords | Argon2id (19 MiB, 2 passes). At least 10 characters |
+| Two-factor sign-in | Optional per user (TOTP). A code works once |
+| First start | Needs a one-time code from the log or data folder, so a stranger on your network cannot claim the hub |
+| Sessions | Random, stored as a hash, `HttpOnly`, `SameSite`, `Secure` under HTTPS. Changes need a CSRF token |
+| API keys and OAuth tokens | Shown once, stored as a hash, can expire and be revoked at once. OAuth uses PKCE and single-use refresh tokens. Reuse of an old one disconnects the app |
+| Credentials for servers | Encrypted with XChaCha20-Poly1305. They never go back to the browser |
+| Master key | In `master.key`, next to the database but never in it or in a backup without its own encryption. Or in `HKMCP_MASTER_KEY` |
+| Backups | Encrypted. With a passphrase they use the age format |
+| Logs | Credentials are removed before a line is written |
+| Requests to other addresses | Private, loopback and cloud-metadata addresses are refused unless the server has *Allow private network addresses* and the network is on the list. The address is checked after the name is looked up and after every redirect |
+| Attempts and load | Limits on sign-ins, requests, waiting requests and request size |
+
+## Programs the hub starts
+
+- Only programs on the allowlist run, always as a program with arguments, never through a shell. Shells are refused even when listed.
+- An installation shows its source and exact command. The approval is bound to it: if anything changes, it must be approved again. Versions are pinned, and Docker images are pinned to their digest.
+- Each program gets a clean environment with only its own variables. The hub's key and other servers' credentials are not in it.
+- `docker run` accepts a short list of options. Privileged mode, the host network, system folders and the Docker socket are refused.
+- On Linux (kernel 5.13 or newer) programs cannot open the hub's data folder, so the master key, the database, backups and other servers' folders stay out of reach. This uses Landlock.
+- On Linux the service runs as the user `hkmcp` without extra rights, and the system is read-only to it. On Windows it uses a virtual service account.
+
+## Read-only access
+
+It is an explicit list. A read-only key, user or endpoint can call only the tools that an administrator confirmed.
+What a tool says about itself does not matter, and a changed tool loses its confirmation.
+
+## What is not protected
+
+Please read this part.
+
+- **An MCP server you install is software you trust.** It runs with the rights of the `hkmcp` user. It cannot change the system, but
+  it can use the network and read other files that this user can read. **On Windows and on Linux before 5.13 that includes the hub's own data
+  folder.** Run software you do not trust with Docker, or on another machine.
+- **An administrator controls the machine's `hkmcp` account**, because they choose what runs. Give that role to few people.
+  The rules for programs prevent mistakes and simple attacks, not a determined administrator.
+- **Tool answers are passed on as they are.** A server can return text that tries to mislead an assistant. The hub does not judge content.
+- **HTTP without HTTPS can be read on your network.** Use HTTPS when others share the network.
+- The hub's confirmation of read-only tools is a person's judgement. It cannot be checked automatically.
+- TLS uses the *ring* library, which has no post-quantum key exchange yet.
+
+## Good practice
+
+1. Turn on two-factor sign-in for administrators.
+2. Make a key per client, limited to one endpoint, with an expiry date.
+3. Give assistants a read-only endpoint unless they need more.
+4. Do not expose port 8030 to the internet. Use a reverse proxy with HTTPS.
+5. Set a backup passphrase and keep it somewhere else.

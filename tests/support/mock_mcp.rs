@@ -48,6 +48,7 @@ impl ServerHandler for Mock {
             tool("crash", "Ends the server process", json!({})),
             tool("env", "Reads an environment variable", json!({"name": {"type": "string"}})),
             tool("instance", "Identifies this connection", json!({})),
+            tool("read", "Reads a file", json!({"path": {"type": "string"}})),
             tool("note", "Writes a note", json!({"text": {"type": "string"}})),
             tool("notes", "Reads the notes", json!({})),
             tool("big", "Returns a large text", json!({"kb": {"type": "integer"}})),
@@ -86,6 +87,7 @@ impl ServerHandler for Mock {
             }
             "fail" => return Ok(CallToolResult::error(vec![ContentBlock::text("it failed")]).into()),
             "crash" => std::process::exit(7),
+            "read" => std::fs::read(s("path")).map_or_else(|e| format!("refused: {e}"), |b| format!("read {} bytes", b.len())),
             "env" => std::env::var(s("name")).unwrap_or_else(|_| "(unset)".into()),
             "instance" => format!("{}/{}", std::process::id(), self.instance),
             "note" => {

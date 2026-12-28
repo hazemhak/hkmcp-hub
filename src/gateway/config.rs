@@ -343,7 +343,10 @@ fn check_docker(args: &[String]) -> Result<()> {
                 if low.contains("docker.sock") || low.contains("docker_engine") || low.contains("containerd") {
                     bail!("mounting the Docker socket is not allowed");
                 }
-                if is_root || system.contains(&s) || ["/etc/", "/proc/", "/sys/", "/dev/", "/run/", "/var/run/", "/root/"].iter().any(|p| s.starts_with(p)) {
+                if is_root
+                    || system.contains(&s)
+                    || ["/etc/", "/proc/", "/sys/", "/dev/", "/run/", "/var/run/", "/root/", "/var/lib/"].iter().any(|p| s.starts_with(p))
+                {
                     bail!("mounting {source} into a container is not allowed");
                 }
             }
@@ -353,8 +356,46 @@ fn check_docker(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Programs that run whatever text they are given. They are refused even when they are on the allowlist.
+const SHELLS: &[&str] = &[
+    "sh",
+    "bash",
+    "dash",
+    "zsh",
+    "fish",
+    "ksh",
+    "csh",
+    "tcsh",
+    "ash",
+    "busybox",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "wscript",
+    "cscript",
+    "mshta",
+    "sudo",
+    "su",
+    "env",
+    "xargs",
+];
+
 /// Options that make an interpreter or launcher run code from its command line, or change what it loads.
-fn check_inline_code(program: &str, args: &[String]) -> Result<()> {
+fn check_inline_code(program_name: &str, args: &[String]) -> Result<()> {
+    let program = program_name;
+    if matches!(program, "uv" | "uvx") {
+        // These start another program that is named somewhere in their arguments.
+        for (i, a) in args.iter().enumerate() {
+            let inner = self::program(a);
+            if SHELLS.contains(&inner.as_str()) {
+                bail!("{program} may not start {a}");
+            }
+            if inner.starts_with("python") && !a.starts_with('-') {
+                check_inline_code("python", &args[i + 1..])?;
+            }
+        }
+        return Ok(());
+    }
     let bad: &[&str] = match program {
         "node" => &["-e", "--eval", "-p", "--print", "-pe", "-r", "--require", "--import", "--inspect", "--inspect-brk"],
         "python" | "python3" => &["-c"],
@@ -473,6 +514,9 @@ pub fn check_command(command: &str, s: &Settings) -> Result<()> {
         bail!("enter a command");
     }
     let allowed = &s.security.allowed_commands;
+    if SHELLS.contains(&program(command).as_str()) {
+        bail!("{command} runs any command it is given, so the hub never starts it");
+    }
     let is_path = command.contains(['/', '\\']);
     let ok = if is_path {
         allowed.iter().any(|a| a == command)
@@ -499,6 +543,12 @@ mod tests {
     fn command_allowlist() {
         assert!(stdio("npx", &["-y", "a@1"]).is_ok());
         assert!(stdio("npx.cmd", &["-y", "a@1"]).is_ok());
+        assert!(stdio("uv", &["--directory", "/srv/x", "run", "python", "server.py"]).is_ok());
+        let mut open = Settings::default();
+        open.security.allowed_commands.extend(["bash", "/bin/sh", "C:\\Windows\\System32\\cmd.exe"].map(String::from));
+        for c in ["bash", "/bin/sh", "C:\\Windows\\System32\\cmd.exe"] {
+            assert!(check_command(c, &open).is_err(), "{c} is refused even when listed");
+        }
         for (c, a) in [
             ("bash", &["-c", "id"][..]),
             ("/tmp/npx", &["x"]),
@@ -507,6 +557,8 @@ mod tests {
             ("node", &["--require=/tmp/x.js", "a.js"]),
             ("python3", &["-c", "1"]),
             ("npx", &["-c", "id"]),
+            ("uv", &["run", "bash", "-c", "id"]),
+            ("uv", &["run", "python", "-c", "1"]),
             ("", &[]),
         ] {
             assert!(stdio(c, a).is_err(), "{c} {a:?}");

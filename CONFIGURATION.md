@@ -1,0 +1,146 @@
+# Configuration
+
+Everything is set in the dashboard under **Settings**. Changes apply at once, without a restart.
+**History** keeps the last 50 changes and can go back to any of them.
+
+## Network
+
+| Setting | Default | |
+|---|---|---|
+| Listen on address | `0.0.0.0` | `0.0.0.0` is every network. `127.0.0.1` is only this machine |
+| Dashboard port | `8030` | |
+| Separate MCP port | `0` | `0` uses the dashboard port |
+| MCP path | `/mcp` | Endpoints are below it, such as `/mcp/home` |
+| HTTPS | off | Self-signed, or your own certificate |
+| Public address | empty | The address clients use from outside, such as `https://hub.example.com` |
+| Reverse proxies to trust | none | Addresses whose `X-Forwarded-For` and `X-Forwarded-Proto` headers are believed |
+| Allowed client addresses | anyone | For example `192.168.1.0/24` |
+| Allowed browser origins | none | Web apps on other addresses that may call the hub |
+
+**You cannot lock yourself out.** The hub opens the new address and keeps the old one open. If you do not press
+**Keep settings** at the new address within 60 seconds, everything goes back. If it still goes wrong, run
+`sudo hkmcp-hub reset-network`.
+
+### HTTPS
+
+- **At home:** choose *self-signed*. Browsers warn until you trust the certificate, and most MCP clients refuse it.
+- **With a domain:** put a reverse proxy in front, which also gets a certificate for you. With Caddy:
+
+```
+hub.example.com {
+    reverse_proxy 127.0.0.1:8030
+}
+```
+
+Then set *Public address* to `https://hub.example.com` and *Reverse proxies to trust* to `127.0.0.1`.
+With nginx, add `proxy_buffering off;` and `proxy_read_timeout 1h;` so that live answers are not held back,
+and pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
+
+ChatGPT and Claude (web, desktop, phone) connect from the internet. They need a public https address with a trusted certificate.
+
+## Security
+
+| Setting | Default | |
+|---|---|---|
+| Stay signed in for | 12 hours | |
+| Sign-in attempts per minute | 10 | Per address and per user |
+| Let apps sign in with OAuth | on | Needed by ChatGPT and Claude |
+| Programs that servers may run | npx, node, uvx, uv, python, python3, docker | Names, or full paths to your own programs. Shells are always refused |
+| Packages that may be installed | any | For example `@modelcontextprotocol/*` |
+| Private networks that servers may reach | the usual home and office networks | Only for servers with *Allow private network addresses* |
+
+## Performance
+
+| Setting | Default |
+|---|---|
+| Tool names | `server__tool` for every tool |
+| Requests at the same time | 512 |
+| Requests that may wait | 1024. After that the hub answers "busy" |
+| Requests at the same time per server | 64 |
+| Largest request | 16 MB |
+| Connection timeout | 60 s |
+| Request timeout | 120 s |
+| Stop idle servers after | 600 s |
+| Remember tool lists for | 300 s |
+| Check servers every | 60 s |
+| Pause a server after failures in a row | 5, for 30 s |
+
+Timeouts, parallel connections and idle time can also be set per server, under *Show advanced options*.
+
+## Marketplace, logs, backups
+
+| Setting | Default |
+|---|---|
+| Keep the catalog up to date | on, every 60 minutes |
+| Update installed servers without asking | **off** |
+| Show logos | on. Your browser loads them from the publishers' sites |
+| Keep requests | 14 days. Statistics per hour are kept longer |
+| Keep the audit log | 180 days |
+| Keep log files | 14 days |
+| Back up automatically | every 24 hours, last 7 kept |
+
+Set a **passphrase for scheduled backups**, and copy backups to another place. Without a passphrase they only open on the same hub.
+
+Optional sources are under **MCP Marketplace, Sources**. npm and GitHub list packages that call themselves MCP servers.
+PyPI has no public search, so a package is looked up by its exact name. A GitHub token raises its request limit.
+
+## Endpoints, users and keys
+
+A request must pass all of these:
+
+1. The **key** or app is valid, and is allowed for this endpoint.
+2. The **user** may use this endpoint, and the tool is not blocked for them.
+3. The **endpoint** offers the tool, and the tool is turned on.
+4. If the key, user or endpoint is **read-only**, an administrator has confirmed the tool as read-only in the Tools Explorer.
+
+A server's own claim that a tool is read-only is shown but never trusted. If the tool's description or inputs change, the confirmation is removed.
+
+| Role | |
+|---|---|
+| Viewer | Uses endpoints. Sees servers, tools and their own requests |
+| Operator | Also turns servers and tools on and off, uses the playground, creates own keys, sees logs |
+| Administrator | Everything |
+
+## Clients
+
+**Groups and Endpoints, Connect a client** writes the configuration for each client with your address and key.
+
+| Client | Signs in with |
+|---|---|
+| Claude Code | Key or OAuth |
+| Claude (web, desktop, phone) | OAuth. Needs a public https address |
+| ChatGPT | OAuth. Needs a public https address |
+| Hermes Agent | Key |
+| Cursor, VS Code | Key or OAuth |
+| Others | Any client for Streamable HTTP, with the header `Authorization: Bearer <key>` |
+
+The hub connects *to* older HTTP+SSE servers. It does not offer that older transport to clients.
+
+## Import from another client
+
+**MCP Servers, Import** reads the `mcpServers` or `servers` JSON of Claude Desktop, Cursor, VS Code and others.
+You see every command before you approve it. **Export** writes the same format, with placeholders for secrets.
+
+## Environment variables
+
+Only needed in special cases.
+
+| Variable | |
+|---|---|
+| `HKMCP_DATA_DIR` | Data folder |
+| `HKMCP_BIND`, `HKMCP_PORT` | Address and port for the very first start |
+| `HKMCP_MASTER_KEY` | The encryption key as 64 hex characters, instead of the file `master.key` |
+| `HKMCP_BACKUP_PASSPHRASE` | Passphrase for the `backup` and `restore` commands |
+
+On Linux, put them in `/etc/hkmcp-hub.env`.
+
+## Signed updates
+
+The hub installs an update only when it carries the right signature. The key is built into the program, so a copy
+built without one cannot update itself and says so. To use updates:
+
+1. Build with your own public key and publish signed files. See [BUILD.md](BUILD.md#sign-a-release).
+2. Enter the address of `latest.json` in **Settings, Updates**.
+
+On Linux the service may not replace its own program, which is safer. The dashboard shows the command to run instead:
+`sudo hkmcp-hub update`. It makes a backup, installs, and goes back if the new version does not answer within a minute.

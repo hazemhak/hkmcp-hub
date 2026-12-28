@@ -204,10 +204,10 @@ pub async fn say(c: &RunningService<RoleClient, ClientConfig>, tool: &str, a: Va
 
 pub fn mock_http(flag: &str, env: &[(&str, &str)]) -> (Proc, u16) {
     let port = free_port();
-    let c = Command::new(MOCK).args([flag, &port.to_string()]).envs(env.iter().copied()).stdin(Stdio::null()).spawn().unwrap();
+    let c = Proc(Command::new(MOCK).args([flag, &port.to_string()]).envs(env.iter().copied()).stdin(Stdio::null()).spawn().unwrap());
     for _ in 0..100 {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return (Proc(c), port);
+            return (c, port);
         }
         std::thread::sleep(Duration::from_millis(50));
     }

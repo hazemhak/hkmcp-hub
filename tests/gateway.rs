@@ -13,7 +13,7 @@ async fn stdio_server_end_to_end() {
     let key = hub.key(json!({"name": "k"})).await;
     let c = hub.mcp("", &key).await;
     let tools = c.list_all_tools().await.unwrap();
-    assert!(tools.iter().any(|t| t.name == "mock__echo") && tools.len() == 12, "{tools:?}");
+    assert!(tools.iter().any(|t| t.name == "mock__echo") && tools.len() == 13, "{tools:?}");
     assert_eq!(say(&c, "mock__echo", json!({"text": "héllo"})).await, "héllo");
     assert_eq!(say(&c, "mock__add", json!({"a": 2, "b": 3})).await, "5");
     assert_eq!(say(&c, "mock__env", json!({"name": "GREETING"})).await, "hi");
@@ -31,7 +31,7 @@ async fn stdio_server_end_to_end() {
     // A disabled tool disappears and cannot be called, in the running session too.
     hub.admin.call(reqwest::Method::PATCH, "/tools", Some(json!({"tools": [{"server_id": id, "name": "echo"}], "enabled": false}))).await;
     assert!(call(&c, "mock__echo", json!({"text": "x"})).await.is_err());
-    assert_eq!(c.list_all_tools().await.unwrap().len(), 11);
+    assert_eq!(c.list_all_tools().await.unwrap().len(), 12);
 
     let o = hub.admin.get("/overview").await;
     assert_eq!((o["servers"].as_i64(), o["states"]["online"].as_i64(), o["sessions"].as_i64()), (Some(1), Some(1), Some(1)), "{o}");
@@ -148,7 +148,7 @@ async fn lazy_start_idle_stop_and_parallel_calls() {
     eventually("idle shutdown", async || hub.admin.get(&format!("/servers/{id}")).await["status"]["state"] == "sleeping").await;
     let c = hub.mcp("", &hub.key(json!({"name": "k"})).await).await;
     // Its tools stay listed while it sleeps, and a call wakes it.
-    assert_eq!(c.list_all_tools().await.unwrap().len(), 12);
+    assert_eq!(c.list_all_tools().await.unwrap().len(), 13);
     let t = Instant::now();
     let calls = (0..20).map(|_| call(&c, "lazy__sleep", json!({"ms": 300})));
     let r = futures::future::join_all(calls).await;
@@ -163,7 +163,7 @@ async fn name_conflicts_and_prefixes() {
     hub.add_mock("Two", json!({"prefix": ""})).await;
     let c = hub.mcp("", &hub.key(json!({"name": "k"})).await).await;
     let names: Vec<String> = c.list_all_tools().await.unwrap().iter().map(|t| t.name.to_string()).collect();
-    assert_eq!(names.len(), 24);
+    assert_eq!(names.len(), 26);
     assert!(names.contains(&"echo".into()) && names.contains(&"two__echo".into()), "{names:?}");
     assert_ne!(say(&c, "instance", json!({})).await, say(&c, "two__instance", json!({})).await);
 }

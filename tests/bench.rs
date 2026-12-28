@@ -32,7 +32,8 @@ impl Raw {
     /// Calls `echo` and returns the time it took, or nothing when the answer was wrong.
     async fn echo(&self, tool: &str) -> Option<Duration> {
         let t = Instant::now();
-        let r = self.send(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": {"text": "hello-bench"}}})).await.ok()?;
+        let r =
+            self.send(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": {"text": "hello-bench"}}})).await.ok()?;
         let ok = r.status() == 200 && r.text().await.ok()?.contains("hello-bench");
         ok.then(|| t.elapsed())
     }
@@ -119,7 +120,12 @@ async fn measure() {
     let mut good: Vec<_> = all.iter().flatten().copied().collect();
     println!(
         "500 at once: {} requests, {} failed, {:.0} per second, median {:.0} ms, P95 {:.0} ms, P99 {:.0} ms",
-        all.len(), all.len() - good.len(), all.len() as f64 / took, at(&mut good, 0.5), at(&mut good, 0.95), at(&mut good, 0.99)
+        all.len(),
+        all.len() - good.len(),
+        all.len() as f64 / took,
+        at(&mut good, 0.5),
+        at(&mut good, 0.95),
+        at(&mut good, 0.99)
     );
     println!("memory right after: {:.1} MB", memory(pid(&hub)));
     drop(clients);

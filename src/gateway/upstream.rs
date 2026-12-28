@@ -561,6 +561,13 @@ impl Upstream {
                 cmd.env(k, v);
             }
         }
+        // As a service the hub's home is its data folder, which servers may not see. They share one next to it,
+        // so that npm and uv keep their downloads.
+        let home = self.shared.data_dir.join("home");
+        if std::env::var_os("HOME").is_some_and(|h| std::path::Path::new(&h) == self.shared.data_dir) {
+            std::fs::create_dir_all(&home)?;
+            cmd.env("HOME", &home);
+        }
         for (k, v) in cfg.env.iter().chain(&self.def.secrets.env) {
             cmd.env(k, expand_env(v, cfg, &self.def.secrets)?);
         }
@@ -568,13 +575,18 @@ impl Upstream {
             cmd.arg(expand(a, cfg, &self.def.secrets)?);
         }
         #[cfg(target_os = "linux")]
+        let mut rules = Some(super::sandbox::rules(&self.shared.data_dir, &[&dir, &home])?);
+        #[cfg(target_os = "linux")]
         // SAFETY: only async-signal-safe system calls run between fork and exec.
         unsafe {
-            cmd.pre_exec(|| {
+            cmd.pre_exec(move || {
                 // setuid programs cannot regain privileges, and a crash leaves no core file with secrets.
                 libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
                 let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
                 libc::setrlimit(libc::RLIMIT_CORE, &none);
+                if let Some(r) = rules.take() {
+                    r.restrict_self().map_err(std::io::Error::other)?;
+                }
                 Ok(())
             });
         }

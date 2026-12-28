@@ -12,13 +12,13 @@ test("a local server: test, add, change, tools, restart, go back, remove", async
   await sheet.getByLabel("Name", { exact: true }).fill("Home lights");
   await sheet.getByLabel("Program").fill("bash");
   await sheet.getByRole("button", { name: "Test connection" }).click();
-  await expect(sheet.getByText(/not on the allowed commands list|never allowed|not allowed/)).toBeVisible();
+  await expect(sheet.getByText(/the hub never starts it/)).toBeVisible();
   await sheet.getByLabel("Program").fill(mock);
   await sheet.getByRole("button", { name: "Add variable" }).click();
   await sheet.getByLabel("API_KEY").fill("MOCK_SECRET");
   await sheet.getByLabel("Value", { exact: true }).fill("open-sesame");
   await sheet.getByRole("button", { name: "Test connection" }).click();
-  await expect(sheet.getByText(/It works: .* offers 12 tools/)).toBeVisible();
+  await expect(sheet.getByText(/It works: .* offers 13 tools/)).toBeVisible();
   await sheet.getByRole("button", { name: "Add server" }).click();
   await expect(page.getByRole("heading", { name: /Home lights/ })).toBeVisible();
   await expect(page.getByText("Returns its text")).toBeVisible();
