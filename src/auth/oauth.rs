@@ -50,6 +50,7 @@ pub fn router() -> Router<Arc<Hub>> {
         .route("/.well-known/oauth-protected-resource", get(|s, i| resource_metadata(s, i, None)))
         .route("/.well-known/oauth-protected-resource/{*path}", get(|s, i, p: Path<String>| resource_metadata(s, i, Some(p.0))))
         .route("/.well-known/oauth-authorization-server", get(server_metadata))
+        .route("/oauth/client.json", get(client_document))
         .route("/oauth/register", post(register))
         .route("/oauth/authorize", get(authorize))
         .route("/oauth/token", post(token))
@@ -113,6 +114,30 @@ async fn server_metadata(State(hub): State<Arc<Hub>>, Extension(info): Extension
     .into_response()
 }
 
+pub fn client_document_url(n: &crate::settings::Network) -> String {
+    format!("{}/oauth/client.json", n.public_url.trim_end_matches('/'))
+}
+
+/// Describes the hub as a client, for providers that read this instead of registering it.
+async fn client_document(State(hub): State<Arc<Hub>>) -> Response {
+    let s = hub.settings.load();
+    let base = s.network.public_url.trim_end_matches('/');
+    if !base.starts_with("https://") {
+        return error(StatusCode::NOT_FOUND, "not_found", "The hub has no public https address");
+    }
+    Json(json!({
+        "client_id": client_document_url(&s.network),
+        "client_name": "HKMCP Hub",
+        "client_uri": base,
+        "redirect_uris": [format!("{base}/api/v1/oauth/callback")],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+        "application_type": "web",
+    }))
+    .into_response()
+}
+
 /// The group a resource path names, `Some("")` for the main endpoint.
 fn group_of(mcp_path: &str, path: &str) -> Option<String> {
     let rest = path.trim_end_matches('/').strip_prefix(mcp_path)?;
@@ -123,10 +148,6 @@ fn group_of(mcp_path: &str, path: &str) -> Option<String> {
     }
 }
 
-fn is_loopback(u: &Url) -> bool {
-    u.scheme() == "http" && matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-}
-
 /// https anywhere, http only on this machine, and private-use schemes such as `cursor://`.
 fn redirect_allowed(uri: &str) -> bool {
     let Ok(u) = Url::parse(uri) else { return false };
@@ -135,7 +156,7 @@ fn redirect_allowed(uri: &str) -> bool {
     }
     match u.scheme() {
         "https" => u.host().is_some(),
-        "http" => is_loopback(&u),
+        "http" => crate::gateway::oauth::is_loopback(&u),
         "javascript" | "data" | "file" | "blob" | "vbscript" | "about" | "ftp" | "ws" | "wss" => false,
         _ => true,
     }
@@ -147,7 +168,7 @@ fn redirect_matches(registered: &str, asked: &str) -> bool {
         return true;
     }
     match (Url::parse(registered), Url::parse(asked)) {
-        (Ok(mut a), Ok(mut b)) if is_loopback(&a) && is_loopback(&b) => {
+        (Ok(mut a), Ok(mut b)) if crate::gateway::oauth::is_loopback(&a) && crate::gateway::oauth::is_loopback(&b) => {
             let _ = a.set_port(None);
             let _ = b.set_port(None);
             a == b

@@ -41,6 +41,7 @@ API keys work only on the MCP addresses, not here. A leaked client key can there
 | `/tools` | Viewer | Operator: on and off. Administrator: read-only |
 | `/playground` | Operator | Operator |
 | `/marketplace`, `/registries`, `/updates` | Viewer | Administrator |
+| `/library` | Viewer | Administrator |
 | `/overview`, `/analytics`, `/requests`, `/connections` | Viewer: own requests | |
 | `/audit`, `/settings`, `/network`, `/tls`, `/backups`, `/config` | Administrator | Administrator |
 | `/system` | Viewer | Administrator |

@@ -4,6 +4,7 @@
 //! and `openapi.json` cannot drift apart from the routes.
 mod account;
 mod groups;
+mod library;
 mod market;
 mod servers;
 mod system;
@@ -224,6 +225,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     servers::routes(&mut a);
     groups::routes(&mut a);
     market::routes(&mut a);
+    library::routes(&mut a);
     system::routes(&mut a);
     a.tag = "system";
     a.get("/openapi.json", OPEN, "This document", openapi);

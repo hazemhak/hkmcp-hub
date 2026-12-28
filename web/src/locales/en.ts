@@ -12,4 +12,5 @@ export const one: Record<string, string> = {
   "{n} requests running": "1 request running",
   "{n} servers added": "1 server added",
   "{n} tools blocked": "1 tool blocked",
+  "Signed in. {n} tools are ready.": "Signed in. 1 tool is ready.",
 };

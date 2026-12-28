@@ -17,7 +17,7 @@ export function Installed() {
       <PageHeader title={t("Installed MCPs")} hint={t("Servers that came from the marketplace, with their pinned versions.")} />
       <Loaded query={q}>
         {(all) => {
-          const list = all.filter((s) => s.registry_id);
+          const list = all.filter((s) => s.registry_id && s.registry_id !== "library");
           return (
             <Card>
               {list.length === 0 ? (

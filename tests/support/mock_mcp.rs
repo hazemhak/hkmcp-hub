@@ -1,4 +1,5 @@
-//! A small MCP server for the tests: `mock-mcp`, `mock-mcp --http PORT` or `mock-mcp --sse PORT`.
+//! A small MCP server for the tests: `mock-mcp`, `mock-mcp --http PORT`, `mock-mcp --sse PORT`, or
+//! `mock-mcp --login PORT`, which wants an OAuth sign-in first.
 use axum::{
     Router,
     extract::{Query, State},
@@ -133,6 +134,93 @@ async fn auth(h: HeaderMap, req: axum::extract::Request, next: axum::middleware:
     if ok { next.run(req).await } else { StatusCode::UNAUTHORIZED.into_response() }
 }
 
+/// A provider with a login page that agrees at once. Like the real ones it refuses return addresses that are
+/// neither https nor localhost, and like Google it sends the refresh token only once.
+#[derive(Default)]
+struct Login {
+    base: String,
+    /// Return address and PKCE challenge by code.
+    codes: dashmap::DashMap<String, (String, String)>,
+    /// When each access token ends.
+    tokens: dashmap::DashMap<String, std::time::Instant>,
+}
+fn refuse(code: &str) -> Response {
+    (StatusCode::BAD_REQUEST, axum::Json(json!({"error": code}))).into_response()
+}
+fn acceptable(uri: &str) -> bool {
+    uri.starts_with("https://") || uri.starts_with("http://localhost:") || uri.starts_with("http://127.0.0.1:")
+}
+fn login(base: String) -> (Arc<Login>, Router) {
+    let state = Arc::new(Login { base, ..Default::default() });
+    let resource = |State(s): State<Arc<Login>>| async move {
+        axum::Json(json!({"resource": format!("{}/mcp", s.base), "authorization_servers": [s.base], "scopes_supported": ["mcp"]}))
+    };
+    let router = Router::new()
+        .route("/.well-known/oauth-protected-resource", get(resource))
+        .route("/.well-known/oauth-protected-resource/mcp", get(resource))
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(|State(s): State<Arc<Login>>| async move {
+                axum::Json(json!({"issuer": s.base, "authorization_endpoint": format!("{}/authorize", s.base), "token_endpoint": format!("{}/token", s.base),
+                    "registration_endpoint": format!("{}/register", s.base), "response_types_supported": ["code"],
+                    "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none"]}))
+            }),
+        )
+        .route(
+            "/register",
+            post(|b: axum::Json<Value>| async move {
+                let uri = b["redirect_uris"][0].as_str().unwrap_or("").to_string();
+                if std::env::var("MOCK_REFUSE").is_ok() || !acceptable(&uri) {
+                    return refuse("invalid_redirect_uri");
+                }
+                (StatusCode::CREATED, axum::Json(json!({"client_id": "app-1", "redirect_uris": [uri], "token_endpoint_auth_method": "none"}))).into_response()
+            }),
+        )
+        .route(
+            "/authorize",
+            get(|State(s): State<Arc<Login>>, Query(q): Query<HashMap<String, String>>| async move {
+                let code = hkmcp_hub::crypto::new_id();
+                s.codes.insert(code.clone(), (q["redirect_uri"].clone(), q["code_challenge"].clone()));
+                axum::response::Redirect::to(&format!("{}?code={code}&state={}", q["redirect_uri"], q["state"]))
+            }),
+        )
+        .route(
+            "/token",
+            post(|State(s): State<Arc<Login>>, axum::Form(f): axum::Form<HashMap<String, String>>| async move {
+                let first = f["grant_type"] == "authorization_code";
+                let good = if first {
+                    use base64::Engine;
+                    use sha2::Digest;
+                    let proof = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(&f["code_verifier"]));
+                    s.codes.remove(&f["code"]).is_some_and(|(_, c)| c == (f["redirect_uri"].clone(), proof))
+                } else {
+                    f["refresh_token"] == "refresh-1"
+                };
+                if !good {
+                    return refuse("invalid_grant");
+                }
+                let secs = std::env::var("MOCK_TOKEN_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(3600);
+                let token = hkmcp_hub::crypto::new_id();
+                s.tokens.insert(token.clone(), std::time::Instant::now() + Duration::from_secs(secs));
+                let mut v = json!({"access_token": token, "token_type": "Bearer", "expires_in": secs, "scope": "mcp"});
+                if first {
+                    v["refresh_token"] = json!("refresh-1");
+                }
+                axum::Json(v).into_response()
+            }),
+        )
+        .with_state(state.clone());
+    (state, router)
+}
+async fn signed_in(State(s): State<Arc<Login>>, req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let token = req.headers().get("authorization").and_then(|v| v.to_str().ok()?.strip_prefix("Bearer "));
+    if token.and_then(|t| s.tokens.get(t).map(|e| *e > std::time::Instant::now())).unwrap_or(false) {
+        return next.run(req).await;
+    }
+    let hint = format!("Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource/mcp\"", s.base);
+    (StatusCode::UNAUTHORIZED, [("www-authenticate", hint)]).into_response()
+}
+
 type Sessions = Arc<dashmap::DashMap<String, tokio::sync::mpsc::Sender<String>>>;
 
 /// The 2024-11-05 HTTP+SSE transport, bridged onto a line-based one.
@@ -171,7 +259,7 @@ async fn messages(State(s): State<Sessions>, Query(q): Query<HashMap<String, Str
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     let port = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)?.parse::<u16>().ok());
-    if let Some(p) = port("--http") {
+    if let Some(p) = port("--http").or(port("--login")) {
         let shared = new_mock();
         let config = StreamableHttpServerConfig::default().disable_allowed_hosts();
         let service = StreamableHttpService::new(
@@ -188,7 +276,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }),
             )
             .route("/items", post(|b: axum::Json<Value>| async move { (StatusCode::CREATED, axum::Json(json!({"created": b.0}))) }));
-        let app = Router::new().nest_service("/mcp", service).layer(axum::middleware::from_fn(auth)).merge(rest);
+        let app = if port("--login").is_some() {
+            let (state, pages) = login(format!("http://127.0.0.1:{p}"));
+            Router::new().nest_service("/mcp", service).layer(axum::middleware::from_fn_with_state(state, signed_in)).merge(pages)
+        } else {
+            Router::new().nest_service("/mcp", service).layer(axum::middleware::from_fn(auth)).merge(rest)
+        };
         use axum::serve::ListenerExt;
         let l = tokio::net::TcpListener::bind(("127.0.0.1", p)).await?.tap_io(|s| drop(s.set_nodelay(true)));
         axum::serve(l, app).await?;

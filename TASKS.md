@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-28, version 0.1.0.
+Only what was really run is listed as tested. Last update: 2026-12-28, version 0.1.0 and the Services Library.
 
 ## Done
 
@@ -21,11 +21,12 @@ Only what was really run is listed as tested. Last update: 2026-12-28, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 48 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace. On GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 49 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace, 3 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 14 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Dashboard | 18 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Services Library | Login, pasted address, renewal and refusals against a mock provider. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built the Google login address for Gmail with a made-up client | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update | Pass |
 | Speed and memory | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Targets met, except memory with 120 servers (78.6 MB) |
 | Linux package and script | Ubuntu 22.04, 24.04 and 24.04 on ARM64: install, crash, backup, restore, remove. Reboot in a container | Pass |
@@ -38,7 +39,7 @@ Only what was really run is listed as tested. Last update: 2026-12-28, version 0
 - **A real Raspberry Pi.** Tested on another ARM64 machine
 - **Running the ARM64 Docker image.** It was only built
 - **Real clients** such as ChatGPT, Claude and Cursor. The tests use the official MCP library, and the client configurations follow each product's documents
-- **Servers that ask for OAuth**, against a real provider
+- **A complete login at a real provider.** The library entries follow the providers' documents. No account was connected to any of the 65 services
 
 ## Open
 

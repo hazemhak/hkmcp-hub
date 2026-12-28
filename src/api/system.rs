@@ -90,7 +90,7 @@ async fn overview(c: Ctx) -> ApiResult<Json<Value>> {
         tools += e.tools.len();
         tools_on += if e.up.def.enabled { e.tools.iter().filter(|t| t.enabled).count() } else { 0 };
     }
-    let installed: i64 = sqlx::query_scalar("SELECT count(*) FROM servers WHERE registry_id IS NOT NULL").fetch_one(&h.db).await?;
+    let installed: i64 = sqlx::query_scalar("SELECT count(*) FROM servers WHERE registry_id<>'library'").fetch_one(&h.db).await?;
     let (day, points) = h.metrics.series(&h.db, "", 1440, 96).await?;
     let activity: Vec<(i64, Option<String>, String, String, bool)> = if c.user.role >= Role::Operator {
         sqlx::query_as("SELECT ts,user,action,detail,ok FROM audit_log ORDER BY id DESC LIMIT 12").fetch_all(&h.db).await?

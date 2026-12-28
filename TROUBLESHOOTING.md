@@ -46,6 +46,16 @@ Start with these two. Most problems say what is wrong there.
 - **A tool is missing:** check that it is on in **Tools Explorer** and part of the endpoint. A read-only endpoint only shows confirmed tools.
 - **Answers arrive all at once behind a proxy:** turn off its buffering. See [CONFIGURATION.md](CONFIGURATION.md#https).
 
+## Signing in to a service fails
+
+| Message or sign | What to do |
+|---|---|
+| The page after the login does not load | Expected without a domain name. Copy its whole address into the hub |
+| `redirect_uri_mismatch` or a similar message | Register exactly the return address that the hub shows for this service |
+| The provider refuses the hub's address | In **Connect**, open **More options** and turn on *Return to localhost and paste the address* |
+| Google asks again after 7 days | The consent screen is *External* and in *Testing*. Publish the app in Google Cloud |
+| The sign-in expired | Finish it within ten minutes, as the same administrator who started it |
+
 ## The marketplace is empty
 
 The first download of the official catalog takes some minutes. **Marketplace**, **Sources** shows the progress and the last error.
