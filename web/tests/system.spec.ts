@@ -10,7 +10,9 @@ test("settings: save, history, go back", async ({ page, hub }) => {
   await expect(page.getByText("Kitchen hub").first()).toBeVisible();
   for (const tab of ["Performance", "Marketplace", "Logs", "Backups", "Updates", "Security"]) {
     await page.getByRole("tab", { name: tab }).click();
-    const field = page.locator("main input[type=number]").first();
+    const panel = page.getByRole("tabpanel", { name: tab });
+    await expect(panel).toBeVisible();
+    const field = panel.locator("input[type=number]").first();
     if (await field.count()) {
       const was = await field.inputValue();
       await field.fill(String(Number(was) + 1));
