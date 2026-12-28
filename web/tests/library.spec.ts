@@ -60,7 +60,12 @@ test("a login that returns to the hub connects the service", async ({ page, hub 
   await expect(page.getByText("1 connected")).toBeVisible();
   // It is not a marketplace server, so it has no version to update.
   await page.goto(`${hub.url}/installed`);
-  await expect(page.getByText("Nothing installed from the marketplace yet")).toBeVisible();
+  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Installed MCPs" })).toBeVisible();
+  await expect(page.locator("main").getByText("Work code")).toHaveCount(0);
+  // Other files share this hub.
+  const all: { id: string; name: string }[] = await call(page, "GET", "/servers");
+  await call(page, "DELETE", `/servers/${all.find((s) => s.name === "Work code")!.id}`);
 });
 
 test("a pasted address finishes the login, also for a service that is not listed", async ({ page, hub }) => {

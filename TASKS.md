@@ -26,7 +26,7 @@ Only what was really run is listed as tested. Last update: 2026-12-28, version 0
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
 | Dashboard | 18 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
-| Services Library | Login, pasted address, renewal and refusals against a mock provider. The Google login page was opened for Gmail with a made-up client | Pass |
+| Services Library | Login, pasted address, renewal and refusals against a mock provider. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built the Google login address for Gmail with a made-up client | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update | Pass |
 | Speed and memory | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Targets met, except memory with 120 servers (78.6 MB) |
 | Linux package and script | Ubuntu 22.04, 24.04 and 24.04 on ARM64: install, crash, backup, restore, remove. Reboot in a container | Pass |

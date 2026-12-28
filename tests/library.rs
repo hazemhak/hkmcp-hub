@@ -126,3 +126,23 @@ async fn live_google_login_page() {
     let r = hub.admin.post("/library/google-calendar/connect", json!({"name": "Calendar", "paste": true})).await;
     assert!(r["url"].as_str().unwrap().contains("client_id=test.apps"));
 }
+
+/// Registers the hub at real providers and opens their login page, for both return addresses.
+#[tokio::test]
+#[ignore = "needs internet"]
+async fn live_registration() {
+    // The shared test client ignores the system's proxy.
+    hkmcp_hub::net::tls::install_crypto();
+    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    let hub = TestHub::new().await;
+    for id in ["notion", "linear"] {
+        for paste in [true, false] {
+            let r = hub.admin.post(&format!("/library/{id}/connect"), json!({"name": id, "paste": paste})).await;
+            let url = r["url"].as_str().unwrap();
+            assert!(url.starts_with("https://") && url.contains("client_id="), "{url}");
+            let page = http.get(url).send().await.unwrap();
+            println!("{id} paste={paste}: {} {:?}", page.status(), page.headers().get("location"));
+            assert!(page.status().is_success() || page.status().is_redirection(), "{id}");
+        }
+    }
+}
