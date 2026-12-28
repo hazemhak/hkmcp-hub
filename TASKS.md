@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-28, version 0.1.0 and the Services Library.
+Only what was really run is listed as tested. Last update: 2026-12-28, version 0.2.0.
 
 ## Done
 

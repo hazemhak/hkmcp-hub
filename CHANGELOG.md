@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.2.0
 
 - Services Library: 65 official MCP servers with a login page, such as Gmail, Notion and GitHub, in 12 categories, with search, filters and several accounts per service
 - Guided one-time setup for services that need your own client, such as Google and Slack. All services of one provider share it
