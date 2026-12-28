@@ -1,0 +1,30 @@
+# Start with: docker compose up -d
+# The first setup address is in: docker compose logs hkmcp-hub
+services:
+  hkmcp-hub:
+    image: ${HKMCP_IMAGE:-hkmcp-hub:latest}
+    build: .
+    container_name: hkmcp-hub
+    restart: unless-stopped
+    ports:
+      # If you change the port in the dashboard, change the number after the colon here too.
+      - "${HKMCP_PORT:-8030}:8030"
+    volumes:
+      - hkmcp-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Room for the MCP servers it starts. Raise it when you run many.
+    pids_limit: 1024
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "hkmcp-hub", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+volumes:
+  hkmcp-data:

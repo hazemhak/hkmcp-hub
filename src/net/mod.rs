@@ -211,6 +211,8 @@ impl McpEndpoint {
     pub fn new(gateway: Arc<crate::gateway::Gateway>, stop: tokio_util::sync::CancellationToken) -> Self {
         let mut manager = LocalSessionManager::default();
         manager.session_config.keep_alive = Some(Duration::from_secs(1800));
+        // Finished answers are kept this long for clients that lost the connection just then.
+        manager.session_config.completed_cache_ttl = Duration::from_secs(5);
         let sessions = Arc::new(manager);
         // Host and Origin are checked in `screen`, with the hub's own settings.
         let config = StreamableHttpServerConfig::default().disable_allowed_hosts().with_cancellation_token(stop).with_max_request_body_bytes(512 * 1024 * 1024);
@@ -398,14 +400,16 @@ impl Net {
         let app = router(hub.clone()).layer(axum::Extension(Via { serves: spec.serves, tls: spec.tls != Tls::Off, addr: spec.addr }));
         let make = app.into_make_service_with_connect_info::<SocketAddr>();
         let handle = axum_server::Handle::new();
+        // Without NODELAY, streamed answers wait about 40 ms for the client's acknowledgement.
+        use axum_server::{accept::NoDelayAcceptor, tls_rustls::RustlsAcceptor};
         let task = match spec.tls {
             Tls::Off => {
-                let srv = axum_server::from_tcp(listener)?.handle(handle.clone());
+                let srv = axum_server::from_tcp(listener)?.acceptor(NoDelayAcceptor).handle(handle.clone());
                 tokio::spawn(async move { drop(srv.serve(make).await) })
             }
             _ => {
                 let cfg = axum_server::tls_rustls::RustlsConfig::from_config(tls::server_config(&hub.data_dir, spec.tls)?);
-                let srv = axum_server::from_tcp_rustls(listener, cfg)?.handle(handle.clone());
+                let srv = axum_server::from_tcp(listener)?.acceptor(RustlsAcceptor::new(cfg).acceptor(NoDelayAcceptor)).handle(handle.clone());
                 tokio::spawn(async move { drop(srv.serve(make).await) })
             }
         };

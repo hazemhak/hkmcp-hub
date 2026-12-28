@@ -59,6 +59,8 @@ enum Cmd {
     Restart,
     /// Show whether the service runs and answers
     Status,
+    /// Open the dashboard in the browser
+    Open,
     /// Check for a signed update and install it
     Update {
         /// Only report whether an update exists
@@ -328,6 +330,26 @@ fn real_main() -> Result<ExitCode> {
                     println!("Hub:      not answering at {url}");
                     return Ok(ExitCode::from(3));
                 }
+            }
+        }
+        Cmd::Open => {
+            // Another account's data folder cannot be read; the usual address is then the best guess.
+            let url = rt.block_on(local_url(&dir)).unwrap_or_else(|_| "http://127.0.0.1:8030".into());
+            let url = match std::fs::read_to_string(dir.join(hkmcp_hub::app::SETUP_TOKEN_FILE)) {
+                Ok(t) => format!("{url}/setup?token={}", t.trim()),
+                Err(_) => url,
+            };
+            println!("{url}");
+            #[cfg(windows)]
+            let mut c = std::process::Command::new("rundll32.exe");
+            #[cfg(windows)]
+            c.arg("url.dll,FileProtocolHandler");
+            #[cfg(target_os = "macos")]
+            let mut c = std::process::Command::new("open");
+            #[cfg(not(any(windows, target_os = "macos")))]
+            let mut c = std::process::Command::new("xdg-open");
+            if c.arg(&url).spawn().is_err() {
+                println!("Open this address in your browser.");
             }
         }
         Cmd::Update { check } => return rt.block_on(do_update(&dir, check)),

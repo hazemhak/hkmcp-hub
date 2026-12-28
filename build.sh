@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Builds the release files into dist/. See BUILD.md.
+#   ./build.sh linux     program and .deb for 64-bit Intel and AMD
+#   ./build.sh arm64     program and .deb for 64-bit ARM, such as a Raspberry Pi
+#   ./build.sh windows   program and .msi for 64-bit Windows
+#   ./build.sh all       everything
+set -euo pipefail
+cd "$(dirname "$0")"
+target="${1:-linux}"
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+# Programs run on every system with at least this C library: Debian 11, Ubuntu 20.04 or newer.
+glibc=2.31
+mkdir -p dist
+
+say() { printf '\n== %s\n' "$*"; }
+need() { command -v "$1" >/dev/null || { echo "$1 is missing. $2" >&2; exit 1; }; }
+
+web() {
+  say "Dashboard"
+  need npm "Install Node.js 22 or newer."
+  (cd web && npm ci --no-audit --no-fund && npm run build)
+}
+zig() {
+  need cargo-zigbuild "Run: cargo install --locked cargo-zigbuild"
+  if ! command -v zig >/dev/null && ! python3 -c 'import ziglang' 2>/dev/null; then
+    echo "zig is missing. Run: pip install ziglang" >&2
+    exit 1
+  fi
+}
+deb() { # deb <architecture> <program>
+  local root
+  root="$(mktemp -d)"
+  install -Dm755 "$2" "$root/usr/bin/hkmcp-hub"
+  install -Dm644 packaging/hkmcp-hub.service "$root/usr/lib/systemd/system/hkmcp-hub.service"
+  install -Dm644 LICENSE "$root/usr/share/doc/hkmcp-hub/copyright"
+  for f in README INSTALLATION CONFIGURATION SECURITY TROUBLESHOOTING; do
+    install -Dm644 "$f.md" "$root/usr/share/doc/hkmcp-hub/$f.md"
+  done
+  mkdir -p "$root/DEBIAN"
+  sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$1/" -e "s/@SIZE@/$(du -sk "$root" | cut -f1)/" packaging/debian/control >"$root/DEBIAN/control"
+  install -m755 packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm "$root/DEBIAN/"
+  chmod 755 "$root"
+  dpkg-deb --root-owner-group -Zxz --build "$root" "dist/HKMCP-Hub-Linux-${1^^}.deb"
+  rm -rf "$root"
+}
+linux() { # linux <rust architecture> <debian architecture>
+  say "Linux $2"
+  zig
+  rustup target add "$1-unknown-linux-gnu" >/dev/null
+  cargo zigbuild --release --locked --target "$1-unknown-linux-gnu.$glibc" --bin hkmcp-hub
+  cp "target/$1-unknown-linux-gnu/release/hkmcp-hub" "dist/HKMCP-Hub-Linux-${2^^}"
+  need dpkg-deb "Install dpkg."
+  deb "$2" "dist/HKMCP-Hub-Linux-${2^^}"
+}
+windows() {
+  say "Windows x64"
+  need x86_64-w64-mingw32-gcc "Run: sudo apt install gcc-mingw-w64-x86-64"
+  rustup target add x86_64-pc-windows-gnu >/dev/null
+  cargo build --release --locked --target x86_64-pc-windows-gnu --bin hkmcp-hub
+  cp target/x86_64-pc-windows-gnu/release/hkmcp-hub.exe dist/HKMCP-Hub-Windows-x64.exe
+  need wixl "Run: sudo apt install wixl"
+  wixl --arch x64 -D "Version=$version" -D "Program=dist/HKMCP-Hub-Windows-x64.exe" -o dist/HKMCP-Hub-Windows-x64.msi packaging/windows/hkmcp-hub.wxs
+}
+
+case "$target" in linux | arm64 | windows | all) ;; *) sed -n '2,7p' "$0" >&2; exit 2 ;; esac
+web
+case "$target" in
+  linux) linux x86_64 amd64 ;;
+  arm64) linux aarch64 arm64 ;;
+  windows) windows ;;
+  all) linux x86_64 amd64; linux aarch64 arm64; windows ;;
+esac
+cp packaging/install.sh packaging/uninstall.sh packaging/install.ps1 packaging/uninstall.ps1 docker-compose.yml dist/
+say "Checksums"
+(cd dist && sha256sum HKMCP-Hub-* install.* uninstall.* | tee SHA256SUMS)

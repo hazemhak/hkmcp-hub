@@ -1,0 +1,102 @@
+# Builds the release files. Nothing becomes public by itself: the files go into a DRAFT release,
+# and the Docker image is pushed only when "publish_image" is chosen by hand.
+name: Release files
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish_image:
+        description: Push the Docker image to this repository's registry
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  # The public half of the signing key. Hubs built without it cannot update themselves.
+  HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 wixl
+          pipx install ziglang==0.15.1 || pip install --break-system-packages ziglang==0.15.1
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cargo install --locked cargo-zigbuild
+      # An empty setting must not count as a key.
+      - run: |
+          [ -n "$HKMCP_UPDATE_PUBKEY" ] || unset HKMCP_UPDATE_PUBKEY
+          ./build.sh all
+      - uses: actions/upload-artifact@v4
+        with: { name: files, path: dist }
+  windows:
+    needs: build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: files, path: dist }
+      - name: Install, use and remove the Windows package and script
+        shell: pwsh
+        run: ./packaging/windows/test-install.ps1
+  linux:
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: AMD64 }
+          - { os: ubuntu-24.04-arm, name: ARM64 }
+          - { os: ubuntu-22.04, name: AMD64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: files, path: dist }
+      - run: sudo ./packaging/test-install.sh dist ${{ matrix.name }}
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+      MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: files, path: dist }
+      - if: env.MINISIGN_KEY != ''
+        run: |
+          sudo apt-get update && sudo apt-get install -y minisign
+          umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key"
+          scripts/sign-release.sh "$RUNNER_TEMP/key" "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          rm "$RUNNER_TEMP/key"
+      - run: gh release create "$GITHUB_REF_NAME" --draft --title "HKMCP Hub $GITHUB_REF_NAME" --notes-file CHANGELOG.md dist/*
+  image:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - if: inputs.publish_image
+        uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - run: echo "NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >>"$GITHUB_ENV"
+      - uses: docker/build-push-action@v6
+        with:
+          platforms: linux/amd64,linux/arm64
+          push: ${{ inputs.publish_image == true }}
+          build-args: HKMCP_UPDATE_PUBKEY=${{ vars.HKMCP_UPDATE_PUBKEY }}
+          tags: |
+            ${{ env.NAME }}:latest
+            ${{ env.NAME }}:${{ github.ref_name }}

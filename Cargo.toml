@@ -20,14 +20,9 @@ name = "mock-mcp"
 path = "tests/support/mock_mcp.rs"
 required-features = ["test-tools"]
 
-[[bin]]
-name = "hub-bench"
-path = "tests/support/bench.rs"
-required-features = ["test-tools"]
-
 [features]
 default = []
-# Builds the mock MCP server and the load generator. Never shipped in releases.
+# Builds the mock MCP server. Never shipped in releases.
 test-tools = []
 
 [dependencies]
@@ -51,7 +46,7 @@ hkdf = "0.13"
 http = "1"
 http-body-util = "0.1"
 ipnet = { version = "2", features = ["serde"] }
-mimalloc = "0.1"
+mimalloc = { version = "0.1", features = ["no_thp"] }
 minisign-verify = "0.3"
 moka = { version = "0.12", features = ["future", "sync"] }
 percent-encoding = "2"
@@ -63,6 +58,7 @@ rmcp = { version = "3.17", default-features = false, features = ["base64", "clie
 rust-embed = { version = "8", features = ["compression", "mime-guess"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-pki-types = "1"
+rustls-platform-verifier = "0.7"
 schemars = "1"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
@@ -122,6 +118,9 @@ name = "marketplace"
 required-features = ["test-tools"]
 [[test]]
 name = "operations"
+required-features = ["test-tools"]
+[[test]]
+name = "bench"
 required-features = ["test-tools"]
 
 [lints.clippy]

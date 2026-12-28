@@ -173,6 +173,7 @@ pub fn client(policy: Policy, redirects: Redirects, connect: Duration) -> Result
         if (redirects == Redirects::SameOrigin && !same) || downgrade { a.stop() } else { a.follow() }
     });
     Ok(reqwest::Client::builder()
+        .tls_backend_preconfigured(super::tls::client_config()?)
         .dns_resolver(Arc::new(GuardedResolver(policy)))
         .redirect(redirect)
         .connect_timeout(connect)

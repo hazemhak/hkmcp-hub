@@ -1,0 +1,30 @@
+#!/bin/sh
+set -e
+data=/var/lib/hkmcp-hub
+if [ "$1" = configure ]; then
+  if ! getent passwd hkmcp >/dev/null; then
+    adduser --system --group --home "$data" --no-create-home --shell /usr/sbin/nologin hkmcp >/dev/null
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    if [ -z "$2" ]; then
+      systemctl enable --now hkmcp-hub.service
+    else
+      # An upgrade keeps the choice of whether it starts with the machine.
+      systemctl restart hkmcp-hub.service
+    fi
+    if [ -z "$2" ]; then
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -s "$data/setup-token" ] && break
+        sleep 1
+      done
+      if [ -s "$data/setup-token" ]; then
+        ip="$(hostname -I 2>/dev/null | cut -d' ' -f1)"
+        echo
+        echo "Finish the setup of HKMCP Hub in your browser:"
+        echo "  http://${ip:-localhost}:8030/setup?token=$(cat "$data/setup-token")"
+        echo
+      fi
+    fi
+  fi
+fi

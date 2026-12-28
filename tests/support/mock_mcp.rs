@@ -187,7 +187,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
             .route("/items", post(|b: axum::Json<Value>| async move { (StatusCode::CREATED, axum::Json(json!({"created": b.0}))) }));
         let app = Router::new().nest_service("/mcp", service).layer(axum::middleware::from_fn(auth)).merge(rest);
-        axum::serve(tokio::net::TcpListener::bind(("127.0.0.1", p)).await?, app).await?;
+        use axum::serve::ListenerExt;
+        let l = tokio::net::TcpListener::bind(("127.0.0.1", p)).await?.tap_io(|s| drop(s.set_nodelay(true)));
+        axum::serve(l, app).await?;
     } else if let Some(p) = port("--sse") {
         let app = Router::new().route("/sse", get(sse)).route("/messages", post(messages)).with_state(Sessions::default());
         axum::serve(tokio::net::TcpListener::bind(("127.0.0.1", p)).await?, app).await?;

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="HKMCP Hub" Language="1033" Version="$(var.Version)" Manufacturer="HKMCP Hub" UpgradeCode="6B0F2B0E-6C5B-4C0E-9A53-3E0D7E1F8A21">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" Description="MCP gateway and management platform"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer version of HKMCP Hub is already installed."/>
+    <Media Id="1" Cabinet="hub.cab" EmbedCab="yes"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="HKMCP Hub">
+          <Component Id="Program" Guid="B6E6C6C0-3C0B-4F1D-8C61-0B8B1A3D5E10" Win64="yes">
+            <File Id="HubExe" Name="hkmcp-hub.exe" Source="$(var.Program)" KeyPath="yes"/>
+            <Environment Id="HubPath" Name="PATH" Value="[INSTALLDIR]" Action="set" Part="last" Permanent="no" System="yes"/>
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="Menu" Guid="3E0A3C9E-0B0C-4E0E-9E43-7A8B62D6B0B4">
+          <Shortcut Id="OpenHub" Name="HKMCP Hub" Description="Open the dashboard" Target="[INSTALLDIR]hkmcp-hub.exe" Arguments="open" WorkingDirectory="INSTALLDIR"/>
+          <RegistryValue Root="HKLM" Key="Software\HKMCP Hub" Name="Menu" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="Program"/>
+      <ComponentRef Id="Menu"/>
+    </Feature>
+    <!-- The program knows how to create its service with a restricted account and private data folder. -->
+    <CustomAction Id="AddService" FileKey="HubExe" ExeCommand="install" Execute="deferred" Impersonate="no" Return="check"/>
+    <CustomAction Id="RemoveService" FileKey="HubExe" ExeCommand="uninstall" Execute="deferred" Impersonate="no" Return="ignore"/>
+    <InstallExecuteSequence>
+      <Custom Action="RemoveService" Before="RemoveFiles">Installed AND REMOVE="ALL"</Custom>
+      <Custom Action="AddService" After="InstallFiles">NOT REMOVE</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

@@ -17,6 +17,18 @@ use std::{
 pub fn crypto() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
+/// One set of trusted certificates for all outgoing connections. Reading them per server would cost memory.
+pub fn client_config() -> Result<rustls::ClientConfig> {
+    use rustls_platform_verifier::BuilderVerifierExt;
+    static SHARED: std::sync::OnceLock<rustls::ClientConfig> = std::sync::OnceLock::new();
+    if let Some(c) = SHARED.get() {
+        return Ok(c.clone());
+    }
+    let mut c =
+        rustls::ClientConfig::builder_with_provider(Arc::new(crypto())).with_safe_default_protocol_versions()?.with_platform_verifier()?.with_no_client_auth();
+    c.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    Ok(SHARED.get_or_init(|| c).clone())
+}
 pub fn install_crypto() {
     let _ = crypto().install_default();
 }

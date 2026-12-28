@@ -1,0 +1,12 @@
+Package: hkmcp-hub
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: HKMCP Hub <hkmcp-hub@localhost>
+Installed-Size: @SIZE@
+Section: net
+Priority: optional
+Depends: libc6 (>= 2.31), libgcc-s1, adduser, ca-certificates
+Suggests: nodejs, npm
+Description: MCP gateway and management platform
+ HKMCP Hub connects many MCP servers and offers them to assistants through
+ one address, with users, keys, permissions, a marketplace and monitoring.

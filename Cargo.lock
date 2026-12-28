@@ -1437,6 +1437,7 @@ dependencies = [
  "rust-embed",
  "rustls",
  "rustls-pki-types",
+ "rustls-platform-verifier",
  "schemars",
  "semver",
  "serde",
