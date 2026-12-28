@@ -101,7 +101,17 @@ jobs:
           umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key"
           scripts/sign-release.sh "$RUNNER_TEMP/key" "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           rm "$RUNNER_TEMP/key"
-      - run: gh release create "$GITHUB_REF_NAME" --draft --title "HKMCP Hub $GITHUB_REF_NAME" --notes-file CHANGELOG.md dist/*
+      # Only the Windows and Ubuntu installers. The other files stay with the workflow run.
+      - run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "The tag is $GITHUB_REF_NAME, but the version is $version." >&2; exit 1; }
+          awk -v v="## $version" '/^## /{on=($0==v); next} on' CHANGELOG.md >notes.md
+          cd dist
+          files=(HKMCP-Hub-Windows-x64.msi HKMCP-Hub-Linux-AMD64.deb)
+          # A signed release also needs what hubs download to update themselves.
+          [ ! -f latest.json ] || files+=(latest.json HKMCP-Hub-Windows-x64.exe HKMCP-Hub-Linux-AMD64 HKMCP-Hub-Linux-ARM64)
+          sha256sum "${files[@]}" >SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --draft --title "HKMCP Hub $version" --notes-file ../notes.md "${files[@]}" SHA256SUMS
   image:
     needs: build
     runs-on: ubuntu-24.04

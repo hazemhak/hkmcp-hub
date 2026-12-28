@@ -75,5 +75,5 @@ A hub only updates itself to files signed with your key. Without a key, that fea
 
 - `ci.yml` runs all checks on Linux, Linux ARM and Windows.
 - `release.yml` starts with a tag such as `v0.1.0`, or by hand. It builds everything and tests the installers on real Linux and Windows
-  machines. It then makes a **draft** release, which stays private until you publish it. The Docker image is only pushed when you choose
+  machines. It then makes a **draft** release with the Windows and Ubuntu installers, which nobody else sees until you publish it. The Docker image is only pushed when you choose
   *publish_image*. Set the variable `HKMCP_UPDATE_PUBKEY` and the secrets `MINISIGN_KEY` and `MINISIGN_PASSWORD` to sign.
