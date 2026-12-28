@@ -34,7 +34,6 @@ test-tools = []
 age = "0.13"
 arc-swap = "1"
 argon2 = "0.6"
-async-stream = "0.3"
 async-trait = "0.1"
 axum = { version = "0.8", features = ["multipart"] }
 axum-server = { version = "0.9", features = ["tls-rustls-no-provider"] }
@@ -60,7 +59,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream", "gzip", "form", "query", "http2", "system-proxy", "charset"] }
-rmcp = { version = "3.17", default-features = false, features = ["base64", "client", "server", "auth", "elicitation", "transport-child-process", "transport-streamable-http-client-reqwest", "transport-streamable-http-server", "reqwest-tls-no-provider", "which-command"] }
+rmcp = { version = "3.17", default-features = false, features = ["base64", "client", "server", "auth", "elicitation", "transport-child-process", "transport-io", "transport-streamable-http-client-reqwest", "transport-streamable-http-server", "reqwest-tls-no-provider", "which-command"] }
 rust-embed = { version = "8", features = ["compression", "mime-guess"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-pki-types = "1"
@@ -70,20 +69,18 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
 sha2 = "0.11"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 subtle = "2"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tar = "0.4"
 thiserror = "2"
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
-tokio-stream = { version = "0.1", features = ["sync"] }
+tokio-stream = { version = "0.1", features = ["sync", "io-util"] }
 tokio-util = { version = "0.7", features = ["rt", "io"] }
 totp-rs = "6"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
-tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v7"] }
@@ -97,6 +94,7 @@ libc = "0.2"
 windows-service = "0.8"
 
 [dev-dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["cookies"] }
 tempfile = "3"
 
 [profile.release]
@@ -112,3 +110,16 @@ debug = 1
 [profile.dev.package."*"]
 opt-level = 1
 debug = false
+
+[[test]]
+name = "gateway"
+required-features = ["test-tools"]
+[[test]]
+name = "security"
+required-features = ["test-tools"]
+[[test]]
+name = "marketplace"
+required-features = ["test-tools"]
+[[test]]
+name = "operations"
+required-features = ["test-tools"]

@@ -457,7 +457,7 @@ impl Gateway {
         let d = up.discover().await?;
         let now = now_ms();
         let mut changed = false;
-        let mut tx = self.shared.db.begin().await?;
+        let mut tx = crate::db::write(&self.shared.db).await?;
         let known: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT name,definition_hash FROM tools WHERE server_id=?")
             .bind(id)
             .fetch_all(&mut *tx)

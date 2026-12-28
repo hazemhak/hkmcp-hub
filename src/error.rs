@@ -61,6 +61,7 @@ impl From<sqlx::Error> for ApiError {
         match &e {
             sqlx::Error::RowNotFound => Self::not_found("Item"),
             sqlx::Error::Database(d) if d.is_unique_violation() => Self::conflict("That name is already in use"),
+            sqlx::Error::Database(d) if d.is_foreign_key_violation() => Self::bad("This refers to something that no longer exists"),
             _ => Self::internal(e),
         }
     }

@@ -65,3 +65,9 @@ pub async fn vacuum_into(pool: &SqlitePool, to: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// A transaction that takes the write lock at once. One that starts by reading and writes later
+/// can fail immediately with "database is locked" when another writer was faster.
+pub async fn write(pool: &SqlitePool) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Sqlite>> {
+    pool.begin_with("BEGIN IMMEDIATE").await
+}

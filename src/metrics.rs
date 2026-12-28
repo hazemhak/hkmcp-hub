@@ -195,7 +195,7 @@ impl Metrics {
         if keys.is_empty() {
             return Ok(());
         }
-        let mut tx = db.begin().await?;
+        let mut tx = crate::db::write(&db).await?;
         let mut done = Vec::new();
         for k in keys {
             let Some(mut cell) = self.live.get(&k).map(|c| c.clone()) else { continue };
@@ -272,7 +272,7 @@ impl Metrics {
 }
 
 async fn write_batch(db: &SqlitePool, rows: &[(i64, RequestRecord)]) -> Result<()> {
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write(&db).await?;
     for (ts, r) in rows {
         sqlx::query(
             "INSERT INTO request_log(ts,method,server_id,server,tool,group_slug,user_id,credential,client,ok,duration_us,upstream_us,error)

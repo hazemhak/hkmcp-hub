@@ -258,7 +258,7 @@ async fn replace_all(hub: &Hub, r: &Registry, all: Vec<Entry>) -> Result<u64> {
         bail!("the catalog came back empty; the local copy was kept");
     }
     let pass = crate::crypto::new_id();
-    let mut tx = hub.db.begin().await?;
+    let mut tx = crate::db::write(&hub.db).await?;
     for e in &all {
         upsert(&mut tx, &r.id, &pass, e).await?;
     }
@@ -300,7 +300,7 @@ async fn sync_mcp(hub: &Arc<Hub>, r: &Registry, http: &reqwest::Client) -> Resul
         if next.is_some() && next == cursor {
             bail!("the registry repeated a page cursor");
         }
-        let mut tx = hub.db.begin().await?;
+        let mut tx = crate::db::write(&hub.db).await?;
         for i in items {
             if let Some(e) = normalize(&i["server"], &i["_meta"][OFFICIAL_META]) {
                 changed += u64::from(upsert(&mut tx, &r.id, &started, &e).await?);
