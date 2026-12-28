@@ -6,37 +6,40 @@ permissions:
   contents: read
   actions: read
 jobs:
-  windows:
+  crash:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: files, path: dist, run-id: 52300115997, github-token: "${{ github.token }}" }
       - shell: pwsh
         run: |
-          Write-Host '== direct'
-          & dist/HKMCP-Hub-Windows-x64.exe install; "exit $LASTEXITCODE"
-          sc.exe query HKMCPHub; sc.exe qc HKMCPHub
-          icacls C:\ProgramData\HKMCP-Hub
-          Get-ChildItem C:\ProgramData\HKMCP-Hub -Recurse -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize
-          Get-WinEvent -LogName System -MaxEvents 15 | Where-Object ProviderName -eq 'Service Control Manager' | Format-List TimeCreated, Message
-          & dist/HKMCP-Hub-Windows-x64.exe uninstall --purge
-          Write-Host '== msi'
-          $msi = (Resolve-Path dist/HKMCP-Hub-Windows-x64.msi).Path
-          $p = Start-Process msiexec "/i `"$msi`" /qn /l*v msi.log" -Wait -PassThru
-          "exit $($p.ExitCode)"
-          Get-Content msi.log | Select-String 'Action (start|ended)|CustomAction|Error|error status|Executing op' | Select-Object -Last 90
-  linux:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-24.04, name: AMD64 }
-          - { os: ubuntu-24.04-arm, name: ARM64 }
-          - { os: ubuntu-22.04, name: AMD64 }
-    runs-on: ${{ matrix.os }}
+          $e = (Resolve-Path dist/HKMCP-Hub-Windows-x64.exe).Path
+          & $e --version; "version $LASTEXITCODE"
+          & $e status; "status $LASTEXITCODE"
+          $p = Start-Process $e 'run --data-dir C:\hubtest --bind 127.0.0.1 --port 8199' -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+          Start-Sleep 8; "run alive: $(-not $p.HasExited) $($p.ExitCode)"; Get-Content err.txt, out.txt
+          try { Invoke-RestMethod http://127.0.0.1:8199/health } catch { "$_" }
+          & $e install; "install $LASTEXITCODE"
+          Start-Sleep 3
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List Message
+          exit 0
+  native:
+    runs-on: windows-2022
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
-        with: { name: files, path: dist, run-id: 52300115997, github-token: "${{ github.token }}" }
-      - run: chmod +x dist/*.sh && sudo ./packaging/test-install.sh dist ${{ matrix.name }}
+        with: { name: dashboard, path: web/dist, run-id: 52300107910, github-token: "${{ github.token }}" }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked --bin hkmcp-hub
+      - uses: actions/upload-artifact@v4
+        with: { name: native, path: target/release/hkmcp-hub.exe }
+      - shell: pwsh
+        run: |
+          $e = (Resolve-Path target/release/hkmcp-hub.exe).Path
+          & $e --version; "version $LASTEXITCODE"
+          & $e install; "install $LASTEXITCODE"
+          & $e status; sc.exe qc HKMCPHub; icacls C:\ProgramData\HKMCP-Hub
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List Message
+          exit 0
