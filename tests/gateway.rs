@@ -196,9 +196,9 @@ async fn real_npm_and_pypi_servers() {
     let hub = TestHub::new().await;
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.txt"), "real file").unwrap();
-    hub.add(json!({"name": "Everything", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything@2025.9.25"]}})).await;
-    hub.add(json!({"name": "Files", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2025.8.21", dir.path()]}})).await;
-    hub.add(json!({"name": "Time", "kind": "stdio", "config": {"command": "uvx", "args": ["mcp-server-time@2025.9.25"]}})).await;
+    hub.add(json!({"name": "Everything", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything@2.5.1"]}})).await;
+    hub.add(json!({"name": "Files", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", dir.path()]}})).await;
+    hub.add(json!({"name": "Time", "kind": "stdio", "config": {"command": "uvx", "args": ["mcp-server-time@2026.12.25"]}})).await;
     let c = hub.mcp("", &hub.key(json!({"name": "k"})).await).await;
     for t in c.list_all_tools().await.unwrap() {
         println!("{}", t.name);
