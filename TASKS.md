@@ -23,7 +23,8 @@ Only what was really run is listed as tested. Last update: 2026-12-28, version 0
 |---|---|---|
 | Rust tests | 47 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
-| Official registry | Full download, 108,607 entries | Pass |
+| Official registry | Full download, 108,708 entries in 115 s | Pass |
+| Docker catalog | Live download, 313 entries | Pass |
 | Dashboard | 14 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update | Pass |
 | Speed and memory | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Targets met, except memory with 120 servers (78.6 MB) |

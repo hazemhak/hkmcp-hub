@@ -349,7 +349,7 @@ async fn store_settings(c: &Ctx, mut new: Settings) -> ApiResult<()> {
     new.validate().map_err(|e| ApiError::bad(e.to_string()))?;
     new.save(&c.hub.db, Some(&c.user.username)).await?;
     c.hub.update_settings(|s| *s = new);
-    c.hub.market.wake.notify_one();
+    c.hub.market.wake.iter().for_each(|w| w.notify_one());
     Ok(())
 }
 async fn save_settings(c: Ctx, Body(b): Body<Save>) -> ApiResult<Response> {

@@ -507,7 +507,7 @@ async fn delete_registry(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> 
 }
 fn request_sync(hub: &Hub, id: &str) {
     hub.market.requested.lock().unwrap().push(id.into());
-    hub.market.wake.notify_one();
+    hub.market.wake.iter().for_each(|w| w.notify_one());
 }
 #[derive(Deserialize, JsonSchema)]
 struct SyncOptions {

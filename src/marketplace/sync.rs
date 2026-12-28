@@ -32,17 +32,22 @@ pub struct Registry {
     pub failures: i64,
 }
 
-/// Runs scheduled and requested syncs until the hub stops.
-pub async fn run(hub: Arc<Hub>) {
+/// Runs scheduled and requested syncs until the hub stops. MCP registries have their own lane, because the
+/// first download of the official one takes minutes and must not hold up the small catalogs.
+pub async fn run(hub: Arc<Hub>, mcp: bool) {
     // Startup work first; the catalog can wait a moment.
     tokio::time::sleep(Duration::from_secs(3)).await;
     loop {
-        let requested = std::mem::take(&mut *hub.market.requested.lock().unwrap());
         let s = hub.settings.load_full();
         let regs: Vec<Registry> =
             sqlx::query_as("SELECT * FROM registries WHERE enabled=1 ORDER BY id='official' DESC, id").fetch_all(&hub.db).await.unwrap_or_default();
-        for r in regs {
-            let forced = requested.contains(&r.id);
+        for r in regs.into_iter().filter(|r| (r.kind == "mcp") == mcp) {
+            let forced = {
+                let mut q = hub.market.requested.lock().unwrap();
+                let n = q.len();
+                q.retain(|id| *id != r.id);
+                q.len() < n
+            };
             let interval = i64::from(s.marketplace.interval_minutes) * 60_000;
             // After failures wait 1, 2, 4 ... minutes, but never longer than the normal interval.
             let wait = if r.failures > 0 { (60_000i64 << (r.failures - 1).min(10)).min(interval) } else { interval };
@@ -61,15 +66,15 @@ pub async fn run(hub: Arc<Hub>) {
                         .bind(now_ms()).bind(ok).bind(now_ms()).bind(err).bind(ok).bind(&r.id).execute(&hub.db).await;
                 }
             }
-            *hub.market.progress.lock().unwrap() = None;
+            hub.market.progress.lock().unwrap().take_if(|p| p.registry == r.name);
             let _ = hub.events.send(Event::Marketplace);
         }
-        if s.marketplace.auto_upgrade {
+        if mcp && s.marketplace.auto_upgrade {
             super::install::auto_upgrade(&hub).await;
         }
         tokio::select! {
             () = hub.stop.cancelled() => return,
-            () = hub.market.wake.notified() => {}
+            () = hub.market.wake[usize::from(mcp)].notified() => {}
             () = tokio::time::sleep(Duration::from_secs(60)) => {}
         }
     }
@@ -202,7 +207,6 @@ fn step(hub: &Hub, r: &Registry, fetched: u64, full: bool) {
 }
 
 pub async fn sync_one(hub: &Arc<Hub>, r: &Registry) -> Result<u64> {
-    let _one = hub.market.running.lock().await;
     let http = http(r, hub)?;
     match r.kind.as_str() {
         "mcp" => sync_mcp(hub, r, &http).await,

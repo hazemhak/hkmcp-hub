@@ -205,7 +205,12 @@ impl Hub {
             let h = self.clone();
             tokio::spawn(async move { h.metrics.writer(h.db.clone()).await })
         };
-        for t in [tokio::spawn(housekeeping(self.clone())), tokio::spawn(sample_system(self.clone())), tokio::spawn(marketplace::sync::run(self.clone()))] {
+        for t in [
+            tokio::spawn(housekeeping(self.clone())),
+            tokio::spawn(sample_system(self.clone())),
+            tokio::spawn(marketplace::sync::run(self.clone(), true)),
+            tokio::spawn(marketplace::sync::run(self.clone(), false)),
+        ] {
             drop(t);
         }
         self.stop.cancelled().await;

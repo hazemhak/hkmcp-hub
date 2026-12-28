@@ -7,9 +7,9 @@ use std::sync::Mutex;
 
 #[derive(Default)]
 pub struct Market {
-    pub running: tokio::sync::Mutex<()>,
     pub progress: Mutex<Option<Progress>>,
-    pub wake: tokio::sync::Notify,
+    /// One for each lane of `sync::run`.
+    pub wake: [tokio::sync::Notify; 2],
     /// Registries asked to sync right away.
     pub requested: Mutex<Vec<String>>,
 }
