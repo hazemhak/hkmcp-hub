@@ -17,14 +17,21 @@ Build the dashboard first, because the program contains it.
 On Ubuntu 24.04:
 
 ```
-sudo apt install gcc-mingw-w64-x86-64 wixl msitools python3-pip
+sudo apt install wixl msitools python3-pip
 pip install --break-system-packages ziglang==0.15.1
 cargo install --locked cargo-zigbuild
-./build.sh all
+./build.sh linux
+./build.sh arm64
 ```
 
-`./build.sh linux`, `arm64` or `windows` builds one of them. The files are in `dist/`, with `SHA256SUMS`.
-One Linux computer builds everything. The Linux programs need glibc 2.31 or newer.
+The files are in `dist/`, with `SHA256SUMS`. The Linux programs need glibc 2.31 or newer.
+
+The Windows program is built on Windows, because one linked with Ubuntu's MinGW crashes at start. The easy way is the
+GitHub workflow below, which builds and tests everything. By hand:
+
+1. On Windows, with Rust, Node.js, Visual Studio Build Tools and Git Bash: `./build.sh windows`. This makes the `.exe`.
+2. For the `.msi`, copy the `.exe` to Linux and run `HKMCP_WINDOWS_EXE=<path of the .exe> ./build.sh windows`.
+   With `all` instead of `windows` it builds everything.
 
 ## Docker image
 
@@ -60,7 +67,7 @@ The browser tests need Google Chrome and `cargo build --features test-tools --bi
 A hub only updates itself to files signed with your key. Without a key, that feature is off and everything else works.
 
 1. Once: `minisign -G -p hkmcp.pub -s hkmcp.key`. Keep `hkmcp.key` and its password secret, and keep a copy offline.
-2. Build with the public key, which is the second line of `hkmcp.pub`: `HKMCP_UPDATE_PUBKEY=RW... ./build.sh all`
+2. Build with the public key, which is the second line of `hkmcp.pub`: set `HKMCP_UPDATE_PUBKEY=RW...` before every `build.sh`, on Windows too
 3. Sign: `scripts/sign-release.sh hkmcp.key https://example.com/hub notes.txt`
 4. Upload everything in `dist/` to that address, then set it in the dashboard as the update address, ending in `/latest.json`.
 

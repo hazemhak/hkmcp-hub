@@ -54,14 +54,14 @@ linux() { # linux <rust architecture> <debian architecture>
 }
 windows() {
   say "Windows x64"
-  # Releases use a program built on Windows itself. Its path is in HKMCP_WINDOWS_EXE.
   if [ -n "${HKMCP_WINDOWS_EXE:-}" ]; then
     cp "$HKMCP_WINDOWS_EXE" dist/HKMCP-Hub-Windows-x64.exe
   else
-    need x86_64-w64-mingw32-gcc "Run: sudo apt install gcc-mingw-w64-x86-64"
-    rustup target add x86_64-pc-windows-gnu >/dev/null
-    cargo build --release --locked --target x86_64-pc-windows-gnu --bin hkmcp-hub
-    cp target/x86_64-pc-windows-gnu/release/hkmcp-hub.exe dist/HKMCP-Hub-Windows-x64.exe
+    # Works without Visual C++ files on the computer.
+    RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --bin hkmcp-hub
+    cp target/release/hkmcp-hub.exe dist/HKMCP-Hub-Windows-x64.exe
+    say "The .exe is ready. The .msi is made on Linux: HKMCP_WINDOWS_EXE=<this file> ./build.sh windows"
+    return
   fi
   need wixl "Run: sudo apt install wixl"
   wixl --arch x64 -D "Version=$version" -D "Program=dist/HKMCP-Hub-Windows-x64.exe" -o dist/HKMCP-Hub-Windows-x64.msi packaging/windows/hkmcp-hub.wxs
@@ -77,6 +77,11 @@ windows() {
 }
 
 case "$target" in linux | arm64 | windows | all) ;; *) sed -n '2,7p' "$0" >&2; exit 2 ;; esac
+# Programs for Windows that Ubuntu's MinGW links crash at start, so the program itself is built on Windows.
+if [[ "$target" =~ ^(windows|all)$ && -z "${HKMCP_WINDOWS_EXE:-}" && "$(uname -s)" = Linux ]]; then
+  echo "Build the Windows program on Windows first, then set HKMCP_WINDOWS_EXE to its path. See BUILD.md." >&2
+  exit 1
+fi
 web
 case "$target" in
   linux) linux x86_64 amd64 ;;

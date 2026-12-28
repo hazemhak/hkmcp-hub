@@ -1,7 +1,7 @@
 // Every t("…") and mark("…") in the code needs an Arabic text with the same {placeholders}.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const src = fileURLToPath(new URL("../src", import.meta.url));
 const files = readdirSync(src, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && !f.includes("locales"));
@@ -10,7 +10,7 @@ for (const f of files) {
   const code = readFileSync(join(src, f), "utf8");
   for (const m of code.matchAll(/\b(?:t|translate|mark)\(\s*("(?:[^"\\]|\\.)*")/g)) used.set(JSON.parse(m[1]), f);
 }
-const { ar } = await import(join(src, "locales/ar.ts"));
+const { ar } = await import(pathToFileURL(join(src, "locales/ar.ts")).href);
 const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
 const missing = [...used].filter(([k]) => !(k in ar));
 const wrong = [...used].filter(([k]) => k in ar && holes(k) !== holes(ar[k]));
