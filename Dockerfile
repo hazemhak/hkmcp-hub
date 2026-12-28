@@ -18,7 +18,7 @@ COPY Cargo.toml Cargo.lock build.rs ./
 COPY src/ src/
 COPY migrations/ migrations/
 COPY packaging/hkmcp-hub.service packaging/
-COPY tests/support/ tests/support/
+COPY tests/ tests/
 COPY --from=web /src/web/dist web/dist
 ARG TARGETARCH
 ARG HKMCP_UPDATE_PUBKEY

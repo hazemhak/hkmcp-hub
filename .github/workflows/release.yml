@@ -57,7 +57,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: files, path: dist }
-      - run: sudo ./packaging/test-install.sh dist ${{ matrix.name }}
+      # Passing files between jobs drops the permission to run them.
+      - run: chmod +x dist/*.sh && sudo ./packaging/test-install.sh dist ${{ matrix.name }}
   draft:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, linux]
