@@ -6,27 +6,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  msi:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with: { name: native, path: native, run-id: 52307007453, github-token: "${{ github.token }}" }
-      - run: |
-          sudo apt-get update && sudo apt-get install -y wixl msitools
-          mkdir -p dist && export HKMCP_WINDOWS_EXE=native/hkmcp-hub.exe
-          sed -i 's/^web$/true/' build.sh && ./build.sh windows
-      - uses: actions/upload-artifact@v4
-        with: { name: files, path: dist }
-  windows:
-    needs: msi
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with: { name: files, path: dist }
-      - shell: pwsh
-        run: ./packaging/windows/test-install.ps1
   cross:
     runs-on: ubuntu-24.04
     steps:
@@ -34,10 +13,9 @@ jobs:
       - uses: actions/download-artifact@v5
         with: { name: dashboard, path: web/dist, run-id: 52300107910, github-token: "${{ github.token }}" }
       - run: |
-          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          python3 -m pip install --break-system-packages ziglang==0.15.1; cargo install --locked cargo-zigbuild
           rustup toolchain install stable --profile minimal && rustup default stable && rustup target add x86_64-pc-windows-gnu
-          sed -i '/global_allocator/,/^static ALLOC/d' src/main.rs
-          CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked --target x86_64-pc-windows-gnu --bin hkmcp-hub
+          CARGO_PROFILE_RELEASE_STRIP=none cargo zigbuild --release --locked --target x86_64-pc-windows-gnu --bin hkmcp-hub
       - uses: actions/upload-artifact@v4
         with: { name: cross, path: target/x86_64-pc-windows-gnu/release/hkmcp-hub.exe }
   cross-run:
