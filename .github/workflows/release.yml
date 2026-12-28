@@ -2,10 +2,12 @@
 # and the Docker image is pushed only when "publish_image" is chosen by hand.
 name: Release files
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
+      draft_release:
+        description: Make a draft release with the Windows and Ubuntu installers
+        type: boolean
+        default: false
       publish_image:
         description: Push the Docker image to this repository's registry
         type: boolean
@@ -82,7 +84,7 @@ jobs:
       # Passing files between jobs drops the permission to run them.
       - run: chmod +x dist/*.sh && sudo ./packaging/test-install.sh dist ${{ matrix.name }}
   draft:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.draft_release
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:
@@ -93,28 +95,29 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
+      - run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "version=$version" >>"$GITHUB_ENV"
+          ! gh release view "v$version" >/dev/null 2>&1 || { echo "Release v$version exists. Raise the version first." >&2; exit 1; }
       - uses: actions/download-artifact@v5
         with: { name: files, path: dist }
       - if: env.MINISIGN_KEY != ''
         run: |
           sudo apt-get update && sudo apt-get install -y minisign
           umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key"
-          scripts/sign-release.sh "$RUNNER_TEMP/key" "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          scripts/sign-release.sh "$RUNNER_TEMP/key" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version"
           rm "$RUNNER_TEMP/key"
       # Only the Windows and Ubuntu installers. The other files stay with the workflow run.
       - run: |
-          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "The tag is $GITHUB_REF_NAME, but the version is $version." >&2; exit 1; }
           awk -v v="## $version" '/^## /{on=($0==v); next} on' CHANGELOG.md >notes.md
           cd dist
           files=(HKMCP-Hub-Windows-x64.msi HKMCP-Hub-Linux-AMD64.deb)
           # A signed release also needs what hubs download to update themselves.
           [ ! -f latest.json ] || files+=(latest.json HKMCP-Hub-Windows-x64.exe HKMCP-Hub-Linux-AMD64 HKMCP-Hub-Linux-ARM64)
           sha256sum "${files[@]}" >SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --draft --title "HKMCP Hub $version" --notes-file ../notes.md "${files[@]}" SHA256SUMS
-  # Only when started by hand, so a version tag releases the installers alone.
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "HKMCP Hub $version" --notes-file ../notes.md "${files[@]}" SHA256SUMS
   image:
-    if: github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.draft_release }}
     needs: build
     runs-on: ubuntu-24.04
     permissions:
