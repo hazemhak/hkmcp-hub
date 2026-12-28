@@ -16,22 +16,44 @@ env:
   # The public half of the signing key. Hubs built without it cannot update themselves.
   HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
 jobs:
-  build:
-    runs-on: ubuntu-24.04
+  windows-program:
+    runs-on: windows-2022
+    env:
+      # The program needs no Visual C++ files on the computer.
+      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
+      - run: npm ci && npm run build
+        working-directory: web
+        shell: bash
+      - shell: bash
+        run: |
+          [ -n "$HKMCP_UPDATE_PUBKEY" ] || unset HKMCP_UPDATE_PUBKEY
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cargo build --release --locked --bin hkmcp-hub
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-program, path: target/release/hkmcp-hub.exe }
+  build:
+    needs: windows-program
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: windows-program, path: windows-program }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
       - run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64 wixl msitools
+          sudo apt-get install -y wixl msitools
           python3 -m pip install --break-system-packages ziglang==0.15.1
           rustup toolchain install stable --profile minimal && rustup default stable
           cargo install --locked cargo-zigbuild
       # An empty setting must not count as a key.
       - run: |
           [ -n "$HKMCP_UPDATE_PUBKEY" ] || unset HKMCP_UPDATE_PUBKEY
-          ./build.sh all
+          HKMCP_WINDOWS_EXE=windows-program/hkmcp-hub.exe ./build.sh all
       - uses: actions/upload-artifact@v4
         with: { name: files, path: dist }
   windows:
