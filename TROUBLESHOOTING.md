@@ -1,0 +1,58 @@
+# Troubleshooting
+
+Start with these two. Most problems say what is wrong there.
+
+- In the dashboard: **Logs**, and the message on the server's own page.
+- On the machine: `sudo hkmcp-hub status`, then `sudo journalctl -u hkmcp-hub -n 50` on Linux, the `logs` folder in
+  `C:\ProgramData\HKMCP-Hub` on Windows, or `docker compose logs hkmcp-hub`.
+
+## The dashboard does not open
+
+| Check | |
+|---|---|
+| Does it open on the machine itself, at `http://localhost:8030`? | If yes, the firewall blocks it. Ubuntu: `sudo ufw allow 8030/tcp`. Windows: see [INSTALLATION.md](INSTALLATION.md#windows) |
+| Does the log say the address is in use? | Another program uses port 8030. Stop it, or set `HKMCP_PORT=8031` in `/etc/hkmcp-hub.env` before the first start |
+| Did you change the network settings? | Wait 60 seconds, or run `sudo hkmcp-hub reset-network` |
+| Docker | The number after the colon in `ports` must be the port set in the dashboard |
+
+## I cannot sign in
+
+- **No setup code:** run `sudo hkmcp-hub open`.
+- **Forgotten password or lost two-factor device:** `sudo hkmcp-hub reset-password <name>`.
+- **"Too many sign-in attempts":** wait one minute.
+
+## A server does not start
+
+| Message | What to do |
+|---|---|
+| Program not found | Install it for the whole machine. The service does not see programs in your home folder, such as Node.js from nvm |
+| Not on the list of allowed programs | Add the full path in **Settings**, **Security**. Shells such as `bash` are never allowed. Give the program itself |
+| Private address refused | Turn on *Allow private network addresses* for this server. The network must be in the list in **Settings**, **Security** |
+| It stops at once | Its own last lines are on the server's page. Often a credential is missing |
+| Cannot open a file | The service runs as user `hkmcp`, without access to home folders. Put files in `/srv` or similar and allow that user to read them |
+| The first start takes long | `npx` and `uvx` download the package. Raise *Connection timeout* of the server |
+
+## A client does not connect
+
+| Answer | What to do |
+|---|---|
+| 401 | The key is wrong, expired or was turned off. Make a new one with **Connect a client** |
+| 403 | The key does not belong to this endpoint, the client's address is not allowed, or a web app's address is missing in *Allowed browser origins* |
+| 404 | Check the endpoint name in the address |
+| 429 | Over the limit of the key or endpoint. Wait a minute or raise it |
+| "the hub is busy" | More requests at once than allowed. See **Settings**, **Performance** |
+
+- **ChatGPT and Claude on the web** need a public https address with a trusted certificate. An address such as `192.168.1.21` cannot work there.
+- **A tool is missing:** check that it is on in **Tools Explorer** and part of the endpoint. A read-only endpoint only shows confirmed tools.
+- **Answers arrive all at once behind a proxy:** turn off its buffering. See [CONFIGURATION.md](CONFIGURATION.md#https).
+
+## The marketplace is empty
+
+The first download of the official catalog takes some minutes. **Marketplace**, **Sources** shows the progress and the last error.
+Without internet, the hub keeps the last copy.
+
+## Go back
+
+- A setting: **Settings**, **History**.
+- A server: **Go back** on its page.
+- Everything: `sudo hkmcp-hub restore <file>`. The replaced data is kept.

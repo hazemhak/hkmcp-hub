@@ -1,0 +1,60 @@
+# Architecture
+
+One Rust program serves the MCP endpoints, the management API and the dashboard, and keeps everything in one folder.
+
+```
+MCP clients ──> /mcp, /mcp/<endpoint> ─┐
+Browser ──────> dashboard, /api/v1 ────┤ net: address checks, HTTPS, limits, sign-in
+                                       │
+                 gateway: endpoint ──> catalog ──> server ──> connection
+                                                                 │
+                       local program (stdio) · Streamable HTTP · HTTP+SSE · REST/OpenAPI
+```
+
+## A tool call
+
+1. `net` checks the client address, the origin and the size, and finds the key or OAuth token.
+2. `gateway/server.rs` holds the client's session. It looks the tool up in the endpoint's catalog, which already leaves out
+   tools this caller may not use. The same check runs again on the call itself.
+3. `gateway/upstream.rs` takes a connection to the right server, or starts one. It adds the time limit, passes progress and
+   cancellation through, and counts failures. After repeated failures a server rests for a while, so callers get a quick answer.
+4. The result goes back unchanged. The request log and the statistics are written in batches afterwards.
+
+No AI model and no workflow takes part.
+
+## Source
+
+| Path | Holds |
+|---|---|
+| `src/main.rs` | Command line |
+| `src/app.rs` | Shared state, startup, background work, shutdown |
+| `src/net/` | Listeners, HTTPS, request screening, outgoing address rules, network changes that undo themselves |
+| `src/auth/` | Passwords, sessions, two-factor sign-in, keys, the OAuth server for clients |
+| `src/gateway/` | Endpoints, server connections, REST and OpenAPI tools, checks on commands, file protection for programs |
+| `src/marketplace/` | Catalog sync, search, install plans and approval |
+| `src/api/` | The management API |
+| `src/settings.rs` | All settings with checks and history |
+| `src/backup.rs`, `src/update.rs` | Encrypted backups, restore, signed updates |
+| `src/service/` | systemd and Windows Service |
+| `migrations/` | Database changes, applied at start after a copy is saved |
+| `web/` | Dashboard: React, TypeScript, Tailwind, shadcn/ui parts |
+| `tests/`, `web/tests/` | Tests against the real program, with a mock MCP server in `tests/support` |
+
+## Data folder
+
+| | |
+|---|---|
+| `hub.db` | SQLite: users, settings, servers, catalog, logs |
+| `master.key` | Encrypts credentials in the database. Never inside it |
+| `tls/` | Certificates |
+| `backups/`, `logs/` | |
+| `servers/<name>/`, `home/` | Working folders of the programs the hub starts |
+
+## Decisions
+
+- **SQLite, not a database server.** One writer at a time is enough, and there is nothing to install.
+- **The catalog of an endpoint is computed once** and replaced when a server, tool or permission changes. A call needs no database query.
+- **Connections are shared** between clients, unless a server is set to isolate sessions. Then every client session gets its own.
+- **Commands are lists of arguments**, never text for a shell.
+- **An installation is two steps.** The plan has a code computed from the exact command or address. Only that code can approve it.
+- **English text is the translation key** in the dashboard. The build stops when an Arabic text is missing.

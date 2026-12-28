@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="HKMCP Hub" Language="1033" Version="$(var.Version)" Manufacturer="HKMCP Hub" UpgradeCode="6B0F2B0E-6C5B-4C0E-9A53-3E0D7E1F8A21">
-    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" Description="MCP gateway and management platform"/>
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Description="MCP gateway and management platform"/>
     <MajorUpgrade DowngradeErrorMessage="A newer version of HKMCP Hub is already installed."/>
     <Media Id="1" Cabinet="hub.cab" EmbedCab="yes"/>
     <Directory Id="TARGETDIR" Name="SourceDir">
@@ -9,7 +9,6 @@
         <Directory Id="INSTALLDIR" Name="HKMCP Hub">
           <Component Id="Program" Guid="B6E6C6C0-3C0B-4F1D-8C61-0B8B1A3D5E10" Win64="yes">
             <File Id="HubExe" Name="hkmcp-hub.exe" Source="$(var.Program)" KeyPath="yes"/>
-            <Environment Id="HubPath" Name="PATH" Value="[INSTALLDIR]" Action="set" Part="last" Permanent="no" System="yes"/>
           </Component>
         </Directory>
       </Directory>

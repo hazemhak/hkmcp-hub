@@ -60,6 +60,13 @@ windows() {
   cp target/x86_64-pc-windows-gnu/release/hkmcp-hub.exe dist/HKMCP-Hub-Windows-x64.exe
   need wixl "Run: sudo apt install wixl"
   wixl --arch x64 -D "Version=$version" -D "Program=dist/HKMCP-Hub-Windows-x64.exe" -o dist/HKMCP-Hub-Windows-x64.msi packaging/windows/hkmcp-hub.wxs
+  # wixl cannot add a folder to PATH, so this adds what Windows Installer needs for it.
+  need msibuild "Run: sudo apt install msitools"
+  msibuild dist/HKMCP-Hub-Windows-x64.msi \
+    -q "CREATE TABLE \`Environment\` (\`Environment\` CHAR(72) NOT NULL, \`Name\` CHAR(255) NOT NULL LOCALIZABLE, \`Value\` CHAR(255) LOCALIZABLE, \`Component_\` CHAR(72) NOT NULL PRIMARY KEY \`Environment\`)" \
+    -q "INSERT INTO \`Environment\` (\`Environment\`, \`Name\`, \`Value\`, \`Component_\`) VALUES ('HubPath', '=-*PATH', '[~];[INSTALLDIR]', 'Program')" \
+    -q "INSERT INTO \`InstallExecuteSequence\` (\`Action\`, \`Sequence\`) VALUES ('RemoveEnvironmentStrings', 3300)" \
+    -q "INSERT INTO \`InstallExecuteSequence\` (\`Action\`, \`Sequence\`) VALUES ('WriteEnvironmentStrings', 5200)"
 }
 
 case "$target" in linux | arm64 | windows | all) ;; *) sed -n '2,7p' "$0" >&2; exit 2 ;; esac

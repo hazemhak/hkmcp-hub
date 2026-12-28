@@ -19,7 +19,9 @@ case "$(uname -m)" in
   *) echo "There is no HKMCP Hub program for $(uname -m)." >&2; exit 1 ;;
 esac
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-tmp="$(mktemp -d)"
+# Not in /tmp, because many servers do not allow programs to run from there.
+mkdir -p /usr/local/lib
+tmp="$(mktemp -d /usr/local/lib/hkmcp-install.XXXXXX)"
 trap 'rm -rf "$tmp"' EXIT
 sums=""
 if [ -n "$url" ]; then

@@ -13,6 +13,9 @@ function Check {
   Run status
   Stop-Process -Id $s.ProcessId -Force; Start-Sleep 4; Healthy
   Run stop; Run start; Healthy; Run restart; Healthy
+  # Setup, because a backup without an administrator is refused.
+  $setup = @{ token = (Get-Content "$data\setup-token" -Raw).Trim(); username = 'tester'; password = [guid]::NewGuid().ToString() } | ConvertTo-Json
+  Invoke-RestMethod http://127.0.0.1:8030/api/v1/auth/setup -Method Post -ContentType 'application/json' -Body $setup | Out-Null
   Run backup --output "$env:TEMP\hub-test.hkbak"
   Run restore "$env:TEMP\hub-test.hkbak"; Healthy
 }

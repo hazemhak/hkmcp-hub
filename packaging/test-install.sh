@@ -19,6 +19,9 @@ check() {
   hkmcp-hub stop && ! curl -fsS http://127.0.0.1:8030/health 2>/dev/null
   hkmcp-hub start && healthy
   hkmcp-hub restart && healthy
+  # Setup, because a backup without an administrator is refused.
+  curl -fsS -H 'content-type: application/json' http://127.0.0.1:8030/api/v1/auth/setup \
+    -d "{\"token\":\"$(cat /var/lib/hkmcp-hub/setup-token)\",\"username\":\"tester\",\"password\":\"$(tr -dc a-zA-Z0-9 </dev/urandom | head -c 24)\"}" >/dev/null
   hkmcp-hub backup --output /tmp/hub-test.hkbak
   hkmcp-hub restore /tmp/hub-test.hkbak && healthy
 }
@@ -31,6 +34,7 @@ test -d /var/lib/hkmcp-hub
 apt-get purge -y hkmcp-hub
 test ! -e /var/lib/hkmcp-hub
 echo "== Script"
+hash -r # The program is in another folder now.
 "$dist/install.sh"
 check
 "$dist/uninstall.sh" --purge
