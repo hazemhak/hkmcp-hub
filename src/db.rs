@@ -66,8 +66,71 @@ pub async fn vacuum_into(pool: &SqlitePool, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Writes a new database with the same tables, leaving the named ones empty.
+pub async fn copy_without(pool: &SqlitePool, to: &Path, skip: &[&str]) -> Result<()> {
+    use sqlx::{ConnectOptions, Connection};
+    let new = SqlitePoolOptions::new().max_connections(1).connect_with(options(to).journal_mode(SqliteJournalMode::Delete)).await?;
+    MIGRATOR.run(&new).await?;
+    new.close().await;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o600))?;
+    }
+    // Its own connection, because an attached database stays with the connection.
+    let source = pool.connect_options();
+    let mut c = source.as_ref().clone().foreign_keys(false).connect().await?;
+    sqlx::query("ATTACH DATABASE ? AS copy").bind(to.to_string_lossy().as_ref()).execute(&mut c).await?;
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM main.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_sqlx_%' AND name NOT LIKE 'catalog_fts%'",
+    )
+    .fetch_all(&mut c)
+    .await?;
+    // One transaction, so that all tables are from the same moment.
+    let mut tx = c.begin().await?;
+    for t in tables.iter().filter(|t| !skip.contains(&t.as_str())) {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM copy.\"{t}\""))).execute(&mut *tx).await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO copy.\"{t}\" SELECT * FROM main.\"{t}\""))).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    sqlx::query("DETACH DATABASE copy").execute(&mut c).await?;
+    c.close().await?;
+    Ok(())
+}
+
 /// A transaction that takes the write lock at once. One that starts by reading and writes later
 /// can fail immediately with "database is locked" when another writer was faster.
 pub async fn write(pool: &SqlitePool) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Sqlite>> {
     pool.begin_with("BEGIN IMMEDIATE").await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn copies_everything_but_the_named_tables() {
+        let d = std::env::temp_dir().join(format!("hkmcp-copy-{}", crate::crypto::new_id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let pool = open(&d).await.unwrap();
+        for q in [
+            "INSERT INTO settings(key,value) VALUES('k','v')",
+            "UPDATE registries SET name='Renamed' WHERE id='official'",
+            "DELETE FROM registries WHERE id='npm'",
+            "INSERT INTO oauth_clients(id,name,redirect_uris,created_at) VALUES('c','c','[]',1)",
+        ] {
+            sqlx::query(q).execute(&pool).await.unwrap();
+        }
+        copy_without(&pool, &d.join("copy.db"), &["oauth_clients"]).await.unwrap();
+        let copy = SqlitePoolOptions::new().connect_with(options(&d.join("copy.db"))).await.unwrap();
+        let one = async |q: &'static str| sqlx::query_scalar::<_, i64>(q).fetch_one(&copy).await.unwrap();
+        assert_eq!(one("SELECT count(*) FROM settings WHERE key='k' AND value='v'").await, 1);
+        assert_eq!(one("SELECT count(*) FROM registries WHERE name='Renamed'").await, 1);
+        assert_eq!(one("SELECT count(*) FROM registries WHERE id='npm'").await, 0, "rows a new database starts with do not come back");
+        assert_eq!(one("SELECT count(*) FROM oauth_clients").await, 0);
+        assert!(sqlx::query("PRAGMA foreign_key_check").fetch_all(&copy).await.unwrap().is_empty());
+        copy.close().await;
+        pool.close().await;
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

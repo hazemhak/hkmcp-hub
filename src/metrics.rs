@@ -132,7 +132,7 @@ fn summary(c: &Cell) -> Summary {
     Summary {
         requests: c.count,
         errors: c.errors,
-        avg_ms: (c.count > 0).then(|| c.sum_us as f64 / c.count as f64 / 1000.0),
+        avg_ms: (c.count > 0).then_some(c.sum_us as f64 / c.count as f64 / 1000.0),
         p50_ms: c.hist.quantile(0.5),
         p95_ms: c.hist.quantile(0.95),
         p99_ms: c.hist.quantile(0.99),

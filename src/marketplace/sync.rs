@@ -32,16 +32,16 @@ pub struct Registry {
     pub failures: i64,
 }
 
-/// Runs scheduled and requested syncs until the hub stops. MCP registries have their own lane, because the
-/// first download of the official one takes minutes and must not hold up the small catalogs.
-pub async fn run(hub: Arc<Hub>, mcp: bool) {
+/// Runs scheduled and requested syncs until the hub stops. The official registry has its own lane, because
+/// its first download takes minutes and must not hold up the others.
+pub async fn run(hub: Arc<Hub>, official: bool) {
     // Startup work first; the catalog can wait a moment.
     tokio::time::sleep(Duration::from_secs(3)).await;
     loop {
         let s = hub.settings.load_full();
         let regs: Vec<Registry> =
             sqlx::query_as("SELECT * FROM registries WHERE enabled=1 ORDER BY id='official' DESC, id").fetch_all(&hub.db).await.unwrap_or_default();
-        for r in regs.into_iter().filter(|r| (r.kind == "mcp") == mcp) {
+        for r in regs.into_iter().filter(|r| (r.id == "official") == official) {
             let forced = {
                 let mut q = hub.market.requested.lock().unwrap();
                 let n = q.len();
@@ -62,19 +62,19 @@ pub async fn run(hub: Arc<Hub>, mcp: bool) {
                         Ok(n) => { tracing::info!(target: "hub::marketplace", "{}: {n} entries updated", r.name); (None, true) }
                         Err(e) => { tracing::warn!(target: "hub::marketplace", "{}: {e}", r.name); (Some(e.to_string()), false) }
                     };
-                    let _ = sqlx::query("UPDATE registries SET last_sync_at=?,last_ok_at=CASE WHEN ? THEN ? ELSE last_ok_at END,last_error=?,failures=CASE WHEN ? THEN 0 ELSE failures+1 END WHERE id=?")
+                    let _ = sqlx::query("UPDATE registries SET last_sync_at=?,last_ok_at=CASE WHEN ? THEN ? ELSE last_ok_at END,last_error=?,failures=CASE WHEN ? THEN 0 ELSE failures+1 END WHERE id=? AND enabled=1")
                         .bind(now_ms()).bind(ok).bind(now_ms()).bind(err).bind(ok).bind(&r.id).execute(&hub.db).await;
                 }
             }
             hub.market.progress.lock().unwrap().take_if(|p| p.registry == r.name);
             let _ = hub.events.send(Event::Marketplace);
         }
-        if mcp && s.marketplace.auto_upgrade {
+        if official && s.marketplace.auto_upgrade {
             super::install::auto_upgrade(&hub).await;
         }
         tokio::select! {
             () = hub.stop.cancelled() => return,
-            () = hub.market.wake[usize::from(mcp)].notified() => {}
+            () = hub.market.wake[usize::from(official)].notified() => {}
             () = tokio::time::sleep(Duration::from_secs(60)) => {}
         }
     }
@@ -306,6 +306,16 @@ async fn sync_mcp(hub: &Arc<Hub>, r: &Registry, http: &reqwest::Client) -> Resul
             bail!("the registry repeated a page cursor");
         }
         let mut tx = crate::db::write(&hub.db).await?;
+        // Turned off, moved or removed in the meantime. When it is turned on again, it goes on from the last page.
+        if !sqlx::query_scalar::<_, bool>("SELECT enabled AND url=? FROM registries WHERE id=?")
+            .bind(&r.url)
+            .bind(&r.id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or(false)
+        {
+            return Ok(changed);
+        }
         for i in items {
             if let Some(e) = normalize(&i["server"], &i["_meta"][OFFICIAL_META]) {
                 changed += u64::from(upsert(&mut tx, &r.id, &started, &e).await?);

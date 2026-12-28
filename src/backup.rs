@@ -122,7 +122,7 @@ pub async fn create(data_dir: &Path, pool: &SqlitePool, key: &MasterKey, reason:
     std::fs::create_dir_all(&out_dir)?;
     let tmp = Scratch::new(data_dir)?;
     let copy = tmp.0.join(db::FILE);
-    db::vacuum_into(pool, &copy).await?;
+    db::copy_without(pool, &copy, SKIP).await?;
     strip(&copy).await?;
 
     let now = now_ms();
@@ -142,17 +142,14 @@ pub async fn create(data_dir: &Path, pool: &SqlitePool, key: &MasterKey, reason:
     describe(&path).context("backup file")
 }
 
-/// Removes what a restore rebuilds or must not bring back.
+/// Tables a restore rebuilds or must not bring back. The catalog alone can hold 100,000 rows.
+const SKIP: &[&str] = &["sessions", "catalog", "request_log"];
+
+/// Makes a restored hub download its catalogs again.
 async fn strip(copy: &Path) -> Result<()> {
     use sqlx::{ConnectOptions, Connection};
     let mut c = db::options(copy).journal_mode(sqlx::sqlite::SqliteJournalMode::Delete).connect().await?;
-    for q in [
-        "DELETE FROM sessions",
-        "DELETE FROM catalog",
-        "DELETE FROM request_log",
-        "UPDATE registries SET cursor=NULL,pass_since=NULL,pass_started=NULL,synced_until=NULL,last_sync_at=NULL,last_error=NULL,failures=0",
-        "VACUUM",
-    ] {
+    for q in ["UPDATE registries SET cursor=NULL,pass_since=NULL,pass_started=NULL,synced_until=NULL,last_sync_at=NULL,last_error=NULL,failures=0"] {
         sqlx::query(q).execute(&mut c).await?;
     }
     c.close().await?;

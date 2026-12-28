@@ -97,6 +97,7 @@ test("a web service becomes tools", async ({ page, hub }) => {
   await expect(sheet.getByText("Tools (1 of 1 on)")).toBeVisible();
   await sheet.getByLabel("Allow private network addresses").click();
   await sheet.getByRole("button", { name: "Add server" }).click();
+  await expect(sheet).toBeHidden();
   await expect(page.getByText("One item")).toBeVisible();
   await page.goto(`${hub.url}/playground`);
   await page.getByRole("button", { name: /shop__getItem/i }).click();
