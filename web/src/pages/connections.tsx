@@ -121,7 +121,7 @@ export function Connections() {
           </Loaded>
         </Card>
         {can("operator") && q.data && (
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <Card>
               <CardHeader title={t("Connections to servers")} />
               <ul className="space-y-1.5 p-4 text-sm">

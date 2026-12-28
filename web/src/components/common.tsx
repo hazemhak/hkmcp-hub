@@ -129,10 +129,7 @@ export function Field({ label, hint, error, required, badge, children }: { label
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="flex flex-wrap items-center gap-2 text-sm font-medium">
-        <span>
-          {label}
-          {required && <span className="text-destructive"> *</span>}
-        </span>
+        <span className={cn(required && "after:text-destructive after:content-['_*']")}>{label}</span>
         {badge}
       </label>
       {children(id)}

@@ -743,7 +743,7 @@ export const ar: Record<string, string> = {
   "Separate MCP port": "منفذ MCP منفصل",
   "0 shares the dashboard port.": "الصفر يعني مشاركة منفذ لوحة التحكم.",
   "MCP path": "مسار MCP",
-  "Endpoints are below it, such as {path}/home.": "تقع نقاط الوصول تحته، مثل {path}/home.",
+  "Endpoints are below it, such as {path}/home.": "تقع نقاط الوصول تحته، مثل ‎{path}/home.",
   "Off, or handled by a reverse proxy": "متوقف، أو يتولاه وكيل عكسي",
   "On, with a self-signed certificate": "مفعّل بشهادة ذاتية التوقيع",
   "On, with your own certificate": "مفعّل بشهادتك",

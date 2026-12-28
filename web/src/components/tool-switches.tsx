@@ -108,7 +108,7 @@ export function ToolSwitches({ tools, empty, showServer }: { tools: ToolRow[]; e
                   <Td className="max-w-0 w-full">
                     <button type="button" className="block w-full text-start outline-none focus-visible:underline" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
                       <span className="ltr block font-mono text-[13px] font-medium rtl:text-right">{x.name}</span>
-                      <span className="block truncate text-[13px] text-muted-foreground" dir="auto">
+                      <span className="block truncate text-[13px] text-muted-foreground rtl:text-right" dir="auto">
                         {x.description}
                       </span>
                     </button>
@@ -140,7 +140,7 @@ export function ToolSwitches({ tools, empty, showServer }: { tools: ToolRow[]; e
                 {open === key && (
                   <tr>
                     <td colSpan={5} className="space-y-3 border-t bg-muted/30 px-4 py-3 text-sm">
-                      <p className="whitespace-pre-wrap" dir="auto">
+                      <p className="whitespace-pre-wrap rtl:text-right" dir="auto">
                         {x.description ?? t("No description")}
                       </p>
                       <p className="font-medium">{t("Input")}</p>

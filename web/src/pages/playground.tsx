@@ -62,7 +62,7 @@ function Runner({ group, item }: { group: string; item: Item }) {
         <div className="border-b p-4">
           <h2 className="ltr font-mono text-sm font-semibold break-all rtl:text-right">{item.label}</h2>
           {item.description && (
-            <p className="mt-1 line-clamp-6 text-sm whitespace-pre-wrap text-muted-foreground" dir="auto">
+            <p className="mt-1 line-clamp-6 text-sm whitespace-pre-wrap text-muted-foreground rtl:text-right" dir="auto">
               {item.description}
             </p>
           )}
@@ -169,6 +169,7 @@ export function Playground() {
               onValueChange={(v) => {
                 setKind(v as Kind);
                 setName(null);
+                setText("");
               }}
             >
               <TabsList className="px-2">
@@ -192,7 +193,7 @@ export function Playground() {
                         className={cn("w-full rounded-lg px-2.5 py-2 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", name === i.name && "bg-accent text-accent-foreground")}
                       >
                         <span className="ltr block truncate font-mono text-[13px] rtl:text-right">{i.label}</span>
-                        <span className="block truncate text-xs text-muted-foreground" dir="auto">
+                        <span className="block truncate text-xs text-muted-foreground rtl:text-right" dir="auto">
                           {i.description}
                         </span>
                       </button>

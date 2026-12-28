@@ -7,6 +7,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, useAction, useApi } from "@/lib/api";
+import { browser } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -119,7 +120,9 @@ function Sessions() {
             {list.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center gap-3 px-2 py-2 text-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="ltr truncate rtl:text-right">{s.user_agent || "–"}</p>
+                  <p className="ltr truncate rtl:text-right" title={s.user_agent}>
+                    {browser(s.user_agent)}
+                  </p>
                   <p className="text-[13px] text-muted-foreground">
                     <span className="ltr">{s.ip}</span> · {t("last used")} <Time at={s.last_seen_at} />
                   </p>
@@ -146,7 +149,7 @@ export function Account() {
   return (
     <>
       <PageHeader title={user.username} hint={t(roleNames[user.role])} />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <Password />
         <TwoFactor />
         <Sessions />

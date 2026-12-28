@@ -578,7 +578,7 @@ impl Upstream {
                 Ok(())
             });
         }
-        Ok(TokioChildProcess::builder(cmd).stderr(Stdio::piped()).spawn().context(format!("cannot start {}", cfg.command))?)
+        TokioChildProcess::builder(cmd).stderr(Stdio::piped()).spawn().context(format!("cannot start {}", cfg.command))
     }
 
     /// Sends one request and waits for its answer, honouring the timeout and cancellation.

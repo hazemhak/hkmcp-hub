@@ -123,14 +123,23 @@ fn check(b: &Save, id: Option<&str>) -> ApiResult<()> {
         }
         return Ok(());
     }
-    let ok = (1..=40).contains(&b.slug.len()) && b.slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && !b.slug.starts_with('-') && !b.slug.ends_with('-');
+    let ok = (1..=40).contains(&b.slug.len())
+        && b.slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !b.slug.starts_with('-')
+        && !b.slug.ends_with('-');
     if ok { Ok(()) } else { Err(ApiError::bad("The address uses 1 to 40 lowercase letters, digits and dashes")) }
 }
 
 async fn write(c: &Ctx, id: &str, b: &Save, new: bool) -> ApiResult<()> {
     let mut tx = crate::db::write(&c.hub.db).await?;
     if new {
-        sqlx::query("INSERT INTO groups(id,slug,name,created_at) VALUES(?,?,?,?)").bind(id).bind(&b.slug).bind(&b.name).bind(now_ms()).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO groups(id,slug,name,created_at) VALUES(?,?,?,?)")
+            .bind(id)
+            .bind(&b.slug)
+            .bind(&b.name)
+            .bind(now_ms())
+            .execute(&mut *tx)
+            .await?;
     }
     let r = sqlx::query(
         "UPDATE groups SET slug=?,name=?,description=?,enabled=?,include_all=?,read_only=?,expose_resources=?,expose_prompts=?,restrict_users=?,rate_limit_per_min=?,max_concurrency=?,timeout_secs=? WHERE id=?",
@@ -183,7 +192,8 @@ async fn delete(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
     if id == "default" {
         return Err(ApiError::conflict("The default endpoint cannot be deleted. Turn it off instead."));
     }
-    let name: String = sqlx::query_scalar("SELECT name FROM groups WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("Endpoint"))?;
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM groups WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("Endpoint"))?;
     // A key limited to only this endpoint must not turn into one without limits.
     let r = sqlx::query("DELETE FROM groups WHERE id=?").bind(&id).execute(&c.hub.db).await?;
     if r.rows_affected() > 0 {

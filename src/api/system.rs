@@ -34,7 +34,13 @@ pub(super) fn routes(a: &mut Api) {
     a.get("/settings/history", ADMIN, "Earlier settings", history);
     a.post::<HistoryId, _, _>("/settings/rollback", ADMIN, "settings.rollback", "Return to earlier settings", rollback);
     a.post::<CheckPort, _, _>("/network/check", ADMIN, "", "Check whether an address and port are free", check_port);
-    a.post::<Apply, _, _>("/network/apply", ADMIN, "network.apply", "Switch to new network settings. They are undone after 60 seconds unless confirmed", apply_network);
+    a.post::<Apply, _, _>(
+        "/network/apply",
+        ADMIN,
+        "network.apply",
+        "Switch to new network settings. They are undone after 60 seconds unless confirmed",
+        apply_network,
+    );
     a.post::<Change, _, _>("/network/confirm", ADMIN, "network.confirm", "Keep new network settings. Call this at the new address", confirm_network);
     a.post::<(), _, _>("/network/cancel", ADMIN, "network.cancel", "Undo an unconfirmed network change", cancel_network);
     a.post::<Certificate, _, _>("/tls/upload", ADMIN, "tls.upload", "Store a certificate and key", upload_tls);
@@ -47,7 +53,14 @@ pub(super) fn routes(a: &mut Api) {
     a.post::<Restore, _, _>("/backups/{name}/restore", ADMIN, "backup.restore", "Check or restore a backup", restore_backup);
     let upload = axum::routing::post(upload_backup).layer(DefaultBodyLimit::max(2 << 30));
     a.add(Method::POST, "/backup-upload", ADMIN, "backup.upload", "Upload a backup file as the raw request body", None, upload);
-    a.write::<Passphrase, _, _>(Method::PUT, "/backup-passphrase", ADMIN, "backup.passphrase", "Set or clear the passphrase of scheduled backups", set_passphrase);
+    a.write::<Passphrase, _, _>(
+        Method::PUT,
+        "/backup-passphrase",
+        ADMIN,
+        "backup.passphrase",
+        "Set or clear the passphrase of scheduled backups",
+        set_passphrase,
+    );
     a.get("/config/export", ADMIN, "Export settings, servers and endpoints without secrets", export_config);
     a.post::<ImportConfig, _, _>("/config/import", ADMIN, "config.import", "Import settings, servers and endpoints", import_config);
     a.tag = "system";
@@ -85,7 +98,9 @@ async fn overview(c: Ctx) -> ApiResult<Json<Value>> {
         vec![]
     };
     let updates = crate::marketplace::install::updates(h).await?;
-    let catalog: i64 = sqlx::query_scalar("SELECT count(*) FROM catalog c JOIN registries r ON r.id=c.registry_id AND r.enabled=1 WHERE c.status='active'").fetch_one(&h.db).await?;
+    let catalog: i64 = sqlx::query_scalar("SELECT count(*) FROM catalog c JOIN registries r ON r.id=c.registry_id AND r.enabled=1 WHERE c.status='active'")
+        .fetch_one(&h.db)
+        .await?;
     let sys = h.system.lock().unwrap().clone();
     let hub_update = h.update.lock().unwrap().clone();
     Ok(Json(json!({
@@ -193,7 +208,9 @@ async fn audit_log(c: Ctx, Query(p): Query<Page>) -> ApiResult<Json<Value>> {
     .bind(p.q.to_lowercase())
     .fetch_all(&c.hub.db)
     .await?;
-    Ok(Json(json!(rows.iter().map(|r| json!({"id": r.0, "ts": r.1, "user": r.2, "action": r.3, "target": r.4, "detail": r.5, "ip": r.6, "ok": r.7})).collect::<Vec<_>>())))
+    Ok(Json(json!(
+        rows.iter().map(|r| json!({"id": r.0, "ts": r.1, "user": r.2, "action": r.3, "target": r.4, "detail": r.5, "ip": r.6, "ok": r.7})).collect::<Vec<_>>()
+    )))
 }
 
 async fn connections(c: Ctx) -> Json<Value> {
@@ -273,11 +290,17 @@ async fn search(c: Ctx, Query(Q { q }): Query<Q>) -> ApiResult<Json<Value>> {
     for e in t.servers.values().filter(|e| has(&e.up.def.name) || has(&e.up.def.slug)).take(6) {
         out.push(json!({"kind": "server", "title": e.up.def.name, "detail": e.up.def.slug, "id": e.up.def.id}));
     }
-    for (e, tool) in t.servers.values().flat_map(|e| e.tools.iter().map(move |t| (e, t))).filter(|(_, t)| has(&t.tool.name) || t.tool.title.as_deref().is_some_and(has)).take(8) {
+    let tools = || t.servers.values().flat_map(|e| e.tools.iter().map(move |t| (e, t)));
+    let named = |t: &rmcp::model::Tool| has(&t.name) || t.title.as_deref().is_some_and(has);
+    // Matches in the name come before matches in the description.
+    for (e, tool) in
+        tools().filter(|(_, t)| named(&t.tool)).chain(tools().filter(|(_, t)| !named(&t.tool) && t.tool.description.as_deref().is_some_and(has))).take(8)
+    {
         out.push(json!({"kind": "tool", "title": tool.tool.name, "detail": e.up.def.name, "id": e.up.def.id}));
     }
     let me = c.hub.auth.session_principal(&c.user).await?;
-    for g in t.groups.values().filter(|g| has(&g.group.name) || has(&g.group.slug)).filter(|g| c.hub.gateway.access(me.clone(), &g.group.slug).is_ok()).take(5) {
+    for g in t.groups.values().filter(|g| has(&g.group.name) || has(&g.group.slug)).filter(|g| c.hub.gateway.access(me.clone(), &g.group.slug).is_ok()).take(5)
+    {
         out.push(json!({"kind": "group", "title": g.group.name, "detail": format!("/{}", g.group.slug), "id": g.group.id}));
     }
     let words: Vec<String> = q.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| format!("\"{w}\"*")).collect();
@@ -351,7 +374,8 @@ fn changes(old: &Value, new: &Value) -> Vec<String> {
     out
 }
 async fn history(c: Ctx) -> ApiResult<Json<Value>> {
-    let rows: Vec<(i64, i64, Option<String>, String)> = sqlx::query_as("SELECT id,created_at,user,value FROM settings_history ORDER BY id DESC").fetch_all(&c.hub.db).await?;
+    let rows: Vec<(i64, i64, Option<String>, String)> =
+        sqlx::query_as("SELECT id,created_at,user,value FROM settings_history ORDER BY id DESC").fetch_all(&c.hub.db).await?;
     let mut newer = serde_json::to_value(&*c.hub.settings.load_full())?;
     let mut out = vec![];
     for (id, ts, user, value) in rows {
@@ -367,7 +391,11 @@ struct HistoryId {
     id: i64,
 }
 async fn rollback(c: Ctx, Body(b): Body<HistoryId>) -> ApiResult<Json<Value>> {
-    let v: String = sqlx::query_scalar("SELECT value FROM settings_history WHERE id=?").bind(b.id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("Entry"))?;
+    let v: String = sqlx::query_scalar("SELECT value FROM settings_history WHERE id=?")
+        .bind(b.id)
+        .fetch_optional(&c.hub.db)
+        .await?
+        .ok_or_else(|| ApiError::not_found("Entry"))?;
     let s: Settings = serde_json::from_str(&v).map_err(|_| ApiError::conflict("Those settings come from another version"))?;
     let network = s.network.clone();
     store_settings(&c, s).await?;
@@ -399,7 +427,13 @@ async fn apply_network(c: Ctx, Body(b): Body<Apply>) -> ApiResult<Response> {
     let n = &b.network;
     // Where the dashboard will be: same host name, unless the hub now listens on one address only.
     let host = match n.bind.parse::<std::net::IpAddr>() {
-        Ok(ip) if !ip.is_unspecified() => if ip.is_ipv6() { format!("[{ip}]") } else { ip.to_string() },
+        Ok(ip) if !ip.is_unspecified() => {
+            if ip.is_ipv6() {
+                format!("[{ip}]")
+            } else {
+                ip.to_string()
+            }
+        }
         _ => url::Url::parse(&format!("http://{}", c.info.host)).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_else(|| "localhost".into()),
     };
     let new_url = format!("{}://{host}:{}", if n.tls == Tls::Off { "http" } else { "https" }, n.port);
@@ -457,7 +491,9 @@ fn swap_certificate(c: &Ctx, kind: Tls) {
 
 async fn backups(c: Ctx) -> ApiResult<Json<Value>> {
     let s = c.hub.settings.load();
-    Ok(Json(json!({"items": backup::list(&c.hub.data_dir), "passphrase_set": backup::stored_passphrase(&c.hub.db, &c.hub.key).await?.is_some(), "schedule": s.backup})))
+    Ok(Json(
+        json!({"items": backup::list(&c.hub.data_dir), "passphrase_set": backup::stored_passphrase(&c.hub.db, &c.hub.key).await?.is_some(), "schedule": s.backup}),
+    ))
 }
 #[derive(Deserialize, JsonSchema)]
 struct NewBackup {
@@ -576,7 +612,9 @@ async fn export_config(c: Ctx) -> ApiResult<Json<Value>> {
                 "restrict_users": g.9, "rate_limit_per_min": g.10, "max_concurrency": g.11, "timeout_secs": g.12, "servers": m})
         })
         .collect();
-    Ok(Json(json!({"format": "hkmcp-config-1", "version": env!("CARGO_PKG_VERSION"), "settings": *h.settings.load_full(), "servers": servers, "groups": groups})))
+    Ok(Json(
+        json!({"format": "hkmcp-config-1", "version": env!("CARGO_PKG_VERSION"), "settings": *h.settings.load_full(), "servers": servers, "groups": groups}),
+    ))
 }
 #[derive(Deserialize, JsonSchema)]
 struct ImportConfig {
@@ -586,7 +624,10 @@ struct ImportConfig {
     dry_run: bool,
 }
 async fn import_config(c: Ctx, Body(b): Body<ImportConfig>) -> ApiResult<Response> {
-    use crate::gateway::{config::{Kind, Secrets, ServerConfig, validate}, store::{self, NewServer}};
+    use crate::gateway::{
+        config::{Kind, Secrets, ServerConfig, validate},
+        store::{self, NewServer},
+    };
     let d = &b.data;
     if d["format"] != "hkmcp-config-1" {
         return Err(ApiError::bad("This is not an HKMCP Hub configuration export"));
@@ -616,7 +657,11 @@ async fn import_config(c: Ctx, Body(b): Body<ImportConfig>) -> ApiResult<Respons
         }
         let kind: Kind = serde_json::from_value(s["kind"].clone()).map_err(|e| ApiError::bad(format!("{name}: {e}")))?;
         let config: ServerConfig = serde_json::from_value(s["config"].clone()).map_err(|e| ApiError::bad(format!("{name}: {e}")))?;
-        let missing: Vec<String> = ["env", "headers", "variables"].iter().flat_map(|k| s["missing_secrets"][k].as_array().into_iter().flatten()).filter_map(|v| v.as_str().map(String::from)).collect();
+        let missing: Vec<String> = ["env", "headers", "variables"]
+            .iter()
+            .flat_map(|k| s["missing_secrets"][k].as_array().into_iter().flatten())
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect();
         let mut on = s["enabled"] == true;
         if !missing.is_empty() {
             on = false;
@@ -628,8 +673,19 @@ async fn import_config(c: Ctx, Body(b): Body<ImportConfig>) -> ApiResult<Respons
         // Variables that hold secrets are missing on purpose; stand-ins let the rest be checked and saved.
         let stand_in = Secrets { variables: missing.iter().map(|m| (m.clone(), String::from("missing"))).collect(), ..Default::default() };
         validate(kind, &config, &stand_in, &limits).map_err(|e| ApiError::bad(format!("{name}: {e}")))?;
-        let vars = s["missing_secrets"]["variables"].as_array().into_iter().flatten().filter_map(|v| Some((v.as_str()?.to_string(), "missing".to_string()))).collect();
-        let new = NewServer { name, slug: Some(slug), description: String::new(), kind, config, secrets: Secrets { variables: vars, ..Default::default() }, enabled: on, source: None, approved_by: c.user.username.clone() };
+        let vars =
+            s["missing_secrets"]["variables"].as_array().into_iter().flatten().filter_map(|v| Some((v.as_str()?.to_string(), "missing".to_string()))).collect();
+        let new = NewServer {
+            name,
+            slug: Some(slug),
+            description: String::new(),
+            kind,
+            config,
+            secrets: Secrets { variables: vars, ..Default::default() },
+            enabled: on,
+            source: None,
+            approved_by: c.user.username.clone(),
+        };
         plan.push((s["id"].as_str().unwrap_or("").to_string(), new));
     }
     let groups: Vec<&Value> = d["groups"].as_array().into_iter().flatten().filter(|g| g["slug"] != "").collect();

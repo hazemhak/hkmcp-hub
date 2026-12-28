@@ -260,7 +260,7 @@ export function ServerEditor({ server, onClose, onSaved }: { server?: Server; on
               )}
             </Notice>
           )}
-          <div role="radiogroup" aria-label={t("Type")} className="grid gap-2 sm:grid-cols-2">
+          <div role="radiogroup" aria-label={t("Type")} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {kinds.map((k) => (
               <button
                 key={k.kind}
@@ -298,7 +298,7 @@ export function ServerEditor({ server, onClose, onSaved }: { server?: Server; on
           )}
 
           <Section title={t("Connection")}>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label={t("Name")} required>
                 {(id) => <Input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}
               </Field>
@@ -345,7 +345,7 @@ export function ServerEditor({ server, onClose, onSaved }: { server?: Server; on
               {c.oauth && (
                 <>
                   <p className="text-[13px] text-muted-foreground">{t("Most servers register the hub by themselves. Fill these in only when the provider gave them to you.")}</p>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field label={t("Client ID")}>{(id) => <Input id={id} value={c.oauth_client_id} className="ltr font-mono text-[13px]" onChange={(e) => set({ oauth_client_id: e.target.value })} />}</Field>
                     <Field label={t("Client secret")}>
                       {(id) => <PasswordInput id={id} value={clientSecret} placeholder={server?.secret_names?.oauth_client_secret ? t("Saved. Type to replace it.") : ""} autoComplete="off" onChange={(e) => setClientSecret(e.target.value)} />}
@@ -445,7 +445,7 @@ export function ServerEditor({ server, onClose, onSaved }: { server?: Server; on
                     />
                   )}
                 </Field>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {c.isolation === "shared" && (
                     <Field label={t("Parallel connections")}>{(id) => <Input id={id} type="number" min={1} max={32} value={c.pool_size || 1} onChange={(e) => set({ pool_size: Number(e.target.value) })} />}</Field>
                   )}

@@ -31,7 +31,13 @@ pub(super) fn routes(a: &mut Api) {
     a.tag = "updates";
     a.get("/updates", VIEWER, "Installed servers with a newer version", updates);
     a.post::<(), _, _>("/updates/{server_id}/preview", ADMIN, "", "Show what an update would change", update_preview);
-    a.post::<Approve, _, _>("/updates/{server_id}/apply", ADMIN, "server.upgrade", "Update a server. Returns to the old version when the new one does not start", update_apply);
+    a.post::<Approve, _, _>(
+        "/updates/{server_id}/apply",
+        ADMIN,
+        "server.upgrade",
+        "Update a server. Returns to the old version when the new one does not start",
+        update_apply,
+    );
 }
 
 #[derive(Deserialize)]
@@ -112,7 +118,9 @@ fn filter(b: &mut QueryBuilder<Sqlite>, f: &Search, user: &str) {
         b.push(" AND c.needs_auth=0");
     }
     if f.favorites {
-        b.push(" AND EXISTS(SELECT 1 FROM favorites f WHERE f.registry_id=c.registry_id AND f.name=c.name AND f.user_id=").push_bind(user.to_string()).push(")");
+        b.push(" AND EXISTS(SELECT 1 FROM favorites f WHERE f.registry_id=c.registry_id AND f.name=c.name AND f.user_id=")
+            .push_bind(user.to_string())
+            .push(")");
     }
     if f.installed {
         b.push(" AND EXISTS(SELECT 1 FROM servers s WHERE s.registry_id=c.registry_id AND s.registry_name=c.name)");
@@ -210,7 +218,11 @@ struct Key {
 
 /// Reads a specific published version straight from the registry it came from.
 async fn published(hub: &Hub, k: &Key, path: &str) -> ApiResult<Value> {
-    let r: sync::Registry = sqlx::query_as("SELECT * FROM registries WHERE id=?").bind(&k.registry).fetch_optional(&hub.db).await?.ok_or_else(|| ApiError::not_found("Registry"))?;
+    let r: sync::Registry = sqlx::query_as("SELECT * FROM registries WHERE id=?")
+        .bind(&k.registry)
+        .fetch_optional(&hub.db)
+        .await?
+        .ok_or_else(|| ApiError::not_found("Registry"))?;
     if r.kind != "mcp" {
         return Err(ApiError::bad("This catalog only lists the latest version"));
     }
@@ -239,7 +251,11 @@ async fn load(hub: &Hub, k: &Key) -> ApiResult<Value> {
 async fn entry(c: Ctx, Query(k): Query<Key>) -> ApiResult<Json<Value>> {
     let server = load(&c.hub, &k).await?;
     let mut b = QueryBuilder::new(CARD);
-    b.push_bind(c.user.user_id.clone()).push(") AS favorite FROM catalog c JOIN registries r ON r.id=c.registry_id WHERE c.registry_id=").push_bind(k.registry.clone()).push(" AND c.name=").push_bind(k.name.clone());
+    b.push_bind(c.user.user_id.clone())
+        .push(") AS favorite FROM catalog c JOIN registries r ON r.id=c.registry_id WHERE c.registry_id=")
+        .push_bind(k.registry.clone())
+        .push(" AND c.name=")
+        .push_bind(k.name.clone());
     let row: Card = b.build_query_as().fetch_one(&c.hub.db).await?;
     // Tool names are only known once somebody ran the server, or when the catalog lists them.
     let tools: Vec<String> = match &row.installed_id {
@@ -276,7 +292,11 @@ struct Favorite {
     favorite: bool,
 }
 async fn favorite(c: Ctx, Body(b): Body<Favorite>) -> ApiResult<Json<Value>> {
-    let q = if b.favorite { "INSERT OR IGNORE INTO favorites(user_id,registry_id,name) VALUES(?,?,?)" } else { "DELETE FROM favorites WHERE user_id=? AND registry_id=? AND name=?" };
+    let q = if b.favorite {
+        "INSERT OR IGNORE INTO favorites(user_id,registry_id,name) VALUES(?,?,?)"
+    } else {
+        "DELETE FROM favorites WHERE user_id=? AND registry_id=? AND name=?"
+    };
     sqlx::query(q).bind(&c.user.user_id).bind(&b.registry).bind(&b.name).execute(&c.hub.db).await?;
     Ok(done())
 }
@@ -432,7 +452,11 @@ struct EditRegistry {
 }
 async fn edit_registry(c: Ctx, Path(id): Path<String>, Body(b): Body<EditRegistry>) -> ApiResult<Response> {
     let (builtin, url, lan, name, kind): (bool, String, bool, String, String) =
-        sqlx::query_as("SELECT builtin,url,allow_lan,name,kind FROM registries WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("Registry"))?;
+        sqlx::query_as("SELECT builtin,url,allow_lan,name,kind FROM registries WHERE id=?")
+            .bind(&id)
+            .fetch_optional(&c.hub.db)
+            .await?
+            .ok_or_else(|| ApiError::not_found("Registry"))?;
     if builtin && b.name.is_some() {
         return Err(ApiError::bad("Built-in sources keep their name"));
     }
@@ -455,7 +479,10 @@ async fn edit_registry(c: Ctx, Path(id): Path<String>, Body(b): Body<EditRegistr
         .await?;
     if moved {
         // Another address is another catalog, and must not receive the old one's credential.
-        sqlx::query("UPDATE registries SET cursor=NULL,pass_since=NULL,pass_started=NULL,synced_until=NULL,auth=NULL,failures=0 WHERE id=?").bind(&id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE registries SET cursor=NULL,pass_since=NULL,pass_started=NULL,synced_until=NULL,auth=NULL,failures=0 WHERE id=?")
+            .bind(&id)
+            .execute(&mut *tx)
+            .await?;
     }
     if let Some(a) = &b.authorization {
         sqlx::query("UPDATE registries SET auth=? WHERE id=?").bind(seal_auth(&c.hub, &id, a)?).bind(&id).execute(&mut *tx).await?;
@@ -467,8 +494,11 @@ async fn edit_registry(c: Ctx, Path(id): Path<String>, Body(b): Body<EditRegistr
     Ok(audited(name, json!({"ok": true})))
 }
 async fn delete_registry(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
-    let (builtin, name): (bool, String) =
-        sqlx::query_as("SELECT builtin,name FROM registries WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("Registry"))?;
+    let (builtin, name): (bool, String) = sqlx::query_as("SELECT builtin,name FROM registries WHERE id=?")
+        .bind(&id)
+        .fetch_optional(&c.hub.db)
+        .await?
+        .ok_or_else(|| ApiError::not_found("Registry"))?;
     if builtin {
         return Err(ApiError::conflict("Built-in sources can be turned off, not deleted"));
     }
@@ -486,7 +516,11 @@ struct SyncOptions {
     full: bool,
 }
 async fn sync_now(c: Ctx, Path(id): Path<String>, Body(b): Body<SyncOptions>) -> ApiResult<Json<Value>> {
-    let on: bool = sqlx::query_scalar("SELECT enabled FROM registries WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("Registry"))?;
+    let on: bool = sqlx::query_scalar("SELECT enabled FROM registries WHERE id=?")
+        .bind(&id)
+        .fetch_optional(&c.hub.db)
+        .await?
+        .ok_or_else(|| ApiError::not_found("Registry"))?;
     if !on {
         return Err(ApiError::conflict("Turn this source on first"));
     }
@@ -508,7 +542,11 @@ async fn updates(c: Ctx) -> ApiResult<Json<Value>> {
 }
 async fn update_preview(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let (r, u) = install::prepare_upgrade(&c.hub, &id).await?;
-    let now = c.hub.gateway.server(&id).map(|e| if e.up.def.config.command.is_empty() { e.up.def.config.url.clone() } else { install::command_line(&e.up.def.config) });
+    let now = c
+        .hub
+        .gateway
+        .server(&id)
+        .map(|e| if e.up.def.config.command.is_empty() { e.up.def.config.url.clone() } else { install::command_line(&e.up.def.config) });
     Ok(Json(json!({"preview": r.preview, "installed": u.installed, "latest": u.latest, "current_command": now})))
 }
 #[derive(Deserialize, JsonSchema)]

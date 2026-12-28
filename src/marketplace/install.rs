@@ -397,6 +397,11 @@ pub fn command_line(c: &ServerConfig) -> String {
     std::iter::once(&c.command).chain(&c.args).map(|a| show(a)).collect::<Vec<_>>().join(" ")
 }
 
+/// Fills in the plain variables. Secret ones stay as `{name}`.
+fn filled(text: String, c: &ServerConfig) -> String {
+    c.variables.iter().fold(text, |t, (k, v)| t.replace(&format!("{{{k}}}"), v))
+}
+
 fn approval(entry: &str, kind: Kind, c: &ServerConfig, secrets: &Secrets) -> Result<String> {
     // Names of secrets are part of what is approved, values are not shown and so are not.
     let names: Vec<&String> = secrets.env.keys().chain(secrets.headers.keys()).chain(secrets.variables.keys()).collect();
@@ -519,8 +524,8 @@ pub async fn prepare(hub: &Hub, server: &Value, index: usize, values: &BTreeMap<
     Ok(Ready {
         preview: Preview {
             kind,
-            command: (kind == Kind::Stdio).then(|| command_line(&config)),
-            url: (kind != Kind::Stdio).then(|| config.url.clone()),
+            command: (kind == Kind::Stdio).then(|| filled(command_line(&config), &config)),
+            url: (kind != Kind::Stdio).then(|| filled(config.url.clone(), &config)),
             environment: config.env.keys().chain(secrets.env.keys()).cloned().collect(),
             headers: config.headers.keys().chain(secrets.headers.keys()).cloned().collect(),
             source: choices(server).get(index).map(|c| c.source.clone()).unwrap_or_default(),
@@ -658,8 +663,8 @@ pub async fn prepare_upgrade(hub: &Hub, id: &str) -> ApiResult<(Ready, Update)> 
     }
     let preview = Preview {
         kind,
-        command: (kind == Kind::Stdio).then(|| command_line(&config)),
-        url: (kind != Kind::Stdio).then(|| config.url.clone()),
+        command: (kind == Kind::Stdio).then(|| filled(command_line(&config), &config)),
+        url: (kind != Kind::Stdio).then(|| filled(config.url.clone(), &config)),
         environment: config.env.keys().chain(secrets.env.keys()).cloned().collect(),
         headers: config.headers.keys().chain(secrets.headers.keys()).cloned().collect(),
         source,

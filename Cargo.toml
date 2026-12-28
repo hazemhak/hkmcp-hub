@@ -123,3 +123,8 @@ required-features = ["test-tools"]
 [[test]]
 name = "operations"
 required-features = ["test-tools"]
+
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"
+large_enum_variant = "allow"

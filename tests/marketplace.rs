@@ -1,10 +1,19 @@
 //! Catalog sync against a registry that pages, fails and changes; plus live installs on request.
 mod common;
-use axum::{Json, Router, extract::{Query, State}, http::StatusCode, response::IntoResponse, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    http::StatusCode,
+    response::IntoResponse,
+    routing::get,
+};
 use common::*;
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::{collections::HashMap, sync::{Arc, Mutex}};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 #[derive(Default)]
 struct Reg {
@@ -161,6 +170,7 @@ async fn installs_need_the_exact_approval() {
     b["values"]["header:X-Key"] = json!("k");
     let p = hub.admin.post("/marketplace/preview", b.clone()).await;
     assert!(!p.to_string().contains("\"k\"") && p["headers"] == json!(["X-Key"]), "{p}");
+    assert_eq!(p["url"], "https://demo.example.com/acme");
     b["approval"] = json!("no");
     assert_eq!(hub.admin.call(Method::POST, "/marketplace/install", Some(b.clone())).await.0, 409);
     b["approval"] = p["approval"].clone();
@@ -174,7 +184,10 @@ async fn installs_need_the_exact_approval() {
     assert_eq!(hub.admin.get("/marketplace?installed=true").await["total"], 1);
 
     // A registry cannot point an installation at the local network.
-    reg.lock().unwrap().data.insert("com.test/server-000".into(), json!({"name": "com.test/server-000", "version": "2.0.0", "remotes": [{"type": "streamable-http", "url": format!("http://127.0.0.1:{mock}/mcp")}]}));
+    reg.lock().unwrap().data.insert(
+        "com.test/server-000".into(),
+        json!({"name": "com.test/server-000", "version": "2.0.0", "remotes": [{"type": "streamable-http", "url": format!("http://127.0.0.1:{mock}/mcp")}]}),
+    );
     let t = state(&hub, &id).await["last_sync_at"].as_i64().unwrap();
     hub.admin.post(&format!("/registries/{id}/sync"), json!({"full": true})).await;
     synced(&hub, &id, t).await;

@@ -174,7 +174,7 @@ export function EntrySheet({ registry, name, onClose }: { registry: string; name
                 <div className="flex gap-4">
                   <EntryIcon entry={e} className="size-14 text-xl" />
                   <div className="min-w-0 space-y-2">
-                    <p className="text-sm" dir="auto">{e.description}</p>
+                    <p className="text-sm rtl:text-right" dir="auto">{e.description}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {e.status !== "active" && <Badge tone="warning">{e.status === "deprecated" ? t("Deprecated") : t("Deleted")}</Badge>}
                       <Badge>{t(categories[e.category] ?? e.category)}</Badge>

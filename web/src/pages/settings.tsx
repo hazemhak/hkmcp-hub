@@ -22,7 +22,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function Bar({ dirty, busy, onSave, onUndo, onDefaults, atDefaults, save }: { dirty: boolean; busy: boolean; onSave: () => void; onUndo: () => void; onDefaults: () => void; atDefaults: boolean; save?: string }) {
   const { t } = useI18n();
   return (
-    <div className={cn("sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3", dirty && "shadow-lg")}>
+    <div className={cn("sticky bottom-0 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3", dirty && "shadow-lg")}>
       <Button onClick={onSave} disabled={!dirty} busy={busy}>
         {save ?? t("Save and apply")}
       </Button>
@@ -116,7 +116,7 @@ function Certificates({ state }: { state: State }) {
           {t("Upload")}
         </Button>
       </CardHeader>
-      <div className="grid gap-4 p-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
         {show(t("Self-signed"), state.certificates.self_signed)}
         {show(t("Your own"), state.certificates.custom)}
       </div>
@@ -235,7 +235,7 @@ function NetworkTab({ state, wanted, onApplied }: { state: State; wanted: Networ
     <div className="max-w-3xl space-y-4">
       {state.last_rollback && <Notice tone="warning">{state.last_rollback}</Notice>}
       <Card className="space-y-4 p-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t("Listen on address")} hint={t("0.0.0.0 means every network. This machine is {ip}.", { ip: state.local_ip ?? "?" })}>
             {(id) => <Input id={id} value={n.bind} className="ltr" list="addresses" onChange={(e) => set({ bind: e.target.value.trim() })} />}
           </Field>
@@ -399,7 +399,7 @@ export function Settings() {
               <Tab state={s} name="security">
                 {({ v, set }) => (
                   <>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <Num label={t("Stay signed in for (hours)")} value={v.session_hours} min={1} max={720} onChange={(session_hours) => set({ session_hours })} />
                       <Num label={t("Sign-in attempts per minute")} hint={t("Per address and per user")} value={v.login_attempts_per_minute} min={1} onChange={(login_attempts_per_minute) => set({ login_attempts_per_minute })} />
                     </div>
@@ -431,7 +431,7 @@ export function Settings() {
                     <Field label={t("Tool names")} hint={t("Prefixes keep names stable when you add servers.")}>
                       {(id) => <Select id={id} value={v.tool_prefix} onChange={(tool_prefix) => set({ tool_prefix })} options={[{ value: "always", label: t("Always start with the server's short name") }, { value: "on_conflict", label: t("Only when two tools have the same name") }]} />}
                     </Field>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <Num label={t("Connection timeout (seconds)")} value={v.connect_timeout_secs} min={1} onChange={(x) => set({ connect_timeout_secs: x })} />
                       <Num label={t("Request timeout (seconds)")} value={v.call_timeout_secs} min={1} onChange={(x) => set({ call_timeout_secs: x })} />
                       <Num label={t("Requests at the same time")} value={v.max_concurrency} min={1} onChange={(x) => set({ max_concurrency: x })} />
@@ -485,7 +485,7 @@ export function Settings() {
                         />
                       )}
                     </Field>
-                    <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                       <Num label={t("Keep requests (days)")} value={v.request_log_days} min={1} onChange={(x) => set({ request_log_days: x })} />
                       <Num label={t("Keep the audit log (days)")} value={v.audit_log_days} min={1} onChange={(x) => set({ audit_log_days: x })} />
                       <Num label={t("Keep log files (days)")} value={v.file_days} min={1} onChange={(x) => set({ file_days: x })} />
@@ -499,7 +499,7 @@ export function Settings() {
                 {({ v, set }) => (
                   <>
                     <Row label={t("Make backups automatically")}>{(id) => <Switch id={id} checked={v.scheduled} onCheckedChange={(scheduled) => set({ scheduled })} />}</Row>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <Num label={t("Every (hours)")} value={v.interval_hours} min={1} onChange={(x) => set({ interval_hours: x })} />
                       <Num label={t("Backups to keep")} value={v.keep} min={1} onChange={(x) => set({ keep: x })} />
                     </div>

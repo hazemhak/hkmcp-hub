@@ -41,7 +41,7 @@ export function System() {
         {(s) => {
           const u = s.update;
           return (
-            <div className="grid items-start gap-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
               <Card>
                 <CardHeader title={t("Version")}>
                   <Badge tone="accent" className="ltr">{s.version}</Badge>

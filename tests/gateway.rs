@@ -48,7 +48,10 @@ async fn remote_transports_and_rest() {
     // Without the LAN switch the hub refuses private addresses.
     let (st, v) = hub.admin.call(reqwest::Method::POST, "/servers", Some(json!({"name": "x", "kind": "http", "config": {"url": url}}))).await;
     assert_eq!(st, 400, "{v}");
-    hub.add(json!({"name": "Web", "kind": "http", "config": {"url": url, "allow_lan": true}, "secrets": {"headers": {"Authorization": "Bearer remote-secret"}}})).await;
+    hub.add(
+        json!({"name": "Web", "kind": "http", "config": {"url": url, "allow_lan": true}, "secrets": {"headers": {"Authorization": "Bearer remote-secret"}}}),
+    )
+    .await;
     hub.add(json!({"name": "Old", "kind": "sse", "config": {"url": format!("http://127.0.0.1:{sse}/sse"), "allow_lan": true}})).await;
     let doc = json!({"openapi": "3.0.0", "info": {"title": "Items", "version": "1"}, "servers": [{"url": format!("http://127.0.0.1:{http}")}],
         "paths": {"/items/{id}": {"get": {"operationId": "getItem", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {}}},
@@ -76,14 +79,12 @@ async fn crash_reconnect_timeout_and_cancel() {
     assert_eq!(r.is_error, Some(true), "a crash is reported, not hung: {r:?}");
     // The next call starts the server again without anyone's help.
     let mut after = String::new();
-    eventually("the server to come back", async || {
-        match call(&c, "mock__instance", json!({})).await {
-            Ok(r) if r.is_error != Some(true) => {
-                after = text(&r);
-                true
-            }
-            _ => false,
+    eventually("the server to come back", async || match call(&c, "mock__instance", json!({})).await {
+        Ok(r) if r.is_error != Some(true) => {
+            after = text(&r);
+            true
         }
+        _ => false,
     })
     .await;
     assert_ne!(before, after);
@@ -196,8 +197,12 @@ async fn real_npm_and_pypi_servers() {
     let hub = TestHub::new().await;
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.txt"), "real file").unwrap();
-    hub.add(json!({"name": "Everything", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything@2.5.1"]}})).await;
-    hub.add(json!({"name": "Files", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", dir.path()]}})).await;
+    hub.add(json!({"name": "Everything", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything@2.5.1"]}}))
+        .await;
+    hub.add(
+        json!({"name": "Files", "kind": "stdio", "config": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", dir.path()]}}),
+    )
+    .await;
     hub.add(json!({"name": "Time", "kind": "stdio", "config": {"command": "uvx", "args": ["mcp-server-time@2026.12.25"]}})).await;
     let c = hub.mcp("", &hub.key(json!({"name": "k"})).await).await;
     for t in c.list_all_tools().await.unwrap() {

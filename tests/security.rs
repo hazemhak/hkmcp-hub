@@ -118,7 +118,16 @@ async fn users_and_keys_are_isolated() {
     let id = hub.add_mock("Mock", json!({})).await;
     let (alice_id, alice) = hub.user("alice", "operator").await;
     let (bob_id, bob) = hub.user("bob", "operator").await;
-    let g = hub.admin.post("/groups", json!({"slug": "private", "name": "P", "include_all": true, "restrict_users": true, "users": [{"user_id": alice_id, "read_only": false}]})).await["id"].as_str().unwrap().to_string();
+    let g = hub
+        .admin
+        .post(
+            "/groups",
+            json!({"slug": "private", "name": "P", "include_all": true, "restrict_users": true, "users": [{"user_id": alice_id, "read_only": false}]}),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let ka = alice.post("/keys", json!({"name": "a"})).await;
     let kb = bob.post("/keys", json!({"name": "b"})).await;
     let (ta, tb) = (ka["token"].as_str().unwrap(), kb["token"].as_str().unwrap());
@@ -187,7 +196,9 @@ async fn keys_expire_revoke_and_stay_in_their_groups() {
     sqlx::query("UPDATE api_keys SET expires_at=1 WHERE id=?").bind(k["id"].as_str().unwrap()).execute(&db).await.unwrap();
     // Any change to users or keys drops the short-lived cache.
     hub.key(json!({"name": "k4"})).await;
-    hub.admin.call(Method::PUT, &format!("/users/{}/denies", hub.admin.get("/auth/state").await["user"]["id"].as_str().unwrap()), Some(json!({"denies": []}))).await;
+    hub.admin
+        .call(Method::PUT, &format!("/users/{}/denies", hub.admin.get("/auth/state").await["user"]["id"].as_str().unwrap()), Some(json!({"denies": []})))
+        .await;
     assert!(hub.try_mcp("", t).await.is_err());
 }
 
@@ -195,9 +206,7 @@ async fn keys_expire_revoke_and_stay_in_their_groups() {
 async fn secrets_never_leave() {
     let hub = TestHub::new().await;
     let secret = "s3cr3t-value-0987654321";
-    let id = hub
-        .add(json!({"name": "Mock", "kind": "stdio", "config": {"command": MOCK}, "secrets": {"env": {"API_TOKEN": secret}}}))
-        .await;
+    let id = hub.add(json!({"name": "Mock", "kind": "stdio", "config": {"command": MOCK}, "secrets": {"env": {"API_TOKEN": secret}}})).await;
     let key = hub.key(json!({"name": "k"})).await;
     let c = hub.mcp("", &key).await;
     assert_eq!(say(&c, "mock__env", json!({"name": "API_TOKEN"})).await, secret, "the server itself gets it");
@@ -278,7 +287,8 @@ async fn sign_in_limits_and_two_factor() {
     assert_eq!(last, 429, "guessing is slowed down");
 
     // Setup cannot run twice.
-    let r = client().post(format!("{}/api/v1/auth/setup", hub.base())).json(&json!({"token": "x", "username": "evil", "password": PASSWORD})).send().await.unwrap();
+    let r =
+        client().post(format!("{}/api/v1/auth/setup", hub.base())).json(&json!({"token": "x", "username": "evil", "password": PASSWORD})).send().await.unwrap();
     assert_eq!(r.status(), 403);
 }
 
@@ -296,7 +306,8 @@ async fn oauth_flow_end_to_end() {
     assert_eq!(meta["code_challenge_methods_supported"], json!(["S256"]));
 
     let redirect = "https://client.example/callback";
-    let reg = http.post(meta["registration_endpoint"].as_str().unwrap()).json(&json!({"client_name": "Chat App", "redirect_uris": [redirect]})).send().await.unwrap();
+    let reg =
+        http.post(meta["registration_endpoint"].as_str().unwrap()).json(&json!({"client_name": "Chat App", "redirect_uris": [redirect]})).send().await.unwrap();
     assert_eq!(reg.status(), 201);
     let client_id = reg.json::<Value>().await.unwrap()["client_id"].as_str().unwrap().to_string();
     let verifier = "v".repeat(50);
@@ -305,7 +316,15 @@ async fn oauth_flow_end_to_end() {
     let authorize = async |redirect: &str| {
         let r = http
             .get(meta["authorization_endpoint"].as_str().unwrap())
-            .query(&[("response_type", "code"), ("client_id", &client_id), ("redirect_uri", redirect), ("code_challenge", &challenge), ("code_challenge_method", "S256"), ("resource", &resource), ("state", "st")])
+            .query(&[
+                ("response_type", "code"),
+                ("client_id", &client_id),
+                ("redirect_uri", redirect),
+                ("code_challenge", &challenge),
+                ("code_challenge_method", "S256"),
+                ("resource", &resource),
+                ("state", "st"),
+            ])
             .send()
             .await
             .unwrap();
@@ -329,7 +348,15 @@ async fn oauth_flow_end_to_end() {
         let r = http.post(meta["token_endpoint"].as_str().unwrap()).form(form).send().await.unwrap();
         (r.status().as_u16(), r.json::<Value>().await.unwrap())
     };
-    let exchange = |code: &str, verifier: &str| vec![("grant_type".to_string(), "authorization_code".to_string()), ("code".into(), code.into()), ("client_id".into(), client_id.clone()), ("redirect_uri".into(), redirect.into()), ("code_verifier".into(), verifier.into())];
+    let exchange = |code: &str, verifier: &str| {
+        vec![
+            ("grant_type".to_string(), "authorization_code".to_string()),
+            ("code".into(), code.into()),
+            ("client_id".into(), client_id.clone()),
+            ("redirect_uri".into(), redirect.into()),
+            ("code_verifier".into(), verifier.into()),
+        ]
+    };
     fn refs(v: &[(String, String)]) -> Vec<(&str, &str)> {
         v.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect()
     }

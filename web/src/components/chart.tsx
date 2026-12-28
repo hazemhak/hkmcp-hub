@@ -8,10 +8,13 @@ import { Table, Td, Th } from "./ui/table";
 
 type Series<P> = { label: string; color: string; value: (p: P) => number | null };
 
-function niceMax(v: number) {
-  if (v <= 0) return 1;
-  const p = 10 ** Math.floor(Math.log10(v));
-  return ([1, 2, 2.5, 5, 10].find((m) => m * p >= v) ?? 10) * p;
+/** The top of an axis with four equal, round steps. */
+function niceMax(v: number, whole?: boolean) {
+  if (v <= 0) return 4;
+  const step = v / 4;
+  const p = 10 ** Math.floor(Math.log10(step));
+  const nice = ([1, 2, 2.5, 5, 10].find((m) => m * p >= step && !(whole && (m * p) % 1)) ?? 10) * p;
+  return 4 * (whole ? Math.max(1, nice) : nice);
 }
 
 /** Lines over time with a crosshair, a legend and a table view. Time runs left to right in every language. */
@@ -50,7 +53,7 @@ export function TimeChart<P extends { ts: number }>({
   const w = Math.max(0, width - pad.l - pad.r);
   const h = height - pad.t - pad.b;
   const values = points.flatMap((p) => series.map((s) => s.value(p) ?? 0));
-  const top = niceMax(Math.max(whole ? 4 : 0, ...values));
+  const top = niceMax(Math.max(0, ...values), whole);
   const x = (i: number) => pad.l + (points.length > 1 ? (i / (points.length - 1)) * w : w / 2);
   const y = (v: number) => pad.t + h - (v / top) * h;
   const span = points.length > 1 ? points[points.length - 1]!.ts - points[0]!.ts : 0;
@@ -69,12 +72,12 @@ export function TimeChart<P extends { ts: number }>({
         return;
       }
       d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
-      // A lone point gets a dot-length line, which the round caps make visible.
-      if (!pen && (i + 1 >= points.length || s.value(points[i + 1]!) == null)) d += "h0.01";
       pen = true;
     });
     return d;
   };
+  // A lone point has no line to either side, so it gets a dot.
+  const lone = (s: Series<P>) => points.flatMap((p, i) => (s.value(p) != null && [i - 1, i + 1].every((k) => !points[k] || s.value(points[k]) == null) ? [i] : []));
   const move = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
     const i = Math.round(((e.clientX - r.left - pad.l) / Math.max(1, w)) * (points.length - 1));
@@ -149,6 +152,7 @@ export function TimeChart<P extends { ts: number }>({
                 </text>
               ))}
               {has && series.map((s) => <path key={s.label} d={path(s)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />)}
+              {has && series.map((s) => lone(s).map((i) => <circle key={`${s.label}${i}`} cx={x(i)} cy={y(s.value(points[i]!)!)} r="3" fill={s.color} />))}
               {hover && at != null && (
                 <g>
                   <line x1={x(at)} x2={x(at)} y1={pad.t} y2={pad.t + h} stroke="var(--muted-foreground)" strokeOpacity="0.5" />
@@ -198,8 +202,8 @@ export function BarList({ items, format = (v) => number(v) }: { items: { label: 
               <span className="font-medium">{i.label}</span> {i.detail && <span className="text-muted-foreground">{i.detail}</span>}
             </span>
             <span className="shrink-0 tabular-nums">
-              {i.note && <span className="me-2 text-xs text-muted-foreground">{i.note}</span>}
-              {format(i.value)}
+              {i.note && <bdi className="me-2 text-xs text-muted-foreground">{i.note}</bdi>}
+              <bdi>{format(i.value)}</bdi>
             </span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-muted">

@@ -109,7 +109,11 @@ impl ServerHandler for Mock {
     async fn list_resources(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListResourcesResult, ErrorData> {
         Ok(ListResourcesResult::with_all_items(vec![Resource::new("mock://readme", "readme")]))
     }
-    async fn list_resource_templates(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListResourceTemplatesResult, ErrorData> {
+    async fn list_resource_templates(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ListResourceTemplatesResult, ErrorData> {
         Ok(ListResourceTemplatesResult::with_all_items(vec![ResourceTemplate::new("mock://item/{id}", "item")]))
     }
     async fn read_resource(&self, p: ReadResourceRequestParams, _: RequestContext<RoleServer>) -> Result<ReadResourceResponse, ErrorData> {
@@ -149,7 +153,8 @@ async fn sse(State(s): State<Sessions>) -> impl IntoResponse {
     let id = hkmcp_hub::crypto::new_id();
     s.insert(id.clone(), tx);
     let first = futures::stream::once(async move { Ok::<_, Infallible>(Event::default().event("endpoint").data(format!("/messages?session={id}"))) });
-    let lines = tokio_stream::wrappers::LinesStream::new(BufReader::new(read).lines()).filter_map(|l| async { Some(Ok(Event::default().event("message").data(l.ok()?))) });
+    let lines = tokio_stream::wrappers::LinesStream::new(BufReader::new(read).lines())
+        .filter_map(|l| async { Some(Ok(Event::default().event("message").data(l.ok()?))) });
     Sse::new(first.chain(lines))
 }
 async fn messages(State(s): State<Sessions>, Query(q): Query<HashMap<String, String>>, body: String) -> StatusCode {
@@ -174,9 +179,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         // A plain REST service for the REST and OpenAPI adapters.
         let rest = Router::new()
-            .route("/items/{id}", get(|axum::extract::Path(id): axum::extract::Path<String>, h: HeaderMap| async move {
-                axum::Json(json!({"id": id, "key": h.get("x-api-key").and_then(|v| v.to_str().ok())}))
-            }))
+            .route(
+                "/items/{id}",
+                get(|axum::extract::Path(id): axum::extract::Path<String>, h: HeaderMap| async move {
+                    axum::Json(json!({"id": id, "key": h.get("x-api-key").and_then(|v| v.to_str().ok())}))
+                }),
+            )
             .route("/items", post(|b: axum::Json<Value>| async move { (StatusCode::CREATED, axum::Json(json!({"created": b.0}))) }));
         let app = Router::new().nest_service("/mcp", service).layer(axum::middleware::from_fn(auth)).merge(rest);
         axum::serve(tokio::net::TcpListener::bind(("127.0.0.1", p)).await?, app).await?;

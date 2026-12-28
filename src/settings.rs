@@ -243,7 +243,7 @@ impl Settings {
 
     pub async fn save(&self, pool: &SqlitePool, user: Option<&str>) -> Result<()> {
         let v = serde_json::to_string(self)?;
-        let mut tx = crate::db::write(&pool).await?;
+        let mut tx = crate::db::write(pool).await?;
         sqlx::query(
             "INSERT INTO settings_history(created_at,user,value)
              SELECT ?,?,value FROM settings WHERE key='settings' AND value<>?",

@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { ar } from "@/locales/ar";
+import { one } from "@/locales/en";
 
 export type Language = "en" | "ar";
 type Vars = Record<string, string | number>;
@@ -19,7 +20,7 @@ function activate(language: Language) {
 }
 /** English text is the key. The build fails when a text has no Arabic entry. */
 export function translate(text: string, vars?: Vars) {
-  return fill(current === "ar" ? (ar[text] ?? text) : text, vars);
+  return fill(current === "ar" ? (ar[text] ?? text) : String(vars?.n) === "1" ? (one[text] ?? text) : text, vars);
 }
 
 function store(key: string, value: string) {

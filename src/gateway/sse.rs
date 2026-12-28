@@ -138,10 +138,9 @@ pub async fn connect(http: reqwest::Client, url: Url, headers: http::HeaderMap, 
                 };
                 if let Some(id) = id
                     && let Ok(m) = serde_json::from_value(serde_json::json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":error}}))
+                    && let Some(tx) = fail.upgrade()
                 {
-                    if let Some(tx) = fail.upgrade() {
-                        let _ = tx.send(m).await;
-                    }
+                    let _ = tx.send(m).await;
                 }
             };
             // Requests run side by side so a slow one does not hold up the rest. Notifications keep

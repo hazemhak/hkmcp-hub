@@ -43,7 +43,7 @@ function Tile({ e, onOpen }: { e: Entry; onOpen: () => void }) {
           <Heart className={cn("text-muted-foreground", e.favorite && "fill-current text-destructive")} />
         </Button>
       </div>
-      <p className="mt-2.5 line-clamp-2 min-h-[2.6em] text-sm text-muted-foreground" dir="auto">
+      <p className="mt-2.5 line-clamp-2 min-h-[2.6em] text-sm text-muted-foreground rtl:text-right" dir="auto">
         {e.description}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -174,7 +174,7 @@ function Browse() {
           {(r) =>
             r.items.length ? (
               <>
-                <ul className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-3", q.isPlaceholderData && "opacity-60")}>
+                <ul className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3", q.isPlaceholderData && "opacity-60")}>
                   {r.items.map((e) => (
                     <Tile
                       key={e.registry_id + e.name}

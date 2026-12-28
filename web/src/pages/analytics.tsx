@@ -55,7 +55,7 @@ export function Analytics() {
                 <Stat label="P95" value={ms(total.p95_ms)} />
                 <Stat label="P99" value={ms(total.p99_ms)} />
               </Card>
-              <div className="grid gap-5 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 <TimeChart
                   title={t("Requests")}
                   points={points}
@@ -78,7 +78,7 @@ export function Analytics() {
                   ]}
                 />
               </div>
-              <div className="grid items-start gap-5 lg:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
                 <Card>
                   <CardHeader title={t("Most used tools")} hint={t("Requests, with the average response time")} />
                   {d.tools.length ? (

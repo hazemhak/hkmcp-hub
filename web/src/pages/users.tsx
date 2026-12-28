@@ -233,7 +233,7 @@ export function Users() {
         </Loaded>
         <Card>
           <CardHeader title={t("What each role can do")} />
-          <dl className="grid gap-4 p-4 text-sm md:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-4 p-4 text-sm md:grid-cols-3">
             {[
               [t(roleNames.viewer), t("Sees servers, tools and their own requests. Uses endpoints. Cannot change anything.")],
               [t(roleNames.operator), t("Also turns servers and tools on and off, restarts servers, uses the playground, creates own keys, and sees logs.")],

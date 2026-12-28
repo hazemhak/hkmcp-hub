@@ -47,7 +47,7 @@ export function NewKey({ group, onClose, onCreated }: { group?: string; onClose:
           <Row label={t("Read-only")} hint={t("Only tools that an administrator confirmed as read-only")}>
             {(id) => <Switch id={id} checked={readOnly} onCheckedChange={setReadOnly} />}
           </Row>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={t("Expires")}>
               {(id) => (
                 <Select

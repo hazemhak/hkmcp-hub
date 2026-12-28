@@ -32,7 +32,9 @@ async fn network_change_confirmed_at_the_new_address() {
     let old = hub.base().to_string();
     eventually("the old address to close", async || client().get(format!("{old}/health")).send().await.is_err()).await;
     // Dashboard and MCP are apart now.
-    let post = async |url: String| client().post(url).bearer_auth(&key).header("accept", "application/json, text/event-stream").json(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}})).send().await.unwrap().status().as_u16();
+    let post = async |url: String| {
+        client().post(url).bearer_auth(&key).header("accept", "application/json, text/event-stream").json(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}})).send().await.unwrap().status().as_u16()
+    };
     assert_eq!(post(format!("https://127.0.0.1:{mcp}/connect")).await, 200);
     assert_eq!(post(format!("https://127.0.0.1:{port}/connect")).await, 404);
     assert_eq!(client().get(format!("https://127.0.0.1:{mcp}/api/v1/auth/state")).send().await.unwrap().status(), 404);
@@ -188,7 +190,15 @@ async fn command_line_tools() {
     let mut hub = TestHub::new().await;
     let run = |args: &[&str], input: &str| {
         use std::io::Write;
-        let mut c = std::process::Command::new(HUB).arg("--data-dir").arg(&hub.dir).args(args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+        let mut c = std::process::Command::new(HUB)
+            .arg("--data-dir")
+            .arg(&hub.dir)
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
         c.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
         let o = c.wait_with_output().unwrap();
         (o.status.code().unwrap(), String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr))

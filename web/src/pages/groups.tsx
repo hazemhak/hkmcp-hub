@@ -194,7 +194,7 @@ function Editor({ group, onClose }: { group?: Group; onClose: () => void }) {
           </section>
           <section className="space-y-3 border-t pt-4">
             <h3 className="text-sm font-semibold">{t("Limits")}</h3>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {limit("rate_limit_per_min", t("Requests per minute"), t("No limit"))}
               {limit("max_concurrency", t("Requests at the same time"), t("No limit"))}
               {limit("timeout_secs", t("Request timeout (seconds)"), t("Same as in Settings"))}
@@ -231,7 +231,7 @@ export function Groups() {
       <Loaded query={q}>
         {(list) =>
           list.length ? (
-            <ul className="grid gap-4 lg:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {list.map((g) => (
                 <li key={g.id}>
                   <Card className={cn("flex h-full flex-col p-4", !g.enabled && "opacity-75")}>

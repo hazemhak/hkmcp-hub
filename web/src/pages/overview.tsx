@@ -124,7 +124,7 @@ export function Overview() {
                 </div>
               </Card>
 
-              <div className="grid gap-5 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 <TimeChart
                   title={t("Response time")}
                   hint={t("Milliseconds, last 24 hours")}
@@ -148,7 +148,7 @@ export function Overview() {
                 />
               </div>
 
-              <div className="grid gap-5 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                 {can("operator") && (
                   <Card className="lg:col-span-2">
                     <CardHeader title={t("Recent activity")}>

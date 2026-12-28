@@ -27,7 +27,7 @@ export function Review({ preview: p, before }: { preview: Preview; before?: stri
         <p className="text-sm font-medium">{p.command ? t("This command will run on the server") : t("The hub will connect to")}</p>
         <CodeBlock code={p.command ?? p.url ?? ""} />
       </div>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-[13px] text-muted-foreground">{t("Source")}</dt>
           <dd className="ltr break-all rtl:text-right">{p.source}</dd>

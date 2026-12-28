@@ -198,7 +198,8 @@ async fn totp_enable(c: Ctx, Body(b): Body<Code>) -> ApiResult<Json<Value>> {
     if !c.hub.auth.allow_attempt(&format!("reauth:{}", c.user.user_id), 10) {
         return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts. Wait a minute."));
     }
-    let sealed: Option<Vec<u8>> = sqlx::query_scalar("SELECT totp_secret FROM users WHERE id=? AND totp_enabled=0").bind(&c.user.user_id).fetch_optional(&c.hub.db).await?.flatten();
+    let sealed: Option<Vec<u8>> =
+        sqlx::query_scalar("SELECT totp_secret FROM users WHERE id=? AND totp_enabled=0").bind(&c.user.user_id).fetch_optional(&c.hub.db).await?.flatten();
     let secret = c.hub.key.open(&format!("totp:{}", c.user.user_id), &sealed.ok_or_else(|| ApiError::conflict("Start the setup again"))?)?;
     let step = check_totp(&secret, &b.code).ok_or_else(|| ApiError::bad("That code is not right. Check the clock on your phone and try the next one."))?;
     sqlx::query("UPDATE users SET totp_enabled=1,totp_last_step=? WHERE id=?").bind(step).bind(&c.user.user_id).execute(&c.hub.db).await?;
@@ -212,11 +213,13 @@ async fn totp_disable(c: Ctx, Body(b): Body<Confirm>) -> ApiResult<Json<Value>> 
 
 async fn sessions(c: Ctx) -> ApiResult<Json<Value>> {
     type Row = (String, i64, i64, i64, Option<String>, Option<String>);
-    let rows: Vec<Row> = sqlx::query_as("SELECT id_hash,created_at,last_seen_at,expires_at,ip,user_agent FROM sessions WHERE user_id=? AND expires_at>? ORDER BY last_seen_at DESC")
-        .bind(&c.user.user_id)
-        .bind(now_ms())
-        .fetch_all(&c.hub.db)
-        .await?;
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id_hash,created_at,last_seen_at,expires_at,ip,user_agent FROM sessions WHERE user_id=? AND expires_at>? ORDER BY last_seen_at DESC",
+    )
+    .bind(&c.user.user_id)
+    .bind(now_ms())
+    .fetch_all(&c.hub.db)
+    .await?;
     let v: Vec<Value> = rows
         .into_iter()
         .map(|r| json!({"id": &r.0[..16], "created_at": r.1, "last_seen_at": r.2, "expires_at": r.3, "ip": r.4, "user_agent": r.5, "current": r.0 == c.user.id_hash}))
@@ -224,14 +227,19 @@ async fn sessions(c: Ctx) -> ApiResult<Json<Value>> {
     Ok(Json(json!(v)))
 }
 async fn end_session(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    let full: Option<String> = sqlx::query_scalar("SELECT id_hash FROM sessions WHERE user_id=? AND substr(id_hash,1,16)=?").bind(&c.user.user_id).bind(&id).fetch_optional(&c.hub.db).await?;
+    let full: Option<String> = sqlx::query_scalar("SELECT id_hash FROM sessions WHERE user_id=? AND substr(id_hash,1,16)=?")
+        .bind(&c.user.user_id)
+        .bind(&id)
+        .fetch_optional(&c.hub.db)
+        .await?;
     c.hub.auth.end_session(&full.ok_or_else(|| ApiError::not_found("Session"))?).await?;
     Ok(done())
 }
 
 async fn users(c: Ctx) -> ApiResult<Json<Value>> {
     type Row = (String, String, String, bool, bool, i64, Option<i64>);
-    let rows: Vec<Row> = sqlx::query_as("SELECT id,username,role,disabled,totp_enabled,created_at,last_login_at FROM users ORDER BY username").fetch_all(&c.hub.db).await?;
+    let rows: Vec<Row> =
+        sqlx::query_as("SELECT id,username,role,disabled,totp_enabled,created_at,last_login_at FROM users ORDER BY username").fetch_all(&c.hub.db).await?;
     let denies: Vec<(String, String, String)> = sqlx::query_as("SELECT user_id,server_id,tool FROM user_tool_denies").fetch_all(&c.hub.db).await?;
     let groups: Vec<(String, String, bool)> = sqlx::query_as("SELECT user_id,group_id,read_only FROM group_users").fetch_all(&c.hub.db).await?;
     let v: Vec<Value> = rows
@@ -279,11 +287,12 @@ struct EditUser {
 }
 /// Everything a credential of this user holds open is closed, so changes apply at once.
 async fn drop_access(hub: &Hub, user_id: &str) -> ApiResult<()> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT 'key:'||id FROM api_keys WHERE user_id=? UNION ALL SELECT 'grant:'||id FROM oauth_grants WHERE user_id=?")
-        .bind(user_id)
-        .bind(user_id)
-        .fetch_all(&hub.db)
-        .await?;
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT 'key:'||id FROM api_keys WHERE user_id=? UNION ALL SELECT 'grant:'||id FROM oauth_grants WHERE user_id=?")
+            .bind(user_id)
+            .bind(user_id)
+            .fetch_all(&hub.db)
+            .await?;
     hub.auth.invalidate();
     hub.mcp.close_for(&ids).await;
     Ok(())
@@ -293,7 +302,8 @@ async fn keep_an_admin(db: &mut sqlx::SqliteConnection) -> ApiResult<()> {
     if n == 0 { Err(ApiError::conflict("The hub needs at least one active administrator")) } else { Ok(()) }
 }
 async fn edit_user(c: Ctx, Path(id): Path<String>, Body(b): Body<EditUser>) -> ApiResult<Response> {
-    let name: String = sqlx::query_scalar("SELECT username FROM users WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("User"))?;
+    let name: String =
+        sqlx::query_scalar("SELECT username FROM users WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("User"))?;
     let hash = match &b.password {
         Some(p) => {
             check_password_rules(p)?;
@@ -337,7 +347,8 @@ async fn delete_user(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
     if id == c.user.user_id {
         return Err(ApiError::conflict("You cannot delete your own account"));
     }
-    let name: String = sqlx::query_scalar("SELECT username FROM users WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("User"))?;
+    let name: String =
+        sqlx::query_scalar("SELECT username FROM users WHERE id=?").bind(&id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("User"))?;
     drop_access(&c.hub, &id).await?;
     let mut tx = crate::db::write(&c.hub.db).await?;
     sqlx::query("DELETE FROM users WHERE id=?").bind(&id).execute(&mut *tx).await?;
@@ -360,7 +371,12 @@ async fn set_denies(c: Ctx, Path(id): Path<String>, Body(b): Body<Denies>) -> Ap
     let mut tx = crate::db::write(&c.hub.db).await?;
     sqlx::query("DELETE FROM user_tool_denies WHERE user_id=?").bind(&id).execute(&mut *tx).await?;
     for d in &b.denies {
-        sqlx::query("INSERT OR IGNORE INTO user_tool_denies(user_id,server_id,tool) VALUES(?,?,?)").bind(&id).bind(&d.server_id).bind(&d.tool).execute(&mut *tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO user_tool_denies(user_id,server_id,tool) VALUES(?,?,?)")
+            .bind(&id)
+            .bind(&d.server_id)
+            .bind(&d.tool)
+            .execute(&mut *tx)
+            .await?;
     }
     tx.commit().await?;
     c.hub.auth.invalidate();
@@ -497,7 +513,12 @@ async fn revoke_grant(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> 
 }
 
 async fn pending(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    let p = c.hub.auth.pending_oauth.get(&id).ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "expired", "This request has expired. Start again in the app."))?;
+    let p = c
+        .hub
+        .auth
+        .pending_oauth
+        .get(&id)
+        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "expired", "This request has expired. Start again in the app."))?;
     let view = c.hub.gateway.access(c.hub.auth.session_principal(&c.user).await?, &p.group);
     let mut v = serde_json::to_value(&p)?;
     match view {

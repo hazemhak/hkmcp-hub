@@ -163,8 +163,17 @@ async fn show(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
 async fn create(c: Ctx, Body(b): Body<Save>) -> ApiResult<Response> {
     let secrets = b.secrets.apply(&Secrets::default())?;
     let label = format!("{} ({})", b.name, summary(b.kind, &b.config));
-    let new =
-        NewServer { name: b.name, slug: b.slug, description: b.description, kind: b.kind, config: b.config, secrets, enabled: b.enabled, source: None, approved_by: c.user.username.clone() };
+    let new = NewServer {
+        name: b.name,
+        slug: b.slug,
+        description: b.description,
+        kind: b.kind,
+        config: b.config,
+        secrets,
+        enabled: b.enabled,
+        source: None,
+        approved_by: c.user.username.clone(),
+    };
     let id = store::insert(&c.hub, new).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(label, json!({"id": id})))
@@ -380,10 +389,18 @@ fn from_mcp_json(name: &str, v: &Value) -> Result<(Kind, ServerConfig, SecretsPa
         return Err(format!("{name} has neither a command nor a url"));
     };
     for (k, val) in strings("env") {
-        if looks_secret(&k) { secrets.env.insert(k, Some(val)); } else { cfg.env.insert(k, val); }
+        if looks_secret(&k) {
+            secrets.env.insert(k, Some(val));
+        } else {
+            cfg.env.insert(k, val);
+        }
     }
     for (k, val) in strings("headers") {
-        if looks_secret(&k) { secrets.headers.insert(k, Some(val)); } else { cfg.headers.insert(k, val); }
+        if looks_secret(&k) {
+            secrets.headers.insert(k, Some(val));
+        } else {
+            cfg.headers.insert(k, val);
+        }
     }
     let on = v["disabled"] != true && v["enabled"] != false;
     Ok((kind, cfg, secrets, on))
@@ -401,7 +418,17 @@ async fn import(c: Ctx, Body(b): Body<Import>) -> ApiResult<Response> {
             let command = summary(kind, &config);
             crate::gateway::config::validate(kind, &config, &secrets, &c.hub.settings.load()).map_err(|e| e.to_string())?;
             if !b.dry_run {
-                let new = NewServer { name: name.clone(), slug: None, description: String::new(), kind, config, secrets, enabled, source: None, approved_by: c.user.username.clone() };
+                let new = NewServer {
+                    name: name.clone(),
+                    slug: None,
+                    description: String::new(),
+                    kind,
+                    config,
+                    secrets,
+                    enabled,
+                    source: None,
+                    approved_by: c.user.username.clone(),
+                };
                 store::insert(&c.hub, new).await.map_err(|e| e.message)?;
             }
             Ok::<_, String>((kind, command))
@@ -507,13 +534,19 @@ async fn edit_tools(c: Ctx, Body(b): Body<EditTools>) -> ApiResult<Response> {
 
 /// The playground goes through an endpoint like any client, with the signed-in user's own rights.
 async fn endpoint(c: &Ctx, group_id: &str) -> ApiResult<crate::gateway::Access> {
-    let slug: String = sqlx::query_scalar("SELECT slug FROM groups WHERE id=?").bind(group_id).fetch_optional(&c.hub.db).await?.ok_or_else(|| ApiError::not_found("Endpoint"))?;
+    let slug: String = sqlx::query_scalar("SELECT slug FROM groups WHERE id=?")
+        .bind(group_id)
+        .fetch_optional(&c.hub.db)
+        .await?
+        .ok_or_else(|| ApiError::not_found("Endpoint"))?;
     c.hub.gateway.access(c.hub.auth.session_principal(&c.user).await?, &slug).map_err(ApiError::forbidden)
 }
 async fn playground(c: Ctx, Path(group_id): Path<String>) -> ApiResult<Json<Value>> {
     let a = endpoint(&c, &group_id).await?;
     let g = &c.hub.gateway;
-    Ok(Json(json!({"tools": g.list_tools(&a), "prompts": g.list_prompts(&a), "resources": g.list_resources(&a), "templates": g.list_templates(&a), "read_only": a.read_only})))
+    Ok(Json(
+        json!({"tools": g.list_tools(&a), "prompts": g.list_prompts(&a), "resources": g.list_resources(&a), "templates": g.list_templates(&a), "read_only": a.read_only}),
+    ))
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -567,7 +600,8 @@ mod tests {
 
     #[test]
     fn reads_common_formats() {
-        let (k, c, s, on) = from_mcp_json("a", &json!({"command": "npx", "args": ["-y", "x@1.0.0"], "env": {"API_KEY": "v", "MODE": "m"}, "disabled": true})).unwrap();
+        let (k, c, s, on) =
+            from_mcp_json("a", &json!({"command": "npx", "args": ["-y", "x@1.0.0"], "env": {"API_KEY": "v", "MODE": "m"}, "disabled": true})).unwrap();
         assert_eq!((k, c.args.len(), c.env.len(), s.env.len(), on), (Kind::Stdio, 2, 1, 1, false));
         assert_eq!(from_mcp_json("a", &json!({"url": "https://x/sse"})).unwrap().0, Kind::Sse);
         assert_eq!(from_mcp_json("a", &json!({"type": "http", "url": "https://x/mcp", "headers": {"Authorization": "Bearer x"}})).unwrap().2.headers.len(), 1);

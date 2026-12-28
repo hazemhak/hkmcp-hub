@@ -120,7 +120,7 @@ export function Connect({ group, onClose }: { group: Group; onClose: () => void 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <SheetContent title={t("Connect a client to “{name}”", { name: group.name })} description={<span className="ltr break-all">{group.url}</span>}>
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Select aria-label={t("Client")} value={id} onChange={setId} options={clients.map((c) => ({ value: c.id, label: c.id === "other" ? t("Another client") : c.name }))} />
             <Select
               aria-label={t("How it signs in")}

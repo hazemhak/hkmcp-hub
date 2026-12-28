@@ -229,7 +229,7 @@ async fn housekeeping(hub: Arc<Hub>) {
         let mut errors = Vec::new();
         errors.extend(hub.metrics.flush(&hub.db, false).await.err());
         errors.extend(hub.auth.flush_usage().await.err());
-        if n % 60 == 0 {
+        if n.is_multiple_of(60) {
             errors.extend(hub.metrics.prune(&hub.db, s.logs.request_log_days, s.logs.audit_log_days).await.err());
             errors.extend(hub.auth.cleanup().await.err());
             hub.logs.prune(s.logs.file_days);

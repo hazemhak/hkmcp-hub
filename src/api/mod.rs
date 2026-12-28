@@ -143,7 +143,16 @@ struct Api {
 
 impl Api {
     /// `action` names the audit entry of a change; reads leave it empty.
-    fn add(&mut self, method: Method, path: &'static str, needs: Needs, action: &'static str, summary: &str, body: Option<Value>, route: MethodRouter<Arc<Hub>>) {
+    fn add(
+        &mut self,
+        method: Method,
+        path: &'static str,
+        needs: Needs,
+        action: &'static str,
+        summary: &str,
+        body: Option<Value>,
+        route: MethodRouter<Arc<Hub>>,
+    ) {
         let g = Guard { hub: self.hub.clone(), needs, action };
         let route = route.route_layer(axum::middleware::from_fn_with_state(g, guard));
         self.router = std::mem::take(&mut self.router).route(path, route);
@@ -172,7 +181,15 @@ impl Api {
     fn get<H: Handler<T, Arc<Hub>>, T: 'static>(&mut self, path: &'static str, needs: Needs, summary: &str, h: H) {
         self.add(Method::GET, path, needs, "", summary, None, axum::routing::get(h));
     }
-    fn write<B: JsonSchema, H: Handler<T, Arc<Hub>>, T: 'static>(&mut self, m: Method, path: &'static str, needs: Needs, action: &'static str, summary: &str, h: H) {
+    fn write<B: JsonSchema, H: Handler<T, Arc<Hub>>, T: 'static>(
+        &mut self,
+        m: Method,
+        path: &'static str,
+        needs: Needs,
+        action: &'static str,
+        summary: &str,
+        h: H,
+    ) {
         let schema = self.schemas.subschema_for::<B>();
         let body = (std::any::TypeId::of::<()>() != type_id::<B>()).then(|| schema.to_value());
         let r = match m {
