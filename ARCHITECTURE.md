@@ -33,6 +33,7 @@ No AI model and no workflow takes part.
 | `src/gateway/` | Endpoints, server connections, REST and OpenAPI tools, checks on commands, file protection for programs |
 | `src/marketplace/` | Catalog sync, search, install plans and approval |
 | `src/api/` | The management API |
+| `src/library.json` | The Services Library. Edit it to add a service; a test checks that entries are complete |
 | `src/settings.rs` | All settings with checks and history |
 | `src/backup.rs`, `src/update.rs` | Encrypted backups, restore, signed updates |
 | `src/service/` | systemd and Windows Service |

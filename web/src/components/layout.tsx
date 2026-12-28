@@ -1,5 +1,5 @@
 import {
-  Activity, Archive, Blocks, Cable, ChartNoAxesCombined, CircleArrowUp, FlaskConical, KeyRound, Languages, LayoutDashboard, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, PanelLeft,
+  Activity, Archive, Blocks, Cable, ChartNoAxesCombined, CircleArrowUp, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, PanelLeft,
   Route as RouteIcon, ScrollText, Search, ServerCog, Settings, Store, Sun, SunMoon, UserRound, Users, Wrench,
 } from "lucide-react";
 import { Dialog as D } from "radix-ui";
@@ -24,6 +24,7 @@ export const pages: { title: string | null; items: Item[] }[] = [
     title: mark("Servers"),
     items: [
       { to: "/marketplace", label: mark("MCP Marketplace"), icon: Store },
+      { to: "/library", label: mark("Services Library"), icon: LibraryBig },
       { to: "/servers", label: mark("MCP Servers"), icon: ServerCog },
       { to: "/installed", label: mark("Installed MCPs"), icon: Blocks },
       { to: "/updates", label: mark("Available Updates"), icon: CircleArrowUp },

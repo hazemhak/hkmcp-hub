@@ -4,13 +4,14 @@ use crate::{
     gateway::{
         CallContext,
         config::{Kind, Secrets, ServerConfig},
+        oauth::{self, Start},
         openapi,
         store::{self, NewServer},
         upstream::{ServerDef, Upstream},
     },
     net::ssrf,
 };
-use axum::extract::{Path, RawQuery};
+use axum::extract::{Path, Query, RawQuery};
 use rmcp::model::{CallToolRequestParams, GetPromptRequestParams, ReadResourceRequestParams};
 use serde::Deserialize;
 use std::{collections::BTreeMap, time::Duration};
@@ -32,6 +33,7 @@ pub(super) fn routes(a: &mut Api) {
     a.post::<(), _, _>("/servers/{id}/oauth", ADMIN, "server.oauth", "Start signing in to a server", oauth_begin);
     a.delete("/servers/{id}/oauth", ADMIN, "server.oauth_forget", "Forget a server's sign-in", oauth_forget);
     a.get("/oauth/callback", VIEWER, "Where servers return after a sign-in", oauth_callback);
+    a.post::<Finish, _, _>("/oauth/finish", ADMIN, "server.oauth_connected", "Finish a sign-in with the address the browser ended at", oauth_finish);
     a.post::<OpenApi, _, _>("/openapi/preview", ADMIN, "", "Read an OpenAPI document and list the tools it would give", openapi_preview);
     a.tag = "tools";
     a.get("/tools", VIEWER, "Every discovered tool", tools);
@@ -277,35 +279,103 @@ async fn rollback(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
 }
 
 const CALLBACK: &str = "/api/v1/oauth/callback";
-async fn oauth_begin(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
+
+/// The two addresses a login page can send the browser back to.
+///
+/// Most providers accept only https with a domain name, or localhost. A hub at `http://192.168.1.21:8030` has
+/// neither, so the login returns to localhost on the person's own computer. Nothing answers there, and the
+/// person copies the address into the dashboard.
+pub(super) struct Ways {
+    pub direct: String,
+    pub pasted: String,
+    /// The direct way will not work from here.
+    pub paste: bool,
+    /// The hub has a domain name and https.
+    pub https: bool,
+}
+impl Ways {
+    pub fn new(c: &Ctx) -> Self {
+        let s = c.hub.settings.load();
+        let base = c.info.url_for(&s.network, false);
+        let (https, local) = match url::Url::parse(&base) {
+            Ok(u) => (u.scheme() == "https" && u.domain().is_some_and(|d| d.contains('.')), oauth::is_loopback(&u)),
+            Err(_) => (false, false),
+        };
+        Self { direct: format!("{base}{CALLBACK}"), pasted: format!("http://localhost:{}{CALLBACK}", s.network.port), paste: !https && !local, https }
+    }
+}
+
+#[derive(Deserialize)]
+struct Begin {
+    /// Return to localhost and paste the address. The hub decides when missing.
+    paste: Option<bool>,
+    /// Come back to the library afterwards.
+    #[serde(default)]
+    library: bool,
+}
+async fn oauth_begin(c: Ctx, Path(id): Path<String>, Query(q): Query<Begin>) -> ApiResult<Response> {
     let e = c.hub.gateway.server(&id).ok_or_else(|| ApiError::not_found("Server"))?;
+    Ok(audited(e.up.def.name.clone(), begin(&c, &id, q.paste, q.library).await?))
+}
+pub(super) async fn begin(c: &Ctx, id: &str, paste: Option<bool>, library: bool) -> ApiResult<Value> {
+    let e = c.hub.gateway.server(id).ok_or_else(|| ApiError::not_found("Server"))?;
     let s = c.hub.settings.load_full();
-    let back = format!("{}{CALLBACK}", c.info.url_for(&s.network, false));
-    let url = c.hub.gateway.shared.oauth.begin(&e.up.def, &s, &back, &c.user.user_id).await.map_err(|e| ApiError::upstream(e.to_string()))?;
-    Ok(audited(e.up.def.name.clone(), json!({"url": url})))
+    let ways = Ways::new(c);
+    let paste = library::paste_only(&e.up.def.config.url) || paste.unwrap_or(ways.paste);
+    let start = Start {
+        redirect_uri: if paste { &ways.pasted } else { &ways.direct },
+        user_id: &c.user.user_id,
+        library,
+        // Providers read this document over the internet, so it needs the hub's public address.
+        client_document: (!paste && s.network.public_url.starts_with("https://")).then(|| crate::auth::oauth::client_document_url(&s.network)),
+    };
+    let url = c.hub.gateway.shared.oauth.begin(&e.up.def, &s, start).await.map_err(|e| ApiError::upstream(e.to_string()))?;
+    Ok(json!({"url": url, "paste": paste}))
+}
+
+/// Exchanges the code in `url` for tokens and reconnects the server.
+async fn complete(c: &Ctx, url: &str) -> Result<String, String> {
+    let query: BTreeMap<String, String> = url::Url::parse(url).map(|u| u.query_pairs().into_owned().collect()).unwrap_or_default();
+    if let Some(e) = query.get("error") {
+        return Err(query.get("error_description").unwrap_or(e).clone());
+    }
+    let state = query.get("state").ok_or("the answer has no state")?;
+    let id = c.hub.gateway.shared.oauth.finish(url, state, &c.user.user_id).await.map_err(|e| e.to_string())?;
+    let _ = c.hub.gateway.restart(&id).await;
+    Ok(id)
 }
 async fn oauth_callback(c: Ctx, RawQuery(q): RawQuery) -> Response {
-    let s = c.hub.settings.load_full();
-    let url = format!("{}{CALLBACK}?{}", c.info.url_for(&s.network, false), q.unwrap_or_default());
-    let query: BTreeMap<String, String> = url::Url::parse(&url).map(|u| u.query_pairs().into_owned().collect()).unwrap_or_default();
-    let result = match (query.get("state"), query.get("error")) {
-        (_, Some(e)) => Err(query.get("error_description").unwrap_or(e).clone()),
-        (Some(state), None) => c.hub.gateway.shared.oauth.finish(&url, state, &c.user.user_id).await.map_err(|e| e.to_string()),
-        _ => Err("the answer has no state".into()),
-    };
-    let to = match result {
+    let url = format!("{}?{}", Ways::new(&c).direct, q.unwrap_or_default());
+    // Looked up first, because finishing forgets the sign-in.
+    let state = url::Url::parse(&url).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned()));
+    let library = c.hub.gateway.shared.oauth.from_library(state.as_deref().unwrap_or("")).await;
+    let to = match complete(&c, &url).await {
         Ok(id) => {
             c.hub.audit(Some(&c.user.username), "server.oauth_connected", &id, "", Some(c.info.ip), true).await;
-            let _ = c.hub.gateway.restart(&id).await;
-            format!("/servers/{id}?signed_in=1")
+            if library { format!("/library?signed_in={id}") } else { format!("/servers/{id}?signed_in=1") }
         }
         Err(e) => {
             c.hub.audit(Some(&c.user.username), "server.oauth_connected", "", &e, Some(c.info.ip), false).await;
             let e: String = e.chars().take(300).collect();
-            format!("/servers?oauth_error={}", percent_encoding::utf8_percent_encode(&e, percent_encoding::NON_ALPHANUMERIC))
+            let page = if library { "library" } else { "servers" };
+            format!("/{page}?oauth_error={}", percent_encoding::utf8_percent_encode(&e, percent_encoding::NON_ALPHANUMERIC))
         }
     };
     axum::response::Redirect::to(&to).into_response()
+}
+#[derive(Deserialize, JsonSchema)]
+struct Finish {
+    /// The whole address from the browser's address bar after the login.
+    url: String,
+}
+async fn oauth_finish(c: Ctx, Body(b): Body<Finish>) -> ApiResult<Response> {
+    let url = b.url.trim();
+    if !url::Url::parse(url).is_ok_and(|u| u.path() == CALLBACK && u.query().is_some()) {
+        return Err(ApiError::bad(format!("Paste the whole address. It contains {CALLBACK}")));
+    }
+    let id = complete(&c, url).await.map_err(ApiError::upstream)?;
+    let name = c.hub.gateway.server(&id).map_or_else(String::new, |e| e.up.def.name.clone());
+    Ok(audited(name, json!({"id": id})))
 }
 async fn oauth_forget(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
     let r = find(&c.hub, &id).await?;

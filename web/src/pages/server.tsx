@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { CodeBlock, Empty, Loaded, Notice, PageHeader, StateBadge, Time, useConfirm } from "@/components/common";
+import { useLogin } from "@/components/login-dialog";
 import { ServerEditor } from "@/components/server-editor";
 import { ToolSwitches } from "@/components/tool-switches";
 import { Badge } from "@/components/ui/badge";
@@ -48,10 +49,7 @@ export function ServerPage() {
     setParams({}, { replace: true });
   }, [signedIn, setParams, t]);
 
-  const signIn = async () => {
-    const r = await act.run(() => api<{ url: string }>("POST", `/servers/${id}/oauth`));
-    if (r) window.location.assign(r.url);
-  };
+  const login = useLogin();
   return (
     <Loaded query={q}>
       {(s) => {
@@ -66,6 +64,7 @@ export function ServerPage() {
         };
         return (
           <>
+            {login.dialog}
             <PageHeader
               title={
                 <span className="flex flex-wrap items-center gap-3">
@@ -106,7 +105,7 @@ export function ServerPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span>{s.signed_in ? t("The hub is signed in to this server.") : t("This server needs you to sign in before it can be used.")}</span>
                   <span className="flex gap-2">
-                    <Button size="sm" variant={s.signed_in ? "outline" : "default"} onClick={signIn} disabled={act.busy}>
+                    <Button size="sm" variant={s.signed_in ? "outline" : "default"} onClick={() => login.again(id, false)} disabled={login.busy}>
                       <LogIn className="rtl:-scale-x-100" /> {s.signed_in ? t("Sign in again") : t("Sign in")}
                     </Button>
                     {s.signed_in && (

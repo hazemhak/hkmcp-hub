@@ -21,7 +21,22 @@ pub struct UpstreamOAuth {
 struct Pending {
     server_id: String,
     user_id: String,
+    library: bool,
     session: AuthorizationSession,
+}
+/// What a sign-in needs besides the server itself.
+pub struct Start<'a> {
+    pub redirect_uri: &'a str,
+    pub user_id: &'a str,
+    /// Started in the services library, which is where the browser returns to.
+    pub library: bool,
+    /// Address of the document that describes this hub to providers without open registration.
+    pub client_document: Option<String>,
+}
+
+/// This computer over plain http, which providers accept as a return address.
+pub fn is_loopback(u: &url::Url) -> bool {
+    u.scheme() == "http" && matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
 }
 
 struct DbStore {
@@ -83,11 +98,12 @@ impl UpstreamOAuth {
     }
 
     /// Starts a sign-in and returns the address to open in the browser.
-    pub async fn begin(&self, def: &ServerDef, s: &Settings, redirect_uri: &str, user_id: &str) -> Result<String> {
+    pub async fn begin(&self, def: &ServerDef, s: &Settings, start: Start<'_>) -> Result<String> {
         let mut m = self.base(def, s).await?;
         let meta = m.resolve_metadata().await.context("the server's OAuth details could not be read")?;
         m.set_metadata(meta.metadata);
-        let mut req = AuthorizationRequest::new(redirect_uri).with_client_name("HKMCP Hub").with_application_type("web");
+        let native = url::Url::parse(start.redirect_uri).is_ok_and(|u| is_loopback(&u));
+        let mut req = AuthorizationRequest::new(start.redirect_uri).with_client_name("HKMCP Hub").with_application_type(if native { "native" } else { "web" });
         req = if def.config.oauth_scopes.is_empty() { req.with_initial_scope_selection() } else { req.with_scopes(def.config.oauth_scopes.clone()) };
         if !def.config.oauth_client_id.is_empty() {
             req = req.with_preregistered_client(def.config.oauth_client_id.clone());
@@ -95,12 +111,31 @@ impl UpstreamOAuth {
                 req = req.with_client_secret(def.secrets.oauth_client_secret.clone());
             }
         }
-        let session = AuthorizationSession::new(m, req).await.map_err(|(_, e)| Error::from(e))?;
-        let url = session.get_authorization_url().to_string();
-        let state =
-            url::Url::parse(&url)?.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned()).context("the authorization address has no state")?;
-        self.pending.insert(state, Arc::new(Pending { server_id: def.id.clone(), user_id: user_id.into(), session })).await;
-        Ok(url)
+        let session = match (AuthorizationSession::new(m, req.clone()).await, start.client_document) {
+            (Ok(x), _) => x,
+            // Refused by name. Some providers accept the same hub when it describes itself in a public document.
+            (Err((m, AuthError::RegistrationFailed(_))), Some(document)) => {
+                AuthorizationSession::new(m, req.with_client_metadata_url(document)).await.map_err(|(_, e)| Error::from(e))?
+            }
+            (Err((_, e)), _) => return Err(e.into()),
+        };
+        let mut url = url::Url::parse(session.get_authorization_url())?;
+        // The dashboard opens this address, and the server at the other end chose it.
+        if !matches!(url.scheme(), "https" | "http") {
+            crate::bail!("the login address is not a web address");
+        }
+        if url.host_str() == Some("accounts.google.com") {
+            // Without these Google gives access for one hour and nothing to renew it with.
+            url.query_pairs_mut().append_pair("access_type", "offline").append_pair("prompt", "consent");
+        }
+        let state = url.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned()).context("the authorization address has no state")?;
+        self.pending.insert(state, Arc::new(Pending { server_id: def.id.clone(), user_id: start.user_id.into(), library: start.library, session })).await;
+        Ok(url.into())
+    }
+
+    /// Whether a waiting sign-in was started in the services library.
+    pub async fn from_library(&self, state: &str) -> bool {
+        self.pending.get(state).await.is_some_and(|p| p.library)
     }
 
     /// Finishes a sign-in. Only the user who started it can finish it.

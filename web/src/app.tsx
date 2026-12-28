@@ -15,6 +15,7 @@ import { Overview } from "./pages/overview";
 
 const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
 const Marketplace = page(() => import("./pages/marketplace"), "Marketplace");
+const Library = page(() => import("./pages/library"), "Library");
 const Servers = page(() => import("./pages/servers"), "Servers");
 const ServerPage = page(() => import("./pages/server"), "ServerPage");
 const Installed = page(() => import("./pages/installed"), "Installed");
@@ -46,6 +47,7 @@ function Signed({ state }: { state: AuthState }) {
         <Route element={<Layout />}>
           <Route index element={<Overview />} />
           <Route path="/marketplace" element={<Marketplace />} />
+          <Route path="/library" element={<Library />} />
           <Route path="/servers" element={<Servers />} />
           <Route path="/servers/:id" element={<ServerPage />} />
           <Route path="/installed" element={<Installed />} />

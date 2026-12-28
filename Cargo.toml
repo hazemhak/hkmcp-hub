@@ -120,6 +120,9 @@ required-features = ["test-tools"]
 name = "marketplace"
 required-features = ["test-tools"]
 [[test]]
+name = "library"
+required-features = ["test-tools"]
+[[test]]
 name = "operations"
 required-features = ["test-tools"]
 [[test]]

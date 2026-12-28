@@ -8,6 +8,7 @@ You manage it in a web dashboard, in English or Arabic.
 
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
 - **Marketplace.** The official MCP Registry, kept up to date and searchable without internet. Optional npm, GitHub, Docker and private registries. Nothing runs before an administrator approves the exact command.
+- **Services Library.** Gmail, Notion, GitHub and other services with an official MCP server, in categories. You sign in on their own login page. Some, such as Google and Slack, need a one-time setup first.
 - **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/readonly`, each with its own tools, users and limits.
 - **Security.** Accounts and roles, two-factor sign-in, API keys, OAuth, encrypted credentials, an audit log, and read-only access that only includes tools an administrator confirmed.
 - **Operation.** One file to install. Runs as a Linux or Windows service or in Docker. Encrypted backups, network changes that undo themselves, and signed updates.
@@ -38,6 +39,7 @@ the installer or the log prints. See [INSTALLATION.md](INSTALLATION.md) for deta
 
 1. Create the administrator account.
 2. Open **MCP Marketplace**, pick a server and press **Install**. Or open **MCP Servers** and press **Add a server**.
+   For online services such as Gmail or Notion, open **Services Library** and press **Connect**.
 3. Try its tools in **MCP Playground**.
 4. Open **Groups and Endpoints** and press **Connect a client**. The hub writes the configuration for your client, with a new key in it.
 

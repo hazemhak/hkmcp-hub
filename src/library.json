@@ -1,0 +1,247 @@
+{
+  "checked": "2026-12-28",
+  "categories": ["communication", "productivity", "files-documents", "developer-tools", "databases", "media-design", "finance", "sales-marketing", "data-analytics", "ai-memory", "web-search", "smart-home"],
+  "setups": {
+    "google": {
+      "name": "Google",
+      "url": "https://console.cloud.google.com/auth/clients",
+      "steps": {
+        "en": [
+          "Open Google Cloud and create a project, or choose one you have. If the guide of this service offers “Personal mode onboarding”, use it: it is the quickest way for your own account.",
+          "Turn on the API of this service and its MCP API, for example “Gmail API” and “Gmail MCP API”.",
+          "Create an OAuth client of the type “Web application” and select “Use this client for an AI-powered agent”.",
+          "Add the return address below under “Authorized redirect URIs”.",
+          "Copy the client ID and the client secret into the fields below. All Google services can share one client.",
+          "If the consent screen is “External” and still in “Testing”, add yourself as a test user. Google then ends the sign-in after 7 days, until you publish the app."
+        ],
+        "ar": [
+          "افتح Google Cloud وأنشئ مشروعًا أو اختر مشروعًا لديك. إذا عرض دليل هذه الخدمة «Personal mode onboarding» فاستخدمه، فهو أسرع طريقة لحسابك الشخصي.",
+          "فعّل الواجهة البرمجية لهذه الخدمة وواجهة MCP الخاصة بها، مثل «Gmail API» و«Gmail MCP API».",
+          "أنشئ عميل OAuth من نوع «Web application» وحدد «Use this client for an AI-powered agent».",
+          "أضف عنوان الرجوع أدناه ضمن «Authorized redirect URIs».",
+          "انسخ معرّف العميل وسر العميل إلى الحقلين أدناه. يمكن لكل خدمات Google أن تتشارك عميلًا واحدًا.",
+          "إذا كانت شاشة الموافقة «External» وما زالت في وضع «Testing» فأضف نفسك كمستخدم اختبار. عندها تنهي Google تسجيل الدخول بعد 7 أيام إلى أن تنشر التطبيق."
+        ]
+      }
+    },
+    "slack": {
+      "name": "Slack",
+      "url": "https://api.slack.com/apps",
+      "steps": {
+        "en": [
+          "Create an app in your Slack workspace.",
+          "In the “Agents” section, turn on “Slack Model Context Protocol (MCP) Server”.",
+          "Under “OAuth & Permissions”, add the return address below as a redirect URL, and add the user token scopes for what you want to use.",
+          "Under “Basic Information”, copy the client ID and the client secret into the fields below."
+        ],
+        "ar": [
+          "أنشئ تطبيقًا في مساحة عمل Slack.",
+          "في قسم «Agents» فعّل «Slack Model Context Protocol (MCP) Server».",
+          "ضمن «OAuth & Permissions» أضف عنوان الرجوع أدناه كعنوان إعادة توجيه، وأضف صلاحيات رمز المستخدم لما تريد استخدامه.",
+          "ضمن «Basic Information» انسخ معرّف العميل وسر العميل إلى الحقلين أدناه."
+        ]
+      }
+    },
+    "github": {
+      "name": "GitHub",
+      "url": "https://github.com/settings/developers",
+      "steps": {
+        "en": [
+          "Open “OAuth Apps” and press “New OAuth App”. Name and homepage are up to you.",
+          "Use the return address below as “Authorization callback URL”.",
+          "Press “Generate a new client secret”, then copy the client ID and the secret into the fields below."
+        ],
+        "ar": [
+          "افتح «OAuth Apps» واضغط «New OAuth App». الاسم والصفحة الرئيسية حسب اختيارك.",
+          "استخدم عنوان الرجوع أدناه في «Authorization callback URL».",
+          "اضغط «Generate a new client secret» ثم انسخ معرّف العميل والسر إلى الحقلين أدناه."
+        ]
+      }
+    },
+    "asana": {
+      "name": "Asana",
+      "url": "https://app.asana.com/0/my-apps",
+      "steps": {
+        "en": [
+          "Create an app of the MCP type in Asana's developer console.",
+          "Add the return address below as a redirect URL. It must match exactly.",
+          "Copy the client ID and the client secret into the fields below."
+        ],
+        "ar": [
+          "أنشئ تطبيقًا من نوع MCP في وحدة تحكم مطوري Asana.",
+          "أضف عنوان الرجوع أدناه كعنوان إعادة توجيه. يجب أن يتطابق تمامًا.",
+          "انسخ معرّف العميل وسر العميل إلى الحقلين أدناه."
+        ]
+      }
+    },
+    "hubspot": {
+      "name": "HubSpot",
+      "url": "https://app.hubspot.com/",
+      "steps": {
+        "en": [
+          "In HubSpot, open “Development”, then “MCP Connectors”.",
+          "Press “Create MCP connector”, give it a name, and use the return address below as the redirect URL.",
+          "Copy the client ID and the client secret into the fields below."
+        ],
+        "ar": [
+          "في HubSpot افتح «Development» ثم «MCP Connectors».",
+          "اضغط «Create MCP connector» وسمّه، واستخدم عنوان الرجوع أدناه كعنوان إعادة توجيه.",
+          "انسخ معرّف العميل وسر العميل إلى الحقلين أدناه."
+        ]
+      }
+    },
+    "dropbox": {
+      "name": "Dropbox",
+      "url": "https://www.dropbox.com/developers/apps",
+      "steps": {
+        "en": [
+          "Create an app with “Scoped access” and “Full Dropbox”.",
+          "Under “Permissions”, turn on what the hub may do, such as files.content.read.",
+          "Add the return address below as an OAuth 2 redirect URI.",
+          "Copy the app key (client ID) and the app secret (client secret) into the fields below."
+        ],
+        "ar": [
+          "أنشئ تطبيقًا بخياري «Scoped access» و«Full Dropbox».",
+          "ضمن «Permissions» فعّل ما يُسمح للمركز بفعله، مثل files.content.read.",
+          "أضف عنوان الرجوع أدناه كعنوان إعادة توجيه OAuth 2.",
+          "انسخ مفتاح التطبيق (معرّف العميل) وسر التطبيق (سر العميل) إلى الحقلين أدناه."
+        ]
+      }
+    },
+    "box": {
+      "name": "Box",
+      "url": "https://app.box.com/master",
+      "steps": {
+        "en": [
+          "A Box administrator opens the Admin Console, then “Integrations”, then the custom Box MCP server.",
+          "Under “Configuration”, press “Add Integration Credentials” and use the return address below as the redirect URI.",
+          "Copy the client ID and the client secret into the fields below."
+        ],
+        "ar": [
+          "يفتح مسؤول Box وحدة تحكم المسؤول ثم «Integrations» ثم خادم Box MCP المخصص.",
+          "ضمن «Configuration» اضغط «Add Integration Credentials» واستخدم عنوان الرجوع أدناه كعنوان إعادة توجيه.",
+          "انسخ معرّف العميل وسر العميل إلى الحقلين أدناه."
+        ]
+      }
+    },
+    "canva": {
+      "name": "Canva",
+      "url": "https://www.canva.com/developers/",
+      "steps": {
+        "en": [
+          "Create an app in Canva's Developer Portal and turn on Canva MCP.",
+          "Add the return address below to the app's redirect URLs.",
+          "Under “Credentials”, copy the client ID, generate a client secret, and paste both into the fields below."
+        ],
+        "ar": [
+          "أنشئ تطبيقًا في بوابة مطوري Canva وفعّل Canva MCP.",
+          "أضف عنوان الرجوع أدناه إلى عناوين إعادة التوجيه في التطبيق.",
+          "ضمن «Credentials» انسخ معرّف العميل وأنشئ سر العميل ثم الصقهما في الحقلين أدناه."
+        ]
+      }
+    },
+    "zoom": {
+      "name": "Zoom",
+      "url": "https://marketplace.zoom.us/develop/create",
+      "steps": {
+        "en": [
+          "In the Zoom App Marketplace, build a “General app”.",
+          "Under “Basic Information”, use the return address below as the OAuth redirect URL.",
+          "Under “Scopes”, add the scopes that Zoom's guide lists for the tools you want.",
+          "Copy the client ID and the client secret into the fields below."
+        ],
+        "ar": [
+          "في Zoom App Marketplace أنشئ «General app».",
+          "ضمن «Basic Information» استخدم عنوان الرجوع أدناه كعنوان إعادة توجيه OAuth.",
+          "ضمن «Scopes» أضف الصلاحيات التي يذكرها دليل Zoom للأدوات التي تريدها.",
+          "انسخ معرّف العميل وسر العميل إلى الحقلين أدناه."
+        ]
+      }
+    },
+    "microsoft": {
+      "name": "Microsoft",
+      "url": "https://entra.microsoft.com/",
+      "steps": {
+        "en": [
+          "An administrator turns on Work IQ for the organization, with its billing.",
+          "In Microsoft Entra, open “App registrations” and register an app for your organization only, with the return address below as a “Web” redirect URI.",
+          "Under “API permissions”, add the delegated permission WorkIQAgent.Ask and grant admin consent.",
+          "Create a client secret. Copy the application (client) ID and the secret's value into the fields below."
+        ],
+        "ar": [
+          "يفعّل المسؤول Work IQ للمؤسسة مع الدفع الخاص به.",
+          "في Microsoft Entra افتح «App registrations» وسجّل تطبيقًا لمؤسستك فقط، مع عنوان الرجوع أدناه كعنوان إعادة توجيه من نوع «Web».",
+          "ضمن «API permissions» أضف الصلاحية المفوضة WorkIQAgent.Ask وامنح موافقة المسؤول.",
+          "أنشئ سر عميل. انسخ معرّف التطبيق (العميل) وقيمة السر إلى الحقلين أدناه."
+        ]
+      }
+    }
+  },
+  "services": [
+    {"id": "gmail", "name": "Gmail", "category": "communication", "url": "https://gmailmcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server", "description": {"en": "Search and read mail, write drafts and sort messages with labels.", "ar": "البحث في البريد وقراءته وكتابة المسودات وترتيب الرسائل بالتصنيفات."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.modify"]},
+    {"id": "slack", "name": "Slack", "category": "communication", "url": "https://mcp.slack.com/mcp", "docs": "https://docs.slack.dev/ai/slack-mcp-server/", "description": {"en": "Search messages and files, read channels and send messages.", "ar": "البحث في الرسائل والملفات وقراءة القنوات وإرسال الرسائل."}, "registration": "own_app", "setup": "slack", "scopes": ["search:read.public", "search:read.private", "search:read.im", "search:read.mpim", "search:read.files", "search:read.users", "channels:history", "groups:history", "im:history", "mpim:history", "chat:write", "users:read", "users:read.email", "canvases:read", "canvases:write"]},
+    {"id": "google-chat", "name": "Google Chat", "category": "communication", "url": "https://chatmcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/chat/api/guides/configure-mcp-server", "description": {"en": "Find conversations, read messages and send new ones.", "ar": "العثور على المحادثات وقراءة الرسائل وإرسال رسائل جديدة."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/chat.spaces.readonly", "https://www.googleapis.com/auth/chat.memberships.readonly", "https://www.googleapis.com/auth/chat.messages.readonly", "https://www.googleapis.com/auth/chat.messages.create", "https://www.googleapis.com/auth/chat.users.readstate"], "note": {"en": "To send messages, also fill in the Chat app page in the Google Cloud console. Reading works without it.", "ar": "لإرسال الرسائل املأ أيضًا صفحة تطبيق Chat في وحدة تحكم Google Cloud. القراءة تعمل بدونها."}},
+    {"id": "zoom", "name": "Zoom", "category": "communication", "url": "https://mcp.zoom.us/mcp/zoom/streamable", "docs": "https://developers.zoom.us/docs/mcp/zoom/", "description": {"en": "Work with meetings, summaries and recordings.", "ar": "التعامل مع الاجتماعات والملخصات والتسجيلات."}, "registration": "own_app", "setup": "zoom"},
+    {"id": "intercom", "name": "Intercom", "category": "communication", "url": "https://mcp.intercom.com/mcp", "docs": "https://developers.intercom.com/docs/guides/mcp", "description": {"en": "Search customer conversations and contacts.", "ar": "البحث في محادثات العملاء وجهات الاتصال."}, "variants": [{"label": "US", "url": "https://mcp.intercom.com/mcp"}, {"label": "EU", "url": "https://mcp.eu.intercom.com/mcp"}], "paste_only": true, "note": {"en": "Intercom accepts sign-ins that return to localhost. Workspaces hosted in Australia are not supported.", "ar": "تقبل Intercom تسجيل الدخول الذي يعود إلى localhost. مساحات العمل المستضافة في أستراليا غير مدعومة."}, "registration": "auto"},
+    {"id": "granola", "name": "Granola", "category": "communication", "url": "https://mcp.granola.ai/mcp", "docs": "https://docs.granola.ai/help-center/sharing/integrations/mcp", "description": {"en": "Search your meeting notes.", "ar": "البحث في ملاحظات اجتماعاتك."}, "registration": "auto"},
+    {"id": "fireflies", "name": "Fireflies", "category": "communication", "url": "https://api.fireflies.ai/mcp", "docs": "https://docs.fireflies.ai/getting-started/mcp-configuration", "description": {"en": "Search meeting transcripts and summaries.", "ar": "البحث في نصوص الاجتماعات وملخصاتها."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "fathom", "name": "Fathom", "category": "communication", "url": "https://api.fathom.ai/mcp", "docs": "https://developers.fathom.ai/mcp-docs", "description": {"en": "Search meeting recordings, transcripts and action items.", "ar": "البحث في تسجيلات الاجتماعات ونصوصها ومهامها."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "google-calendar", "name": "Google Calendar", "category": "productivity", "url": "https://calendarmcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server", "description": {"en": "See your schedule, find free time and manage events.", "ar": "عرض جدولك وإيجاد الأوقات المتاحة وإدارة المواعيد."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/calendar.events.freebusy", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.events"]},
+    {"id": "google-tasks", "name": "Google Tasks", "category": "productivity", "url": "https://tasksmcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/tasks/guides/configure-mcp-server", "description": {"en": "Read and manage your task lists.", "ar": "قراءة قوائم مهامك وإدارتها."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/tasks.readonly", "https://www.googleapis.com/auth/tasks"]},
+    {"id": "google-people", "name": "Google Contacts", "category": "productivity", "url": "https://people.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers", "description": {"en": "Look up your contacts and your organization's directory.", "ar": "البحث في جهات اتصالك ودليل مؤسستك."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/directory.readonly", "https://www.googleapis.com/auth/userinfo.profile", "https://www.googleapis.com/auth/contacts.readonly"]},
+    {"id": "notion", "name": "Notion", "category": "productivity", "url": "https://mcp.notion.com/mcp", "docs": "https://developers.notion.com/guides/mcp/build-mcp-client", "description": {"en": "Search, read and write pages and databases.", "ar": "البحث في الصفحات وقواعد البيانات وقراءتها وكتابتها."}, "note": {"en": "Notion asks you to sign in again after 180 days, or after 30 days without use.", "ar": "تطلب Notion تسجيل الدخول مجددًا بعد 180 يومًا، أو بعد 30 يومًا دون استخدام."}, "registration": "auto"},
+    {"id": "microsoft-365", "name": "Microsoft 365 (Work IQ)", "category": "productivity", "url": "https://workiq.svc.cloud.microsoft/mcp", "docs": "https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/claude", "description": {"en": "Work with Outlook mail, calendar, Teams and files of a work account.", "ar": "التعامل مع بريد Outlook والتقويم وTeams والملفات في حساب العمل."}, "registration": "own_app", "setup": "microsoft", "scopes": ["api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask", "offline_access"], "note": {"en": "For work or school accounts only. It needs an administrator and usage-based billing for Work IQ.", "ar": "لحسابات العمل أو الدراسة فقط. يحتاج إلى مسؤول وإلى تفعيل الدفع حسب الاستخدام لخدمة Work IQ."}},
+    {"id": "linear", "name": "Linear", "category": "productivity", "url": "https://mcp.linear.app/mcp", "docs": "https://linear.app/docs/mcp", "description": {"en": "Find, create and update issues and projects.", "ar": "البحث في المهام والمشاريع وإنشاؤها وتحديثها."}, "variants": [{"label": "Read and change", "url": "https://mcp.linear.app/mcp"}, {"label": "Read only", "url": "https://mcp.linear.app/mcp/readonly"}], "registration": "auto"},
+    {"id": "atlassian", "name": "Jira and Confluence", "category": "productivity", "url": "https://mcp.atlassian.com/v2/mcp", "docs": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/configuring-oauth-2-1/", "description": {"en": "Work with Jira issues and Confluence pages.", "ar": "التعامل مع مهام Jira وصفحات Confluence."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "asana", "name": "Asana", "category": "productivity", "url": "https://mcp.asana.com/v2/mcp", "docs": "https://developers.asana.com/docs/connecting-mcp-clients-to-asanas-v2-server", "description": {"en": "Find, create and update tasks and projects.", "ar": "البحث في المهام والمشاريع وإنشاؤها وتحديثها."}, "registration": "own_app", "setup": "asana"},
+    {"id": "monday", "name": "monday.com", "category": "productivity", "url": "https://mcp.monday.com/mcp", "docs": "https://developer.monday.com/api-reference/docs/mcp-dynamic-client-registration", "description": {"en": "Read and update boards and items.", "ar": "قراءة اللوحات والعناصر وتحديثها."}, "note": {"en": "An administrator of your monday.com account must approve the hub during the first sign-in.", "ar": "يجب أن يوافق مسؤول حساب monday.com على المركز عند أول تسجيل دخول."}, "registration": "auto"},
+    {"id": "clickup", "name": "ClickUp", "category": "productivity", "url": "https://mcp.clickup.com/mcp", "docs": "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server", "description": {"en": "Find, create and update tasks and documents.", "ar": "البحث في المهام والمستندات وإنشاؤها وتحديثها."}, "registration": "auto"},
+    {"id": "todoist", "name": "Todoist", "category": "productivity", "url": "https://ai.todoist.net/mcp", "docs": "https://www.todoist.com/help/todoist/todoist-and-ai/connect-todoist-to-an-ai-assistant-xMSzFfHng", "description": {"en": "Read, add and complete tasks.", "ar": "قراءة المهام وإضافتها وإكمالها."}, "registration": "auto"},
+    {"id": "calendly", "name": "Calendly", "category": "productivity", "url": "https://mcp.calendly.com", "docs": "https://developer.calendly.com/docs/mcp/calendly-mcp-server", "description": {"en": "Manage event types, availability and bookings.", "ar": "إدارة أنواع المواعيد والأوقات المتاحة والحجوزات."}, "needs_https": true, "registration": "auto"},
+    {"id": "miro", "name": "Miro", "category": "productivity", "url": "https://mcp.miro.com/", "docs": "https://developers.miro.com/docs/connecting-to-miro-mcp", "description": {"en": "Read boards and add diagrams to them.", "ar": "قراءة اللوحات وإضافة المخططات إليها."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "zapier", "name": "Zapier", "category": "productivity", "url": "https://mcp.zapier.com/api/v1/connect", "docs": "https://docs.zapier.com/mcp/get-started/connect/index", "description": {"en": "Use the actions of thousands of apps through Zapier.", "ar": "استخدام إجراءات آلاف التطبيقات عبر Zapier."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "make", "name": "Make", "category": "productivity", "url": "https://mcp.make.com", "docs": "https://developers.make.com/mcp-server/connect-using-oauth", "description": {"en": "Run your Make scenarios as tools.", "ar": "تشغيل سيناريوهات Make كأدوات."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "google-drive", "name": "Google Drive", "category": "files-documents", "url": "https://drivemcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/drive/api/guides/configure-mcp-server", "description": {"en": "Search and read files, and create new ones.", "ar": "البحث في الملفات وقراءتها وإنشاء ملفات جديدة."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file"]},
+    {"id": "google-docs", "name": "Google Docs", "category": "files-documents", "url": "https://docsmcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/docs/api/guides/configure-mcp-server", "description": {"en": "Read and edit documents.", "ar": "قراءة المستندات وتحريرها."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/documents.readonly", "https://www.googleapis.com/auth/documents"]},
+    {"id": "google-sheets", "name": "Google Sheets", "category": "files-documents", "url": "https://sheetsmcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/sheets/api/guides/configure-mcp-server", "description": {"en": "Read and edit spreadsheets.", "ar": "قراءة جداول البيانات وتحريرها."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/spreadsheets.readonly", "https://www.googleapis.com/auth/spreadsheets"]},
+    {"id": "google-slides", "name": "Google Slides", "category": "files-documents", "url": "https://slidesmcp.googleapis.com/mcp/v1", "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers", "description": {"en": "Read and edit presentations.", "ar": "قراءة العروض التقديمية وتحريرها."}, "registration": "own_app", "setup": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/presentations.readonly", "https://www.googleapis.com/auth/presentations"]},
+    {"id": "dropbox", "name": "Dropbox", "category": "files-documents", "url": "https://mcp.dropbox.com/mcp", "docs": "https://help.dropbox.com/integrations/connect-dropbox-mcp-server", "description": {"en": "Search, read and share files.", "ar": "البحث في الملفات وقراءتها ومشاركتها."}, "registration": "own_app", "setup": "dropbox"},
+    {"id": "box", "name": "Box", "category": "files-documents", "url": "https://mcp.box.com", "docs": "https://developer.box.com/guides/box-mcp", "description": {"en": "Search and read files, and ask questions about them.", "ar": "البحث في الملفات وقراءتها وطرح الأسئلة عنها."}, "registration": "own_app", "setup": "box"},
+    {"id": "egnyte", "name": "Egnyte", "category": "files-documents", "url": "https://mcp-server.egnyte.com/mcp", "docs": "https://developers.egnyte.com/integration/cfs/api-docs/remote-mcp-server", "description": {"en": "Search and read company files.", "ar": "البحث في ملفات الشركة وقراءتها."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "github", "name": "GitHub", "category": "developer-tools", "url": "https://api.githubcopilot.com/mcp/", "docs": "https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/set-up-the-github-mcp-server", "description": {"en": "Work with repositories, issues and pull requests.", "ar": "التعامل مع المستودعات والمشكلات وطلبات الدمج."}, "registration": "own_app", "setup": "github", "scopes": ["repo", "read:org", "read:user"]},
+    {"id": "gitlab", "name": "GitLab", "category": "developer-tools", "url": "https://gitlab.com/api/v4/mcp", "docs": "https://docs.gitlab.com/user/model_context_protocol/mcp_server/", "description": {"en": "Work with projects, issues and merge requests.", "ar": "التعامل مع المشاريع والمشكلات وطلبات الدمج."}, "own_address": "https://gitlab.example.com/api/v4/mcp", "scopes": ["mcp"], "registration": "auto"},
+    {"id": "sentry", "name": "Sentry", "category": "developer-tools", "url": "https://mcp.sentry.dev/mcp", "docs": "https://mcp.sentry.dev/", "description": {"en": "Look into errors and performance problems of your apps.", "ar": "فحص أخطاء تطبيقاتك ومشكلات أدائها."}, "registration": "auto"},
+    {"id": "vercel", "name": "Vercel", "category": "developer-tools", "url": "https://mcp.vercel.com", "docs": "https://vercel.com/docs/agent-resources/vercel-mcp", "description": {"en": "Manage projects and read deployment logs.", "ar": "إدارة المشاريع وقراءة سجلات النشر."}, "needs_https": true, "note": {"en": "Vercel must be able to open the hub's public address from the internet.", "ar": "يجب أن تتمكن Vercel من فتح العنوان العام للمركز من الإنترنت."}, "registration": "auto"},
+    {"id": "netlify", "name": "Netlify", "category": "developer-tools", "url": "https://mcp.netlify.com/mcp", "docs": "https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/", "description": {"en": "Create, deploy and manage sites.", "ar": "إنشاء المواقع ونشرها وإدارتها."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "cloudflare", "name": "Cloudflare", "category": "developer-tools", "url": "https://mcp.cloudflare.com/mcp", "docs": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/", "description": {"en": "Manage your Cloudflare account through its whole API.", "ar": "إدارة حساب Cloudflare عبر واجهته البرمجية كاملة."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "buildkite", "name": "Buildkite", "category": "developer-tools", "url": "https://mcp.buildkite.com/mcp", "docs": "https://buildkite.com/docs/apis/mcp-server/remote/configuring-ai-tools", "description": {"en": "Inspect pipelines, builds and logs.", "ar": "فحص خطوط البناء وعملياته وسجلاته."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "supabase", "name": "Supabase", "category": "databases", "url": "https://mcp.supabase.com/mcp", "docs": "https://supabase.com/docs/guides/ai-tools/mcp", "description": {"en": "Manage projects and query databases.", "ar": "إدارة المشاريع والاستعلام من قواعد البيانات."}, "variants": [{"label": "Read only", "url": "https://mcp.supabase.com/mcp?read_only=true"}, {"label": "Read and change", "url": "https://mcp.supabase.com/mcp"}], "registration": "auto"},
+    {"id": "neon", "name": "Neon", "category": "databases", "url": "https://mcp.neon.tech/mcp", "docs": "https://neon.com/docs/ai/connect-mcp-clients-to-neon", "description": {"en": "Manage Postgres projects and run queries.", "ar": "إدارة مشاريع Postgres وتشغيل الاستعلامات."}, "unconfirmed": true, "note": {"en": "Neon says this server is for development and testing only.", "ar": "تقول Neon إن هذا الخادم للتطوير والاختبار فقط."}, "registration": "auto"},
+    {"id": "planetscale", "name": "PlanetScale", "category": "databases", "url": "https://mcp.pscale.dev/mcp/planetscale", "docs": "https://planetscale.com/docs/mcp-server", "description": {"en": "Inspect databases, schemas and slow queries.", "ar": "فحص قواعد البيانات ومخططاتها والاستعلامات البطيئة."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "airtable", "name": "Airtable", "category": "databases", "url": "https://mcp.airtable.com/mcp", "docs": "https://airtable.com/developers/agents/mcp/other", "description": {"en": "Read and update bases, tables and records.", "ar": "قراءة القواعد والجداول والسجلات وتحديثها."}, "registration": "auto"},
+    {"id": "canva", "name": "Canva", "category": "media-design", "url": "https://api.canva.com/connect/v1/mcp", "docs": "https://www.canva.dev/blog/developers/canva-mcp-ga/", "description": {"en": "Find, create and export designs.", "ar": "البحث عن التصاميم وإنشاؤها وتصديرها."}, "registration": "own_app", "setup": "canva"},
+    {"id": "figma", "name": "Figma", "category": "media-design", "url": "https://mcp.figma.com/mcp", "docs": "https://developers.figma.com/docs/figma-mcp-server/", "description": {"en": "Read designs and turn them into code.", "ar": "قراءة التصاميم وتحويلها إلى شيفرة."}, "registration": "closed", "note": {"en": "Figma only lets apps on its own list sign in, and this hub is not on it.", "ar": "لا تسمح Figma بتسجيل الدخول إلا للتطبيقات الموجودة في قائمتها، وهذا المركز ليس فيها."}},
+    {"id": "gamma", "name": "Gamma", "category": "media-design", "url": "https://mcp.gamma.app/mcp", "docs": "https://developers.gamma.app/mcp/gamma-mcp-server", "description": {"en": "Create presentations, documents and web pages.", "ar": "إنشاء العروض التقديمية والمستندات وصفحات الويب."}, "allowlist": true, "registration": "auto"},
+    {"id": "webflow", "name": "Webflow", "category": "media-design", "url": "https://mcp.webflow.com/mcp", "docs": "https://help.webflow.com/hc/en-us/articles/52536616701971-Connect-your-AI-tools-to-the-Webflow-MCP-server", "description": {"en": "Manage sites, pages and content.", "ar": "إدارة المواقع والصفحات والمحتوى."}, "unconfirmed": true, "variants": [{"label": "US", "url": "https://mcp.webflow.com/mcp"}, {"label": "EU", "url": "https://mcp.eu.webflow.com/mcp"}], "registration": "auto"},
+    {"id": "wix", "name": "Wix", "category": "media-design", "url": "https://mcp.wix.com/mcp", "docs": "https://dev.wix.com/docs/sdk/articles/use-the-wix-mcp/about-the-wix-mcp", "description": {"en": "Build and manage Wix sites.", "ar": "بناء مواقع Wix وإدارتها."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "wordpress", "name": "WordPress.com", "category": "media-design", "url": "https://public-api.wordpress.com/wpcom/v2/mcp/v1", "docs": "https://wordpress.com/support/mcp/connect-custom-mcp-client/", "description": {"en": "Read and manage posts, pages and site statistics.", "ar": "قراءة المقالات والصفحات وإحصاءات الموقع وإدارتها."}, "registration": "auto"},
+    {"id": "stripe", "name": "Stripe", "category": "finance", "url": "https://mcp.stripe.com", "docs": "https://docs.stripe.com/mcp", "description": {"en": "Look up payments, customers, invoices and subscriptions.", "ar": "البحث في المدفوعات والعملاء والفواتير والاشتراكات."}, "note": {"en": "Stripe asks you to sign in again every 14 days.", "ar": "تطلب Stripe تسجيل الدخول مجددًا كل 14 يومًا."}, "registration": "auto"},
+    {"id": "paypal", "name": "PayPal", "category": "finance", "url": "https://mcp.paypal.com/http", "docs": "https://developer.paypal.com/ai-tools/mcp-server", "description": {"en": "Create invoices and look up transactions.", "ar": "إنشاء الفواتير والبحث في المعاملات."}, "variants": [{"label": "Live", "url": "https://mcp.paypal.com/http"}, {"label": "Sandbox", "url": "https://mcp.sandbox.paypal.com/http"}], "registration": "auto"},
+    {"id": "square", "name": "Square", "category": "finance", "url": "https://mcp.squareup.com/mcp", "docs": "https://developer.squareup.com/docs/mcp", "description": {"en": "Work with payments, orders, items and customers.", "ar": "التعامل مع المدفوعات والطلبات والأصناف والعملاء."}, "allowlist": true, "registration": "auto"},
+    {"id": "mercury", "name": "Mercury", "category": "finance", "url": "https://mcp.mercury.com/mcp", "docs": "https://docs.mercury.com/docs/connecting-mercury-mcp", "description": {"en": "See balances and transactions of your business accounts.", "ar": "عرض أرصدة حسابات شركتك ومعاملاتها."}, "registration": "auto"},
+    {"id": "ramp", "name": "Ramp", "category": "finance", "url": "https://mcp.ramp.com/mcp", "docs": "https://support.ramp.com/ramp-mcp/", "description": {"en": "Analyze company spending, cards and bills.", "ar": "تحليل إنفاق الشركة وبطاقاتها وفواتيرها."}, "allowlist": true, "registration": "auto"},
+    {"id": "hubspot", "name": "HubSpot", "category": "sales-marketing", "url": "https://mcp.hubspot.com", "docs": "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server", "description": {"en": "Search and update contacts, companies and deals.", "ar": "البحث في جهات الاتصال والشركات والصفقات وتحديثها."}, "registration": "own_app", "setup": "hubspot"},
+    {"id": "attio", "name": "Attio", "category": "sales-marketing", "url": "https://mcp.attio.com/mcp", "docs": "https://docs.attio.com/mcp/overview", "description": {"en": "Search and update customer records.", "ar": "البحث في سجلات العملاء وتحديثها."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "close", "name": "Close", "category": "sales-marketing", "url": "https://mcp.close.com/mcp", "docs": "https://developer.close.com/mcp", "description": {"en": "Search and update leads, contacts and opportunities.", "ar": "البحث في العملاء المحتملين وجهات الاتصال والفرص وتحديثها."}, "registration": "auto"},
+    {"id": "klaviyo", "name": "Klaviyo", "category": "sales-marketing", "url": "https://mcp.klaviyo.com/mcp", "docs": "https://developers.klaviyo.com/en/docs/connect_to_the_klaviyo_mcp_server", "description": {"en": "Analyze campaigns and manage customer profiles.", "ar": "تحليل الحملات وإدارة ملفات العملاء."}, "note": {"en": "The first sign-in of a company needs a Klaviyo administrator.", "ar": "يحتاج أول تسجيل دخول للشركة إلى مسؤول في Klaviyo."}, "registration": "auto"},
+    {"id": "semrush", "name": "Semrush", "category": "sales-marketing", "url": "https://mcp.semrush.com/v2/mcp", "docs": "https://developer.semrush.com/api/v3/introduction/semrush-mcp/", "description": {"en": "Research keywords, traffic and competitors.", "ar": "البحث في الكلمات المفتاحية والزيارات والمنافسين."}, "unconfirmed": true, "note": {"en": "Needs a paid plan. Requests use your API units.", "ar": "يحتاج إلى اشتراك مدفوع. الطلبات تستهلك وحدات الواجهة البرمجية."}, "registration": "auto"},
+    {"id": "amplitude", "name": "Amplitude", "category": "data-analytics", "url": "https://mcp.amplitude.com/mcp", "docs": "https://amplitude.com/docs/amplitude-ai/amplitude-mcp", "description": {"en": "Ask questions about product usage.", "ar": "طرح الأسئلة عن استخدام منتجك."}, "unconfirmed": true, "variants": [{"label": "US", "url": "https://mcp.amplitude.com/mcp"}, {"label": "EU", "url": "https://mcp.eu.amplitude.com/mcp"}], "registration": "auto"},
+    {"id": "mixpanel", "name": "Mixpanel", "category": "data-analytics", "url": "https://mcp.mixpanel.com/mcp", "docs": "https://docs.mixpanel.com/docs/mcp", "description": {"en": "Query events, funnels and reports.", "ar": "الاستعلام عن الأحداث ومسارات التحويل والتقارير."}, "unconfirmed": true, "variants": [{"label": "US", "url": "https://mcp.mixpanel.com/mcp"}, {"label": "EU", "url": "https://mcp-eu.mixpanel.com/mcp"}, {"label": "India", "url": "https://mcp-in.mixpanel.com/mcp"}], "note": {"en": "An administrator may have to turn MCP on in Mixpanel's settings.", "ar": "قد يلزم أن يفعّل مسؤول خدمة MCP في إعدادات Mixpanel."}, "registration": "auto"},
+    {"id": "posthog", "name": "PostHog", "category": "data-analytics", "url": "https://mcp.posthog.com/mcp", "docs": "https://posthog.com/docs/model-context-protocol/faq", "description": {"en": "Query analytics, feature flags and errors.", "ar": "الاستعلام عن التحليلات وأعلام الميزات والأخطاء."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "grafana", "name": "Grafana Cloud", "category": "data-analytics", "url": "https://mcp.grafana.com/mcp", "docs": "https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/", "description": {"en": "Query metrics, logs and dashboards.", "ar": "الاستعلام عن المقاييس والسجلات ولوحات المعلومات."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "huggingface", "name": "Hugging Face", "category": "ai-memory", "url": "https://huggingface.co/mcp?login", "docs": "https://huggingface.co/blog/building-hf-mcp", "description": {"en": "Search models, datasets, papers and Spaces.", "ar": "البحث في النماذج ومجموعات البيانات والأبحاث وSpaces."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "exa", "name": "Exa", "category": "web-search", "url": "https://mcp.exa.ai/mcp?login", "docs": "https://exa.ai/docs/get-started/exa-mcp", "description": {"en": "Search the web and read pages.", "ar": "البحث في الويب وقراءة الصفحات."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "tavily", "name": "Tavily", "category": "web-search", "url": "https://mcp.tavily.com/mcp/", "docs": "https://docs.tavily.com/documentation/mcp", "description": {"en": "Search the web and extract page content.", "ar": "البحث في الويب واستخراج محتوى الصفحات."}, "unconfirmed": true, "registration": "auto"},
+    {"id": "home-assistant", "name": "Home Assistant", "category": "smart-home", "url": "", "docs": "https://home-assistant.io/integrations/mcp_server/", "description": {"en": "Control the lights, switches and sensors of your home.", "ar": "التحكم في أضواء منزلك ومفاتيحه ومستشعراته."}, "registration": "client_url", "own_address": "http://homeassistant.local:8123/api/mcp", "lan": true, "note": {"en": "Add the Model Context Protocol Server integration in Home Assistant first.", "ar": "أضف أولًا تكامل Model Context Protocol Server في Home Assistant."}}
+  ]
+}

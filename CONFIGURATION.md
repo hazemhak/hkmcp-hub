@@ -84,6 +84,20 @@ Set a **passphrase for scheduled backups**, and copy backups to another place. W
 Optional sources are under **MCP Marketplace, Sources**. npm and GitHub list packages that call themselves MCP servers.
 PyPI has no public search, so a package is looked up by its exact name. A GitHub token raises its request limit.
 
+## Services Library
+
+| Label | |
+|---|---|
+| Just sign in | Press **Connect** and sign in |
+| One-time setup | The provider wants you to register the hub first. The window shows the steps and the return address to enter there |
+| May refuse the hub | The provider does not say whether every app may sign in, or keeps its own list |
+| Needs a domain and https | Works only when the hub has a public https address |
+| Not open to this hub | The provider refuses apps that are not on its list |
+
+Login pages only return to an https address or to localhost. If you open the hub at an address such as `http://192.168.1.21:8030`,
+the login ends on a localhost page that does not load. Copy its whole address and paste it into the hub.
+The return address that you register at the provider is then `http://localhost:8030/api/v1/oauth/callback`.
+
 ## Endpoints, users and keys
 
 A request must pass all of these:
