@@ -52,7 +52,7 @@ export async function call(page: Page, method: string, path: string, body?: unkn
   );
 }
 
-/** One hub per file. Any script error or failed render fails the test. */
+/** One hub per worker, so files share it in any order. Any script error or failed render fails the test. */
 export const test = base.extend<{ quiet: void }, { hub: Hub }>({
   hub: [
     async ({}, use) => {
