@@ -100,16 +100,18 @@ jobs:
       - run: chmod +x dist/*.sh && sudo ./packaging/test-install.sh dist ${{ matrix.name }}
   macos:
     needs: build
-    strategy:
-      matrix:
-        # Apple and Intel chips.
-        os: [macos-26, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    steps:
+    runs-on: macos-15-intel
+    steps: &macos-test
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: files, path: dist }
       - run: chmod +x dist/*.sh && sudo ./packaging/test-install-macos.sh dist
+  # GitHub often has no free Mac with an Apple chip, so the release does not wait for this one.
+  # Look at its result before you publish. Without one, the Apple chip version is untested.
+  macos-apple-chip:
+    needs: build
+    runs-on: macos-26
+    steps: *macos-test
   draft:
     if: inputs.draft_release
     needs: [windows, linux, macos]

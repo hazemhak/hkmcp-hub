@@ -88,6 +88,8 @@ sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest
 The script downloads the program, checks it, and installs it as a background service that starts with the Mac. The end of
 the output shows the address for the first setup. To see it again: `sudo hkmcp-hub open`.
 
+It was tested on a Mac with an Intel chip. The version for Apple chips is in the same file, but was not yet tried on a real one.
+
 The program is not signed with an Apple developer certificate. The script takes care of that, but if you download
 `HKMCP-Hub-macOS` in a browser and open it yourself, macOS refuses it.
 

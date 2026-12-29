@@ -2,7 +2,7 @@
 
 ## 0.6.0
 
-- **macOS.** The hub runs as a background service on Macs with Apple and Intel chips, macOS 12 or newer
+- **macOS.** The hub runs as a background service on Macs with Apple and Intel chips, macOS 12 or newer. Tested on an Intel Mac, not yet on one with an Apple chip
 - Releases now hold files for every system: Ubuntu, Debian and Raspberry Pi packages, plain programs for other Linux systems, macOS, and Windows with and without an installer
 - `install.sh` works on macOS too, and can fetch the program from the latest release
 - `docker-compose.yml` uses the ready-made image, for Intel, AMD and ARM. `docker compose up -d --build` still builds it from the source
