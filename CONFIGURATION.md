@@ -161,7 +161,7 @@ not start, the old one and its database come back.
 - **Look for new versions** in **Settings, Updates** checks every hour. Installing always needs your click.
 - **Signature**: the key is built into the program, so a copy built without one only tells you about new versions. See
   [BUILD.md](BUILD.md#sign-a-release).
-- **Private repository**: make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) on GitHub
+- **Private repository**: this project is public and needs no token. For your own private copy, make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) on GitHub
   for that one repository, with **Contents: Read-only**, and save it in **Settings, Updates**. It is stored encrypted and
   only sent to GitHub. When it expires, the page says so.
 - **Another source**: enter another GitHub repository or the address of a `latest.json` file as the update address.

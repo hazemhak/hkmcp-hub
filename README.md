@@ -1,59 +1,213 @@
 # HKMCP Hub
 
-One address for all your MCP servers.
+**One address for all your MCP servers.**
 
-HKMCP Hub is a program you run on your own computer or server. It connects to many MCP servers and offers
-their tools to assistants such as Claude, ChatGPT, Cursor, VS Code and Hermes Agent through a single address.
+HKMCP Hub is a program you run on your own computer or server. It connects to many MCP servers and online services,
+and offers their tools to assistants such as Claude, ChatGPT, Cursor, VS Code and Hermes Agent through a single address.
 You manage it in a web dashboard, in English or Arabic.
 
-- **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
+[**Download the latest release**](https://github.com/hazemhak/hkmcp-hub/releases/latest) ·
+[Install](#install) · [First steps](#first-steps) · [Update](#update) · [Help](#help) · [What changed](CHANGELOG.md)
+
+![The Overview page: six servers online, 41 tools, and charts of requests and response times](docs/images/overview.webp)
+
+## What it does
+
+- **Services Library.** 235 online services in 14 categories, such as Gmail, Notion, GitHub, TickTick, Trello and Shopify. You sign in on the service's own login page. One Google sign-in covers all the Google services you tick.
 - **Marketplace.** The official MCP Registry, kept up to date and searchable without internet. Optional npm, GitHub, Docker and private registries. Nothing runs before an administrator approves the exact command.
-- **Services Library.** Gmail, Notion, GitHub and other services with an official MCP server, in categories. You sign in on their own login page. Some, such as Google and Slack, need a one-time setup first. One Google sign-in covers all the Google services you tick.
-- **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/readonly`, each with its own tools, users and limits.
+- **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
+- **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/research`, each with its own tools, users and limits.
 - **Security.** Accounts and roles, two-factor sign-in, API keys, OAuth, encrypted credentials, an audit log, and read-only access that only includes tools an administrator confirmed.
-- **Operation.** One file to install. Runs as a Linux or Windows service or in Docker. Encrypted backups, network changes that undo themselves, and signed updates.
+- **Operation.** Runs as a Linux or Windows service or in Docker. Encrypted backups, usage charts, live logs, and network changes that undo themselves if you cannot reach the new address.
 
-## Start
+## Screenshots
 
-**Ubuntu or Debian**
+| Services Library | Marketplace |
+|---|---|
+| ![Services in categories, each with a Connect button](docs/images/library.webp) | ![The server catalog with categories and filters](docs/images/marketplace.webp) |
+| **Connect a client** | **Playground** |
+| ![Ready-made configuration for Claude Code](docs/images/connect.webp) | ![A tool that was run, with its result](docs/images/playground.webp) |
+| **Arabic and dark** | **On a phone** |
+| ![The Services Library in Arabic with the dark theme](docs/images/arabic.webp) | <img src="docs/images/phone.webp" alt="The Overview page on a phone" width="240"> |
+
+## Install
+
+| Your system | How |
+|---|---|
+| Ubuntu 20.04, Debian 11 or newer, Intel or AMD | [Download the `.deb`](#ubuntu-and-debian) |
+| Windows 10, 11, Server 2016 or newer | [Download the `.msi`](#windows) |
+| Any computer with Docker | [Docker](#docker) |
+| Raspberry Pi and other 64-bit ARM, other Linux systems | [Build it](#raspberry-pi-and-other-linux-systems) |
+
+The hub itself needs nothing else. Some MCP servers do: those started with `npx` need [Node.js](https://nodejs.org),
+those with `uvx` need [uv](https://docs.astral.sh/uv/), and those with `docker` need Docker. The hub tells you what is
+missing before it installs one. Services from the Services Library need none of these.
+
+### Ubuntu and Debian
 
 ```
+wget https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Linux-AMD64.deb
 sudo apt install ./HKMCP-Hub-Linux-AMD64.deb
 ```
 
-Use `HKMCP-Hub-Linux-ARM64.deb` on a Raspberry Pi (64-bit).
+The end of the output shows the address for the first setup, with a setup code in it. To see it again: `sudo hkmcp-hub open`.
 
-**Windows** (10, 11 or Server): open `HKMCP-Hub-Windows-x64.msi`, then choose **HKMCP Hub** in the Start menu.
+If you use the Ubuntu firewall, allow the port for your network: `sudo ufw allow 8030/tcp`.
 
-**Docker**
+### Windows
+
+1. Download [HKMCP-Hub-Windows-x64.msi](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it.
+2. The file is not signed with a commercial certificate, so Windows may show a SmartScreen warning. Choose **More info**, then **Run anyway**.
+3. In the Start menu, right-click **HKMCP Hub** and choose **Run as administrator**. This is only needed for the first setup, because only administrators may read the setup code.
+
+To reach the hub from other computers, allow the port once, in PowerShell opened as administrator:
 
 ```
+New-NetFirewallRule -DisplayName "HKMCP Hub" -Direction Inbound -Protocol TCP -LocalPort 8030 -Action Allow -Profile Private,Domain
+```
+
+### Docker
+
+There is no ready-made image to download yet. Docker builds it from the source, which takes a while the first time.
+
+```
+git clone https://github.com/hazemhak/hkmcp-hub.git
+cd hkmcp-hub
 docker compose up -d --build
 docker compose logs hkmcp-hub
 ```
 
-Then open `http://<your server>:8030`. The first page asks for a setup code. It is part of the address that
-the installer or the log prints. See [INSTALLATION.md](INSTALLATION.md) for details.
+The log shows the setup address. From another computer, replace `localhost` in it with the address of the Docker machine.
+The image includes Node.js and uv. MCP servers that need Docker themselves cannot run inside it.
+
+### Raspberry Pi and other Linux systems
+
+The releases do not hold these files yet, so you make them on an Ubuntu 24.04 computer. [BUILD.md](BUILD.md#release-files)
+lists what it needs. Then:
+
+| System | Build | Install |
+|---|---|---|
+| Raspberry Pi OS 64-bit, Ubuntu or Debian on ARM | `./build.sh arm64` | `sudo apt install ./HKMCP-Hub-Linux-ARM64.deb` |
+| Other Linux with systemd and glibc 2.31 or newer | `./build.sh linux` | `sudo ./install.sh`, in a folder with the program |
+
+On a Raspberry Pi with Docker, the [Docker](#docker) way is simpler.
+
+### Check a download
+
+Each release has a `SHA256SUMS` file. Put it next to the download and run `sha256sum -c SHA256SUMS --ignore-missing`.
 
 ## First steps
 
-1. Create the administrator account.
-2. Open **MCP Marketplace**, pick a server and press **Install**. Or open **MCP Servers** and press **Add a server**.
-   For online services such as Gmail or Notion, open **Services Library** and press **Connect**.
-3. Try its tools in **MCP Playground**.
-4. Open **Groups and Endpoints** and press **Connect a client**. The hub writes the configuration for your client, with a new key in it.
+1. **Open the setup address** that the installer or the log showed, and create the administrator account. Later the
+   dashboard is at `http://<your server>:8030`.
+2. **Add tools.** Use any of these:
+   - **Services Library**: find a service and press **Connect**. Services marked *Just sign in* only need your login.
+     Those marked *One-time setup*, such as Google and Slack, first need a client ID from the provider. The page shows the steps.
+   - **MCP Marketplace**: pick a server and press **Install**.
+   - **MCP Servers**: press **Add a server** for your own, or **Import** to take over the list from another client.
+3. **Try them** in **MCP Playground**.
+4. **Connect your assistant.** Open **Groups and Endpoints** and press **Connect a client**. The hub writes the
+   configuration for you.
 
-## What you need
+| Client | Signs in with |
+|---|---|
+| Claude Code, Cursor, VS Code | API key or OAuth |
+| Claude on the web, desktop and phone | OAuth. Needs a public https address |
+| ChatGPT | OAuth. Needs a public https address |
+| Hermes Agent | API key |
+| Any other client for Streamable HTTP | The header `Authorization: Bearer <key>` |
 
-A 64-bit Intel, AMD or ARM computer. The hub has no other requirements. Some MCP servers need more: those started
-with `npx` need [Node.js](https://nodejs.org), those with `uvx` need [uv](https://docs.astral.sh/uv/), and those
-with `docker` need Docker. The hub tells you what is missing before it installs one.
+**Claude connects but sees no tools?** It was approved as *Read-only*, and no tool is confirmed as read-only yet. Open
+**Connections**, press **Allow all tools** at the app, and start a new chat.
+
+## Your own https address
+
+Claude and ChatGPT connect from the internet, and a few services only accept a hub with a public https address. Put a
+reverse proxy with a certificate in front of the hub. With Caddy this is all it takes:
+
+```
+hub.example.com {
+    reverse_proxy 127.0.0.1:8030
+}
+```
+
+Then open **Settings**, **Network** and set:
+
+- **Public address**: `https://hub.example.com`
+- **Reverse proxies to trust**: the address of the proxy, such as `127.0.0.1`
+
+For nginx and other proxies see [CONFIGURATION.md](CONFIGURATION.md#https). Do not open port 8030 itself to the internet.
+
+## Update
+
+Your data stays in every case. Before a new version changes the database, the hub saves a copy of it. A backup from
+**Backup and Restore** before an update is still a good habit.
+
+| Installed with | How to update |
+|---|---|
+| Ubuntu, Debian | Run the two [install commands](#ubuntu-and-debian) again. Delete the old file first, or `wget` saves the new one under another name |
+| Windows | Download the new [`.msi`](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it |
+| Docker | In the `hkmcp-hub` folder: `git pull`, then `docker compose up -d --build` |
+| Built yourself | `git pull`, build again, and install the new file over the old one |
+
+**System Updates** in the dashboard tells you when there is a new version. Press **Check now**, or turn on *Look for new
+versions* in **Settings**, **Updates**. It can also install updates by itself, but only from releases signed with a key,
+and the releases here are not signed yet. [CONFIGURATION.md](CONFIGURATION.md#signed-updates) explains how that works.
+
+To see your version: `hkmcp-hub --version`, or the bottom of the dashboard's menu.
+
+## Back up and move
+
+Open **Backup and Restore**, create a backup with a passphrase, and download it. Keep the passphrase: without it the
+backup cannot be opened on another computer. To move, install the hub on the new computer, upload the backup there and choose
+**Restore**. Backups from Linux and Windows work on both.
+
+## Commands
+
+Use `sudo` on Linux and an administrator terminal on Windows.
+
+| Command | |
+|---|---|
+| `hkmcp-hub status` | Is it running, where, and with which version |
+| `hkmcp-hub start`, `stop`, `restart` | Control the service |
+| `hkmcp-hub open` | Open the dashboard, or show the setup address |
+| `hkmcp-hub backup --output file.hkbak` | Write an encrypted backup |
+| `hkmcp-hub restore file.hkbak` | Restore one |
+| `hkmcp-hub reset-password <name>` | New password, and two-factor sign-in off |
+| `hkmcp-hub reset-network` | Back to port 8030 without HTTPS |
+
+## Remove
+
+| Installed with | Keep the data | Delete the data too |
+|---|---|---|
+| Ubuntu, Debian | `sudo apt remove hkmcp-hub` | `sudo apt purge hkmcp-hub` |
+| Windows | **Settings**, **Apps**, HKMCP Hub, **Uninstall** | Then delete `C:\ProgramData\HKMCP-Hub` |
+| Docker | `docker compose down` | `docker compose down --volumes` |
+
+## Help
+
+| Problem | What to do |
+|---|---|
+| The dashboard does not open | Try `http://localhost:8030` on the machine itself. If that works, the firewall blocks the port |
+| No setup code | `sudo hkmcp-hub open` |
+| Forgotten password | `sudo hkmcp-hub reset-password <name>` |
+| Wrong network settings | Wait 60 seconds and they go back, or run `sudo hkmcp-hub reset-network` |
+| The page after a service's login does not load | Expected without an https address. Copy its whole address into the hub |
+
+More answers are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Still stuck? Open an
+[issue](https://github.com/hazemhak/hkmcp-hub/issues), and leave out passwords, keys and tokens.
+
+## Good to know
+
+- An MCP server you install is software you trust. Read [SECURITY.md](SECURITY.md) for what the hub protects and what it does not.
+- The entries in the Services Library were checked against the providers' public information. Not every login was tried
+  with a real account, and a provider can still refuse the hub. The library marks the ones where that is likely.
 
 ## Documents
 
 | | |
 |---|---|
-| [INSTALLATION.md](INSTALLATION.md) | Install, update and remove on every system |
+| [INSTALLATION.md](INSTALLATION.md) | Install, update and remove in detail |
 | [CONFIGURATION.md](CONFIGURATION.md) | Every setting, HTTPS, reverse proxies, clients |
 | [SECURITY.md](SECURITY.md) | What is protected, how, and what is not |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | When something does not work |
