@@ -578,6 +578,16 @@ async fn powershell_sessions() {
     assert_eq!(v["exit_code"], 7, "{v}");
     let (o, e) = (v["stdout"].as_str().unwrap(), v["stderr"].as_str().unwrap());
     assert!(["a", "b", "e"].iter().all(|x| o.contains(x)) && ["WARNING: c", "d", "f"].iter().all(|x| e.contains(x)), "{v}");
+    // What the hub's own scripts refuse keeps its code.
+    let (_, v) = hub
+        .admin
+        .call(
+            Method::POST,
+            "/native/run",
+            Some(json!({"op": "windows_stop_process", "params": {"computer_id": id, "pid": 2_000_000_000, "name": "x"}, "confirm": true})),
+        )
+        .await;
+    assert_eq!((v["error"]["code"].as_str(), v["error"]["message"].as_str()), (Some("not_found"), Some("No process has this id any more.")), "{v}");
     let v = ps("throw 'broken'").await;
     assert!(v["exit_code"] == 1 && v["stderr"].as_str().unwrap().contains("broken"), "{v}");
     // A syntax error is an answer, not a dead session.

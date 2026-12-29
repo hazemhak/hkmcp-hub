@@ -624,7 +624,8 @@ pub async fn run(mut c: Channel, r: Run<'_>, mut out: impl FnMut(bool, &[u8])) -
     loop {
         tokio::select! {
             m = c.wait() => match m {
-                Some(ChannelMsg::Success) => {
+                // Nothing follows once the input is closed.
+                Some(ChannelMsg::Success) if stopping.is_none() => {
                     if let Some((first, _)) = &mut gate {
                         c.data_bytes(std::mem::take(first)).await.map_err(gone)?;
                     } else if let Some(i) = input.take() {
@@ -634,7 +635,7 @@ pub async fn run(mut c: Channel, r: Run<'_>, mut out: impl FnMut(bool, &[u8])) -
                         }
                     }
                 }
-                Some(ChannelMsg::Data { data }) if gate.is_some() => {
+                Some(ChannelMsg::Data { data }) if gate.is_some() && stopping.is_none() => {
                     before.extend_from_slice(&data);
                     let mark = gate.as_ref().map(|g| g.1.clone()).unwrap_or_default();
                     if String::from_utf8_lossy(&before).contains(&mark) {
@@ -684,7 +685,10 @@ pub async fn run(mut c: Channel, r: Run<'_>, mut out: impl FnMut(bool, &[u8])) -
                 match step {
                     0 => {
                         let _ = c.eof().await;
-                        let _ = c.signal(Sig::TERM).await;
+                        // Where the closed input is the order to stop, a signal could end the watcher before it passes the order on.
+                        if !r.hold_stdin {
+                            let _ = c.signal(Sig::TERM).await;
+                        }
                     }
                     1 => { let _ = c.signal(Sig::KILL).await; }
                     _ => break,
@@ -694,11 +698,11 @@ pub async fn run(mut c: Channel, r: Run<'_>, mut out: impl FnMut(bool, &[u8])) -
         }
     }
     let _ = c.close().await;
-    if gate.is_some() {
-        return Err(Fail::new("sudo_failed", "This account may not use sudo here, or sudo did not accept its password."));
-    }
     if cancelled {
         return Err(Fail::new("cancelled", "The request was cancelled and the command was stopped."));
+    }
+    if gate.is_some() {
+        return Err(Fail::new("sudo_failed", "This account may not use sudo here, or sudo did not accept its password."));
     }
     if o.exit.is_none() && o.signal.is_none() && !o.timed_out {
         return Err(Fail::new("closed", "The connection was lost before the command finished. It may have run."));

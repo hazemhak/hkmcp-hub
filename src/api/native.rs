@@ -107,8 +107,10 @@ async fn catalog(c: Ctx) -> Json<Value> {
         })
         .collect();
     let n = native(&c);
+    let s = c.hub.settings.load();
     Json(json!({
         "ops": ops, "categories": Category::ALL, "local": cfg!(windows), "hub_os": std::env::consts::OS,
+        "refresh_secs": s.native.refresh_secs, "max_transfer_mb": s.native.max_transfer_mb,
         "enabled": {"ssh": n.on(Manager::Ssh), "windows": n.on(Manager::Windows)},
         "grouped": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(ops::compact(*m, |_| true).iter().map(|t| t.name.to_string()).collect::<Vec<_>>()))).collect::<Map<_, _>>(),
     }))

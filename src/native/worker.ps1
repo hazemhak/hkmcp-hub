@@ -117,6 +117,8 @@ while (-not $quit) {
         $failed = $null
         try { [void]$p.EndInvoke($run) } catch {
             $x = $_.Exception
+            # The outer one only says that EndInvoke failed.
+            if ($x.InnerException) { $x = $x.InnerException }
             while ($x.InnerException -and $x -isnot [Management.Automation.RuntimeException]) { $x = $x.InnerException }
             if ($x.GetBaseException()) { $id = $x.GetBaseException().HResult } else { $id = $x.HResult }
             $failed = @{ message = [string]$x.Message; hresult = $id; type = $x.GetBaseException().GetType().Name }

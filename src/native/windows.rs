@@ -9,7 +9,7 @@ macro_rules! script {
     ($s:expr) => {
         concat!(
             "function Fail($code, $text) { throw (New-Object Management.Automation.ErrorRecord (New-Object Exception $text), ('hub:' + $code), 'NotSpecified', $null) }\n",
-            "function Ms($d) { if ($d) { ([DateTimeOffset]([DateTime]$d).ToUniversalTime()).ToUnixTimeMilliseconds() } }\n",
+            "function Ms($d) { if ($d) { ([DateTimeOffset]([DateTime]$d).ToUniversalTime()).ToUnixTimeMilliseconds() } else { $null } }\n",
             "function Wql($s) { $s.Replace('\\', '\\\\').Replace(\"'\", \"\\'\") }\n",
             $s
         )
@@ -171,7 +171,7 @@ $updates = $false; try { [void](New-Object -ComObject Microsoft.Update.Session);
 $version = $v.DisplayVersion; if (-not $version) { $version = $v.ReleaseId }
 @{
     os = $os.Caption.Trim(); edition = $v.EditionID; version = $version; build = "$($v.CurrentBuildNumber).$($v.UBR)"; architecture = $os.OSArchitecture; server = $os.ProductType -ne 1
-    computer = $cs.Name; domain = $(if ($cs.PartOfDomain) { $cs.Domain }); manufacturer = $cs.Manufacturer; model = $cs.Model; memory = $cs.TotalPhysicalMemory
+    computer = $cs.Name; domain = $(if ($cs.PartOfDomain) { $cs.Domain } else { $null }); manufacturer = $cs.Manufacturer; model = $cs.Model; memory = $cs.TotalPhysicalMemory
     processor = ([string]$cpu[0].Name).Trim(); sockets = $cpu.Count; cores = ($cpu | Measure-Object NumberOfCores -Sum).Sum; threads = ($cpu | Measure-Object NumberOfLogicalProcessors -Sum).Sum; mhz = $cpu[0].MaxClockSpeed
     account = [Security.Principal.WindowsIdentity]::GetCurrent().Name; winget = $wg; tasks = $tasks; updates = $updates; language_mode = [string]$ExecutionContext.SessionState.LanguageMode
 }
@@ -234,7 +234,7 @@ const NETWORK: &str = script!(
 "#
 );
 const GPU: &str = script!(
-    r#"@{ gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { @{ name = $_.Name; driver = $_.DriverVersion; driver_date = Ms $_.DriverDate; resolution = $(if ($_.CurrentHorizontalResolution) { "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)" }); status = $_.Status } }) }"#
+    r#"@{ gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { @{ name = $_.Name; driver = $_.DriverVersion; driver_date = Ms $_.DriverDate; resolution = $(if ($_.CurrentHorizontalResolution) { "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)" } else { $null }); status = $_.Status } }) }"#
 );
 
 const PROCESSES: &str = with!(
@@ -349,7 +349,7 @@ $seen = @{}
         $id = "$($x.DisplayName)|$($x.DisplayVersion)"
         if ($seen[$id]) { continue }
         $seen[$id] = 1
-        @{ name = $x.DisplayName; version = [string]$x.DisplayVersion; publisher = $x.Publisher; installed = [string]$x.InstallDate; size = $(if ($x.EstimatedSize) { [int64]$x.EstimatedSize * 1024 }); scope = $(if ($k -like 'HKCU*') { 'user' } else { 'computer' }) }
+        @{ name = $x.DisplayName; version = [string]$x.DisplayVersion; publisher = $x.Publisher; installed = [string]$x.InstallDate; size = $(if ($x.EstimatedSize) { [int64]$x.EstimatedSize * 1024 } else { $null }); scope = $(if ($k -like 'HKCU*') { 'user' } else { 'computer' }) }
     }
 }) }
 "#
@@ -371,7 +371,7 @@ $s = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
 $n = [Math]::Min([int]$a.limit, $s.GetTotalHistoryCount())
 $words = @{ 1 = 'in progress'; 2 = 'installed'; 3 = 'installed with errors'; 4 = 'failed'; 5 = 'aborted' }
 @{ history = @(if ($n) { $s.QueryHistory(0, $n) | Where-Object { $_.Title } | ForEach-Object { @{ title = $_.Title; date = Ms ([DateTime]::SpecifyKind($_.Date, 'Utc')); action = $(if ($_.Operation -eq 2) { 'remove' } else { 'install' }); result = $words[[int]$_.ResultCode]; error = $(if ($_.HResult) { '0x{0:X8}' -f $_.HResult }) } } })
-   installed = @(Get-CimInstance Win32_QuickFixEngineering | ForEach-Object { @{ kb = $_.HotFixID; kind = $_.Description; installed = $(try { Ms $_.InstalledOn } catch { }) } }) }
+   installed = @(Get-CimInstance Win32_QuickFixEngineering | ForEach-Object { @{ kb = $_.HotFixID; kind = $_.Description; installed = $(try { Ms $_.InstalledOn } catch { $null }) } }) }
 "#
 );
 const REBOOT: &str = script!(concat!(pending!(), "Pending"));
@@ -448,7 +448,7 @@ const TASKS: &str = with!(
 $s = New-Object -ComObject Schedule.Service
 $s.Connect()
 $states = @{ 0 = 'unknown'; 1 = 'disabled'; 2 = 'queued'; 3 = 'ready'; 4 = 'running' }
-function When($d) { if ($d -and ([DateTime]$d).Year -gt 2000) { Ms $d } }
+function When($d) { if ($d -and ([DateTime]$d).Year -gt 2000) { Ms $d } else { $null } }
 function One($t) { @{ path = $t.Path; name = $t.Name; state = $states[[int]$t.State]; enabled = $t.Enabled; last_run = When $t.LastRunTime; next_run = When $t.NextRunTime; last_result = $t.LastTaskResult; missed = $t.NumberOfMissedRuns } }
 if ($a.task) {
     $cut = $a.task.LastIndexOf('\')
@@ -846,7 +846,14 @@ $more = @(); if ($verb -ne 'uninstall') { $more += '--accept-package-agreements'
 & $exe $verb --id $id --exact --source winget --silent --accept-source-agreements --disable-interactivity @more | Where-Object { $_ -match '\w' }"#;
             jobs::short(ctx, code, json!({"exe": winget(ctx).await?, "verb": verb, "id": id, "version": version}), &format!("winget {verb} {id}")).await
         }
-        "check_updates" => n.ps(h, UPDATES, json!({}), Duration::from_secs(300), ctx.ct).await,
+        "check_updates" => {
+            let v = n.ps(h, UPDATES, json!({}), Duration::from_secs(300), ctx.ct).await?;
+            let mut f = facts(ctx).await?;
+            f["updates_pending"] = json!(v["updates"].as_array().map_or(0, Vec::len));
+            f["updates_checked_at"] = v["checked_at"].clone();
+            n.keep_facts(h, &f).await;
+            Ok(v)
+        }
         "update_history" => ps(HISTORY, json!({"limit": a.get("limit").cloned().unwrap_or(json!(50))})).await,
         "install_updates" => {
             let ids = super::texts(a, "update_ids");

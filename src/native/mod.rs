@@ -391,6 +391,13 @@ impl Native {
     }
 
     pub async fn keep_facts(&self, h: &Host, f: &Value) {
+        let mut f = f.clone();
+        // What the last look for updates found stays until the next one.
+        for k in ["updates_pending", "updates_checked_at"] {
+            if let Some(v) = h.facts.load().as_ref().as_ref().and_then(|old| old.get(k)).filter(|_| f.get(k).is_none()) {
+                f[k] = v.clone();
+            }
+        }
         h.facts.store(Arc::new(Some(f.clone())));
         let r = sqlx::query("UPDATE native_targets SET facts=? WHERE id=?").bind(f.to_string()).bind(&h.target.load().id).execute(&self.db).await;
         if let Err(e) = r {

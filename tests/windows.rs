@@ -101,10 +101,10 @@ async fn everything(hub: &TestHub, id: &str) {
     assert_eq!(std::fs::read_to_string(v["backup"].as_str().unwrap()).unwrap(), "one\r\n");
     let v = run(hub, "windows_list_directory", id, json!({"path": d})).await;
     assert_eq!(v["total"], 2, "{v}");
-    run(hub, "windows_create_directory", id, json!({"path": format!("{d}\\a\\b")})).await;
-    run(hub, "windows_copy", id, json!({"path": file, "to": format!("{d}\\a\\c.txt")})).await;
-    run(hub, "windows_move", id, json!({"path": format!("{d}\\a\\c.txt"), "to": format!("{d}\\a\\b\\d.txt")})).await;
-    run(hub, "windows_rename", id, json!({"path": format!("{d}\\a\\b\\d.txt"), "name": "e.txt"})).await;
+    run(hub, "windows_file_action", id, json!({"action": "create_directory", "path": format!("{d}\\a\\b")})).await;
+    run(hub, "windows_file_action", id, json!({"action": "copy", "path": file, "to": format!("{d}\\a\\c.txt")})).await;
+    run(hub, "windows_file_action", id, json!({"action": "move", "path": format!("{d}\\a\\c.txt"), "to": format!("{d}\\a\\b\\d.txt")})).await;
+    run(hub, "windows_file_action", id, json!({"action": "rename", "path": format!("{d}\\a\\b\\d.txt"), "name": "e.txt"})).await;
     let v = run(hub, "windows_search_files", id, json!({"path": d, "name": "E.TXT"})).await;
     assert_eq!(list(&v, "entries").len(), 1, "{v}");
     assert_eq!(run(hub, "windows_file_info", id, json!({"path": format!("{d}\\a\\b\\e.txt")})).await["size"], 3);
