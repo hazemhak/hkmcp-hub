@@ -153,7 +153,7 @@ export async function fits(page: Page, hub: Hub, pages: string[]) {
     for (const path of pages) {
       await page.goto(hub.url + path);
       await expect(page.locator("main h1")).toBeVisible();
-      await expect(page.getByRole("status", { name: /Loading|جارٍ التحميل/ })).toHaveCount(0);
+      await expect(page.getByRole("status", { name: /Loading|جارٍ التحميل/ })).toHaveCount(0, { timeout: 60_000 }); // Package lists of a machine with many packages take seconds.
       if (process.env.SHOTS) await page.waitForTimeout(500);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect.soft(wide, `${path} is wider than the screen in ${look.name}`).toBeLessThanOrEqual(0);

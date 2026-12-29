@@ -168,7 +168,7 @@ case " $PARTS " in *" cpu "*)
 case " $PARTS " in *" memory "*) s mem; cat /proc/meminfo 2>/dev/null || { echo "MemTotal: $(($(sysctl -n hw.memsize 2>/dev/null || sysctl -n hw.physmem) / 1024)) kB"; } ;; esac
 case " $PARTS " in *" uptime "*) s uptime; cat /proc/uptime 2>/dev/null || { b=$(sysctl -n kern.boottime | sed 's/.*sec = \([0-9]*\).*/\1/'); echo "$(($(date +%s) - b))"; } ;; esac
 case " $PARTS " in *" disk "*) s df; df -kPl 2>/dev/null || df -kP ;; esac
-case " $PARTS " in *" network "*) s net; cat /proc/net/dev 2>/dev/null; s addr; ip -o addr 2>/dev/null || ifconfig -a 2>/dev/null; s route; ip route 2>/dev/null || netstat -rn 2>/dev/null; s dns; sed -n 's/^nameserver *//p' /etc/resolv.conf ;; esac
+case " $PARTS " in *" network "*) s net; cat /proc/net/dev 2>/dev/null; s addr; ip -o addr 2>/dev/null || ifconfig -a 2>/dev/null; s mac; for i in /sys/class/net/*; do [ -r "$i/address" ] && read -r m < "$i/address" && echo "${i##*/} $m"; done 2>/dev/null; s route; ip route 2>/dev/null || netstat -rn 2>/dev/null; s dns; sed -n 's/^nameserver *//p' /etc/resolv.conf ;; esac
 case " $PARTS " in *" reboot "*) s reboot; [ -e /run/reboot-required ] && echo 1 ;; esac
 :
 "#;
@@ -454,6 +454,11 @@ fn interfaces(s: &HashMap<&str, Vec<&str>>) -> Vec<Value> {
         }
         if let Some(a) = out.iter_mut().find(|i| i["name"] == name.as_str()).and_then(|i| i["addresses"].as_array_mut()) {
             a.push(json!(addr.trim_start_matches("addr:")));
+        }
+    }
+    for (name, mac) in s.get("mac").into_iter().flatten().filter_map(|l| l.split_once(' ')) {
+        if let Some(i) = out.iter_mut().find(|i| i["name"] == name) {
+            i["mac"] = json!(mac);
         }
     }
     out.retain(|i| i["name"] != "lo" && i["name"] != "lo0");
@@ -865,8 +870,13 @@ mod tests {
         assert_eq!(s[1]["startup"], "enabled");
         let k = packages("@apk\nmusl-1.2.4-r2\n@tab\nvim\t9.1\n");
         assert_eq!((k[0]["name"].as_str(), k[1]["version"].as_str()), (Some("musl"), Some("9.1")));
-        let text = "@net\n eth0: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n lo: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n@addr\n1: lo    inet 127.0.0.1/8 scope host lo\n2: eth0    inet 10.0.0.5/24 brd x\n2: eth0    inet6 fe80::1/64 scope link";
+        let text = "@net\n eth0: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n lo: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n@addr\n1: lo    inet 127.0.0.1/8 scope host lo\n2: eth0    inet 10.0.0.5/24 brd x\n2: eth0    inet6 fe80::1/64 scope link\n@mac\neth0 02:00:00:00:00:01";
         let i = interfaces(&sections(text));
-        assert_eq!(i, [json!({"name": "eth0", "addresses": ["10.0.0.5/24", "fe80::1/64"], "received": 1, "receive_errors": 3, "sent": 9, "send_errors": 11})]);
+        assert_eq!(
+            i,
+            [
+                json!({"name": "eth0", "mac": "02:00:00:00:00:01", "addresses": ["10.0.0.5/24", "fe80::1/64"], "received": 1, "receive_errors": 3, "sent": 9, "send_errors": 11})
+            ]
+        );
     }
 }

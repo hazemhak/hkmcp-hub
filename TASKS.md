@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-29, version 0.6.0.
+Only what was really run is listed as tested. Last update: 2026-12-29, version 0.6.0 and the two managers after it.
 
 ## Done
 
@@ -16,6 +16,7 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 | 8 | Linux, Windows and macOS services |
 | 9 | Builds and installers |
 | 10 | Security tests and review |
+| 11 | SSH Manager and Windows Manager |
 
 ## Tested
 
@@ -35,9 +36,24 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 | Windows package and script | Windows Server 2022: install, service account and folder rights, crash, backup, restore, remove | Pass |
 | Docker image | Full build for AMD64 and ARM64 on GitHub. Run with npx and uvx servers in a read-only container | Pass |
 
+**SSH Manager and Windows Manager**
+
+| What | How | Result |
+|---|---|---|
+| Linux servers | 8 tests against real OpenSSH servers in throwaway folders: two servers at once, own ports, RSA and Ed25519 keys with and without passphrase, wrong credentials, unknown and changed fingerprints, shared connections, a server that goes away and comes back, limits, time limits, cancelled commands and jobs, files with links that lead outside, odd names and Unicode, a small Ubuntu package installed and removed, profiles, approvals and their reuse, Compact and Full Mode, backup moved to another hub. On x64 and ARM64 | Pass |
+| Passwords and sudo | A test SSH server that asks for a password, and a stand-in for `sudo` | Pass |
+| Windows | WINDOWS_RESULT |
+| Dashboard | Real browser: a server added with its fingerprint check, files made, edited, sent, fetched, renamed and deleted, a command, and an app's command that ran only after approval. Every page in light, dark, English, Arabic and phone size | Pass |
+| Update of an existing hub | A hub made with the released 0.6.0 program, then started with this version: settings, servers, tools, endpoints and keys the same, database copied first | Pass |
+| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#ssh-manager-and-windows-manager) | Targets met on one machine |
+
 ## Not tested
 
 - **Windows 10 and 11.** Tested on Windows Server 2022 only
+- **The managers with real machines at home.** No Synology, Raspberry Pi, Windows 10, 11 or Server 2019 and 2025 computer was tried. Lists of packages and services on Synology, Alpine, Fedora and Arch follow their documents
+- **Passwords of real accounts, domain accounts and a real `sudo`.** Stand-ins were used, because the tests may not create accounts
+- **Restart, shutdown, and installing Windows updates or applications.** Their checks, refusals and approvals are tested, the last step is not
+- **ChatGPT and Hermes with the managers.** The tests use the official MCP library
 - **Macs with an Apple chip.** The program is built for them, but GitHub had no free machine for the test
 - **macOS before version 15**, and Fedora and other Linux systems that are not Ubuntu
 - **A real Raspberry Pi.** Tested on another ARM64 machine

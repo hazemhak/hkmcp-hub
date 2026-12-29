@@ -304,7 +304,7 @@ async fn check(c: &Ctx, t: &Target, has_secret: bool) -> ApiResult<()> {
     }
 }
 
-async fn insert_credential(c: &Ctx, name: &str, s: &Secret, shared: bool) -> ApiResult<String> {
+async fn insert_credential(c: &Ctx, db: impl sqlx::SqliteExecutor<'_>, name: &str, s: &Secret, shared: bool) -> ApiResult<String> {
     let fingerprint = s.check()?;
     let id = crypto::new_id();
     sqlx::query("INSERT INTO native_credentials(id,name,kind,secret,fingerprint,shared,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
@@ -316,14 +316,14 @@ async fn insert_credential(c: &Ctx, name: &str, s: &Secret, shared: bool) -> Api
         .bind(shared)
         .bind(now_ms())
         .bind(now_ms())
-        .execute(&c.hub.db)
+        .execute(db)
         .await?;
     Ok(id)
 }
 /// Removes credentials that belonged to one server only.
-async fn sweep(c: &Ctx) -> ApiResult<()> {
+async fn sweep(db: impl sqlx::SqliteExecutor<'_>) -> ApiResult<()> {
     sqlx::query("DELETE FROM native_credentials WHERE shared=0 AND id NOT IN (SELECT credential_id FROM native_targets WHERE credential_id IS NOT NULL)")
-        .execute(&c.hub.db)
+        .execute(db)
         .await?;
     Ok(())
 }
@@ -343,20 +343,20 @@ async fn write(c: &Ctx, t: &mut Target, b: SaveTarget, new: bool) -> ApiResult<(
     check(c, t, secret.is_some()).await?;
     let now = now_ms();
     t.updated_at = now;
-    // Before the secret is stored, so that a name in use does not leave a credential behind.
+    // The secret and what uses it are stored together, so that nobody else's change finds it unused and removes it.
+    let mut tx = crate::db::write(&c.hub.db).await?;
     let taken: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM native_targets WHERE manager=? AND name=? AND id<>?)")
         .bind(t.manager.as_str())
         .bind(&t.name)
         .bind(&t.id)
-        .fetch_one(&c.hub.db)
+        .fetch_one(&mut *tx)
         .await?;
     if taken {
         return Err(ApiError::conflict("That name is already in use"));
     }
     if let Some(s) = secret.filter(|_| !t.local) {
-        t.credential_id = Some(insert_credential(c, &t.name, &s, b.share).await?);
+        t.credential_id = Some(insert_credential(c, &mut *tx, &t.name, &s, b.share).await?);
     }
-    let mut tx = crate::db::write(&c.hub.db).await?;
     if new {
         sqlx::query("INSERT INTO native_targets(id,manager,name,created_at,updated_at) VALUES(?,?,?,?,?)")
             .bind(&t.id)
@@ -388,8 +388,8 @@ async fn write(c: &Ctx, t: &mut Target, b: SaveTarget, new: bool) -> ApiResult<(
     if let Some(k) = key {
         trust(&mut tx, &t.id, t.host_key.as_deref().unwrap_or(""), &conn::fingerprint(&k), &c.user.username).await?;
     }
+    sweep(&mut *tx).await?;
     tx.commit().await?;
-    sweep(c).await?;
     c.hub.gateway.reload().await?;
     Ok(())
 }
@@ -428,7 +428,7 @@ async fn remove(c: Ctx, Path(id): Path<String>) -> Reply {
     let t = find(&c, &id).await?;
     native(&c).jobs.cancel_target(&id);
     sqlx::query("DELETE FROM native_targets WHERE id=?").bind(&id).execute(&c.hub.db).await?;
-    sweep(&c).await?;
+    sweep(&c.hub.db).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(t.name, json!({"ok": true})))
 }
@@ -879,7 +879,7 @@ struct NewCredential {
 }
 async fn add_credential(c: Ctx, Body(b): Body<NewCredential>) -> Reply {
     let name = credential_name(&b.name)?.to_string();
-    let id = insert_credential(&c, &name, &b.secret.secret(), true).await?;
+    let id = insert_credential(&c, &c.hub.db, &name, &b.secret.secret(), true).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(name, json!({"id": id})))
 }

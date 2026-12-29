@@ -31,3 +31,37 @@ Measure it yourself:
 ```
 cargo test --release --features test-tools --test bench -- --ignored --nocapture
 ```
+
+## SSH Manager and Windows Manager
+
+Measured on 2026-12-29 with a release build. Hub and server ran on the same machine, so add the delay of your network to each number (a wired
+network at home adds about 1 ms, Wi-Fi more). Each number includes the hub's own request, checks and history. The targets are for a wired network.
+
+**Linux** (virtual machine with 4 cores, OpenSSH, 100 runs each)
+
+| | Target | Median | 95% |
+|---|---|---|---|
+| A command (`hostname`) | under 50 ms | 10 ms | 12 ms |
+| Memory use | under 50 ms | 6 ms | 8 ms |
+| Processor, memory, disks and uptime together | under 300 ms | 218 ms | 220 ms |
+| 50 processes | | 13 ms | 16 ms |
+| A folder with 100 files | under 100 ms | 3 ms | 4 ms |
+| A text file of 100 KB | | 3 ms | 4 ms |
+| Connect, sign in and first command | | 87 ms | 94 ms |
+| For comparison: the `ssh` program, new for each command | | 231 ms | 248 ms |
+
+200 ms of the third line are the measurement itself: processor use needs two looks at the counters.
+16 commands of 200 ms sent at once took 846 ms, because 4 run at a time.
+
+| The hub itself | |
+|---|---|
+| Memory with 1 connection | 50 MB |
+| Memory with 21 connections | 55 MB |
+| Processor with 21 idle connections | 0.15 % of one core |
+
+WINDOWS_SPEED
+
+```
+cargo test --release --features test-tools --test native -- --ignored --nocapture speed
+cargo test --features test-tools --test windows -- --nocapture speed
+```

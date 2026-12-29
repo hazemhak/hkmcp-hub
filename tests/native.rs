@@ -107,6 +107,11 @@ async fn a_server_is_added_checked_and_watched() {
     }
 
     // Secrets never come back, and are encrypted on disk.
+    // Several people adding servers at the same moment do not lose each other's credentials.
+    let all = futures::future::join_all((0..12).map(|i| add(&hub, sshd.target("ssh", &format!("many {i}")), json!({})))).await;
+    for id in &all {
+        assert_eq!(hub.admin.call(Method::DELETE, &format!("/native/targets/{id}"), None).await.0, 200);
+    }
     let secret = sshd.key("user");
     let line = secret.lines().nth(1).unwrap();
     for p in [format!("/native/targets/{id}"), "/native/targets".into(), "/native/credentials".into(), "/config/export".into(), "/native/activity".into()] {
@@ -640,6 +645,28 @@ async fn powershell_sessions() {
     assert!(c["connections"][0]["powershell_sessions"].as_u64().unwrap() >= 1, "{c}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_moves_the_servers() {
+    let (mut hub, sshd) = (TestHub::new().await, Sshd::new());
+    manager_on(&hub, "ssh").await;
+    let id = add(&hub, sshd.target("ssh", "box"), json!({"rule": {"profile": "operator"}})).await;
+    let b = hub.admin.post("/backups", json!({"passphrase": "correct horse battery"})).await;
+    let file = hub.admin.http.get(format!("{}/api/v1/backups/{}", hub.base(), b["name"].as_str().unwrap())).send().await.unwrap().bytes().await.unwrap();
+    let other = TestHub::new().await;
+    let up = other.admin.http.post(format!("{}/api/v1/backup-upload", other.base())).header("x-csrf-token", &other.admin.csrf).body(file).send().await.unwrap();
+    let name = up.json::<Value>().await.unwrap()["name"].as_str().unwrap().to_string();
+    other.admin.post(&format!("/backups/{name}/restore"), json!({"passphrase": "correct horse battery"})).await;
+    // The restored hub takes over the first one's port once it is free.
+    hub.proc = None;
+    let base = hub.admin.base.clone();
+    wait_healthy(&base).await;
+    let u = User::login(&base, "admin", PASSWORD).await;
+    let t = u.get(&format!("/native/targets/{id}")).await;
+    assert_eq!((t["profile"].as_str(), t["fingerprint"].as_str()), (Some("operator"), Some(sshd.fingerprint().as_str())), "{t}");
+    let (s, v) = try_run(&u, "ssh_execute", json!({"server_id": id, "command": "echo moved"})).await;
+    assert_eq!((s.as_u16(), v["stdout"].as_str()), (200, Some("moved\n")), "{v}");
+}
+
 fn at(v: &mut [Duration], p: f64) -> f64 {
     v.sort_unstable();
     v[((v.len() - 1) as f64 * p) as usize].as_secs_f64() * 1000.0
@@ -694,7 +721,7 @@ async fn speed() {
     let folder = many.path().display().to_string();
     for (op, p) in [
         ("ssh_execute", json!({"command": "hostname"})),
-        ("ssh_uptime", json!({})),
+        ("ssh_memory_usage", json!({})),
         ("ssh_system_status", json!({})),
         ("ssh_list_processes", json!({"limit": 50})),
         ("ssh_list_directory", json!({"path": folder})),
@@ -702,10 +729,6 @@ async fn speed() {
     ] {
         let mut p = p;
         p["server_id"] = json!(id);
-        if try_run(&hub.admin, op, p.clone()).await.0 != 200 {
-            println!("{op}: not measured");
-            continue;
-        }
         let mut v = vec![];
         for _ in 0..100 {
             let t = Instant::now();

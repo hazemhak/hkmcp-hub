@@ -155,7 +155,7 @@ function ToolSettings({ manager }: { manager: Manager }) {
 
 type Client = { id: string; name: string; kind: "key" | "app" | "playground" | "gone"; user: string; limited: boolean; mode: string; rule: Rule; targets: string[] | null };
 
-function ClientDialog({ manager, client: c, onClose }: { manager: Manager; client: Client; onClose: () => void }) {
+function ClientDialog({ client: c, onClose }: { client: Client; onClose: () => void }) {
   const { t } = useI18n();
   const { run, busy } = useAction();
   const targets = useApi<Target[]>("/native/targets").data ?? [];
@@ -211,7 +211,7 @@ function ClientDialog({ manager, client: c, onClose }: { manager: Manager; clien
           )}
           <div>
             <h3 className="mb-2 text-sm font-semibold">{t("Permissions")}</h3>
-            <RuleEditor manager={rule.profile === "custom" ? undefined : manager} kind="client" value={rule} onChange={setRule} />
+            <RuleEditor kind="client" value={rule} onChange={setRule} />
           </div>
         </div>
       </SheetContent>
@@ -219,7 +219,7 @@ function ClientDialog({ manager, client: c, onClose }: { manager: Manager; clien
   );
 }
 
-function Clients({ manager }: { manager: Manager }) {
+function Clients() {
   const { t } = useI18n();
   const q = useApi<Client[]>("/native/clients");
   const [open, setOpen] = useState<Client | null>(null);
@@ -254,7 +254,7 @@ function Clients({ manager }: { manager: Manager }) {
           />
         )}
       </Loaded>
-      {open && <ClientDialog manager={manager} client={open} onClose={() => setOpen(null)} />}
+      {open && <ClientDialog client={open} onClose={() => setOpen(null)} />}
     </Card>
   );
 }
@@ -553,7 +553,7 @@ export function NativeSettings({ manager, section, onSection }: { manager: Manag
   const all: [string, string, ReactNode][] = [
     ["limits", t("Connections and limits"), <Limits />],
     ["tools", t("Tools for AI apps"), <ToolSettings manager={manager} />],
-    ["clients", t("Apps and keys"), <Clients manager={manager} />],
+    ["clients", t("Apps and keys"), <Clients />],
     ["credentials", t("Credentials"), <Credentials />],
     ["groups", t("Groups"), <Groups manager={manager} />],
     ["presets", t("Prepared commands"), <Presets manager={manager} />],
