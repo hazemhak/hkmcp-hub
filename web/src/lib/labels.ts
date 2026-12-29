@@ -12,6 +12,8 @@ export const categories: Record<string, string> = {
   "data-analytics": mark("Data and analytics"),
   productivity: mark("Productivity"),
   "sales-marketing": mark("Sales and marketing"),
+  "shops-shipping": mark("Shops and shipping"),
+  "sport-travel": mark("Sport and travel"),
   "commerce-travel": mark("Shopping and travel"),
   "ai-memory": mark("AI and memory"),
   security: mark("Security"),

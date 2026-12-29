@@ -922,6 +922,8 @@ export const ar: Record<string, string> = {
   "Copy the whole address from the address bar of that page and paste it here within ten minutes.": "انسخ العنوان كاملًا من شريط العنوان في تلك الصفحة والصقه هنا خلال عشر دقائق.",
   "Address of the page": "عنوان الصفحة",
   "Sales and marketing": "المبيعات والتسويق",
+  "Shops and shipping": "المتاجر والشحن",
+  "Sport and travel": "الرياضة والسفر",
   "added a service from the library": "أضاف خدمة من المكتبة",
   "United States": "الولايات المتحدة",
   "European Union": "الاتحاد الأوروبي",

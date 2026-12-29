@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.0
+
+- Services Library: 235 entries. The 136 new ones include Trello, Basecamp, DeepL, IFTTT, SurveyMonkey, Hostinger, DigitalOcean, Mailchimp, Shopify, ElevenLabs, Strava and Sonos
+- Two new categories: *Shops and shipping*, and *Sport and travel*
+- Six of the new services (ElevenLabs, Xero, Shopify, MongoDB Atlas, PagerDuty and ShipHero) only work when the hub has a public https address. The library says so
+
 ## 0.4.0
 
 - **System Updates** takes new versions from the latest GitHub release, also from a private repository with a read-only token
