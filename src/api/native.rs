@@ -70,6 +70,9 @@ pub fn routes(a: &mut Api) {
 
 type Reply = ApiResult<Response>;
 
+fn said(e: crate::error::anyhow_lite::Error) -> ApiError {
+    ApiError::bad(e.to_string())
+}
 fn native(c: &Ctx) -> &Arc<Native> {
     &c.hub.gateway.shared.native
 }
@@ -274,7 +277,7 @@ impl SaveTarget {
 
 /// Checks what only makes sense together, and that a stored credential is of the right kind.
 async fn check(c: &Ctx, t: &Target, has_secret: bool) -> ApiResult<()> {
-    t.validate()?;
+    t.validate().map_err(said)?;
     if t.config.elevation == crate::native::Elevation::SudoPassword && t.auth != AuthKind::Password {
         return Err(ApiError::bad("sudo with the account's password needs a server that signs in with that password. Choose sudo without a password instead."));
     }
@@ -539,7 +542,7 @@ async fn permissions(c: Ctx, Path(id): Path<String>, Body(b): Body<Permissions>)
     if let Some(p) = b.allowed_paths {
         t.config.allowed_paths = p;
     }
-    t.validate()?;
+    t.validate().map_err(said)?;
     sqlx::query("UPDATE native_targets SET rule=?,config=?,updated_at=? WHERE id=?")
         .bind(serde_json::to_string(&t.rule)?)
         .bind(serde_json::to_string(&t.config)?)
@@ -955,7 +958,7 @@ struct SaveGroup {
 }
 impl SaveGroup {
     fn check(&self) -> ApiResult<&str> {
-        self.rule.validate()?;
+        self.rule.validate().map_err(said)?;
         if !policy::fits(&self.rule, self.manager) {
             return Err(ApiError::bad("These permissions belong to the other manager"));
         }
@@ -1050,7 +1053,7 @@ async fn save_client(c: Ctx, Body(b): Body<SaveClient>) -> Reply {
     if !(b.id.starts_with("key:") || b.id.starts_with("app:")) || b.id.len() > 300 {
         return Err(ApiError::bad("This is not an API key or an app"));
     }
-    b.rule.validate()?;
+    b.rule.validate().map_err(said)?;
     if !b.rule.auto.is_empty() || !b.rule.approve.is_empty() {
         return Err(ApiError::bad("Approvals are set on servers and groups, not on clients"));
     }

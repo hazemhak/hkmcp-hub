@@ -40,16 +40,23 @@ fn body(script: &str, vars: &[(&str, &str)]) -> String {
     s + "main() {\n" + script + "\n}\nmain </dev/null\nexit $?\n"
 }
 
+/// Runs a command that stops when the hub closes its input. OpenSSH itself lets commands run on after their connection is
+/// gone, and refuses to pass signals to them when root is signed in. `timeout` reaches the command's children too.
+fn guarded(code: &str, shell: &str, timeout: Duration) -> String {
+    format!(
+        "{{ exec 3<&0\nC={}\nif command -v timeout >/dev/null 2>&1; then timeout -k 5 {} {shell} -c \"$C\" </dev/null 3<&- & else {shell} -c \"$C\" </dev/null 3<&- & fi\np=$!\n\
+         ( read x <&3; kill -TERM $p ) >/dev/null 2>&1 & w=$!\nexec 3<&-\nwait $p; r=$?\nkill $w 2>/dev/null\nexit $r; }}\n",
+        quote(code),
+        // The hub ends it first. This is for a hub that cannot.
+        timeout.as_secs() + 10
+    )
+}
+
 impl Native {
-    /// A command as root, if the server is set up for it. It stops when the hub closes its input.
+    /// A command as root, if the server is set up for it.
     pub async fn elevated(&self, h: &Host, code: &str, timeout: Duration) -> Result<Ready, Fail> {
         let t = h.target.load_full();
-        let inner = format!(
-            "{{ exec 3<&0\nC={}\nif command -v timeout >/dev/null 2>&1; then timeout -k 5 {} /bin/sh -c \"$C\" </dev/null 3<&- & else /bin/sh -c \"$C\" </dev/null 3<&- & fi\np=$!\n\
-             ( read x <&3; kill -TERM $p ) >/dev/null 2>&1 & w=$!\nexec 3<&-\nwait $p; r=$?\nkill $w 2>/dev/null\nexit $r; }}\n",
-            quote(code),
-            timeout.as_secs().max(1)
-        );
+        let inner = guarded(code, "/bin/sh", timeout);
         Ok(match t.config.elevation {
             Elevation::None => Ready { command: "/bin/sh -s".into(), gate: None, stdin: inner.into_bytes(), hold: true },
             Elevation::Sudo => Ready { command: "sudo -n /bin/sh -s".into(), gate: None, stdin: inner.into_bytes(), hold: true },
@@ -695,7 +702,8 @@ pub async fn command(ctx: &Ctx<'_>, code: &str, dir: &str, sudo: bool, vars: &[(
     let dir = if dir.is_empty() { ctx.h.target.load().config.default_dir.clone() } else { dir.to_string() };
     let full = format!("{sets}{}{code}", files::cd(&dir)?);
     if !sudo {
-        return Ok(Ready { command: full, gate: None, stdin: vec![], hold: false });
+        let stdin = guarded(&full, "\"${SHELL:-/bin/sh}\"", ctx.timeout).into_bytes();
+        return Ok(Ready { command: "/bin/sh -s".into(), gate: None, stdin, hold: true });
     }
     if ctx.h.target.load().config.elevation == Elevation::None {
         return Err(Fail::new("not_allowed", "sudo is not allowed on this server. An administrator can allow it in the server's settings."));

@@ -664,6 +664,7 @@ impl Native {
             }
             (_, "job_start") => {
                 let timeout = Duration::from_secs(a.get("timeout_secs").and_then(Value::as_u64).unwrap_or(86_400));
+                let ctx = Ctx { timeout, ..ctx };
                 let what = if m == Manager::Ssh {
                     jobs::What::Posix(posix::command(&ctx, &code, dir, false, &[]).await?)
                 } else {

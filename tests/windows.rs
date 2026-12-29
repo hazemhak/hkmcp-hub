@@ -1,0 +1,204 @@
+//! The Windows Manager on a real Windows computer: this one, first through Windows itself and then over SSH.
+//! What changes the computer uses a program, a task and a folder of its own, and only runs on GitHub's throwaway machines.
+#![cfg(windows)]
+mod common;
+use common::*;
+use reqwest::Method;
+use serde_json::{Value, json};
+use std::time::{Duration, Instant};
+
+async fn try_run(hub: &TestHub, op: &str, id: &str, params: Value) -> Result<Value, Value> {
+    let mut p = json!({"computer_id": id});
+    p.as_object_mut().unwrap().extend(params.as_object().cloned().unwrap());
+    let t = Instant::now();
+    let (s, v) = hub.admin.call(Method::POST, "/native/run", Some(json!({"op": op, "params": p, "confirm": true}))).await;
+    let short: String = v.to_string().chars().take(400).collect();
+    println!("{:>6} ms  {op}  {short}", t.elapsed().as_millis());
+    if s == 200 { Ok(v) } else { Err(v["error"].clone()) }
+}
+async fn run(hub: &TestHub, op: &str, id: &str, params: Value) -> Value {
+    try_run(hub, op, id, params).await.unwrap_or_else(|e| panic!("{op}: {e}"))
+}
+fn list<'a>(v: &'a Value, k: &str) -> &'a Vec<Value> {
+    v[k].as_array().unwrap_or_else(|| panic!("no {k} in {v}"))
+}
+
+async fn everything(hub: &TestHub, id: &str) {
+    run(hub, "windows_connect", id, json!({})).await;
+    let v = hub.admin.get(&format!("/native/targets/{id}")).await;
+    let f = &v["facts"];
+    println!("{f:#}\nlimits: {}", v["limits"]);
+    assert!(f["os"].as_str().is_some_and(|o| o.contains("Windows")) && f["build"].as_str().is_some_and(|b| b.contains('.')), "{f}");
+    assert!(f["memory"].as_u64().unwrap() > 1 << 30 && f["powershell"].is_string(), "{f}");
+    let v = run(hub, "windows_system_status", id, json!({})).await;
+    assert!(
+        v["memory"]["percent"].as_f64().unwrap() > 0.0
+            && v["cpu"]["percent"].is_number()
+            && !list(&v, "disks").is_empty()
+            && v["uptime"]["seconds"].as_i64().unwrap() > 0,
+        "{v}"
+    );
+    for op in [
+        "windows_system_info",
+        "windows_cpu_usage",
+        "windows_memory_usage",
+        "windows_disk_usage",
+        "windows_gpu_info",
+        "windows_uptime",
+        "windows_pending_reboot",
+        "windows_update_history",
+    ] {
+        run(hub, op, id, json!({})).await;
+    }
+    assert!(!list(&run(hub, "windows_network_info", id, json!({})).await, "adapters").is_empty());
+    let v = run(hub, "windows_list_processes", id, json!({"sort": "memory", "limit": 5})).await;
+    let p = &list(&v, "processes")[0];
+    run(hub, "windows_process_info", id, json!({"pid": p["pid"]})).await;
+    let v = run(hub, "windows_list_services", id, json!({"filter": "EventLog"})).await;
+    assert!(list(&v, "services").iter().any(|s| s["name"] == "EventLog" && s["state"] == "running"), "{v}");
+    assert_eq!(run(hub, "windows_service_info", id, json!({"service": "EventLog"})).await["state"], "running");
+    assert!(run(hub, "windows_list_applications", id, json!({})).await["total"].as_u64().unwrap() > 3);
+    let v = run(hub, "windows_event_logs", id, json!({"log": "System", "limit": 5})).await;
+    assert!(!list(&v, "events").is_empty(), "{v}");
+    run(hub, "windows_recent_errors", id, json!({})).await;
+    let v = run(hub, "windows_list_tasks", id, json!({})).await;
+    let t = &list(&v, "tasks")[0];
+    run(hub, "windows_task_info", id, json!({"task": t["path"]})).await;
+    // What Windows depends on is refused even for administrators.
+    let v = run(hub, "windows_list_processes", id, json!({"filter": "lsass"})).await;
+    let e = try_run(hub, "windows_stop_process", id, json!({"pid": list(&v, "processes")[0]["pid"], "name": "lsass"})).await.unwrap_err();
+    assert_eq!(e["code"], "refused_critical", "{e}");
+    let e = try_run(hub, "windows_service_info", id, json!({"service": "no-such-service"})).await.unwrap_err();
+    assert_eq!(e["code"], "not_found", "{e}");
+
+    // PowerShell.
+    let ps = async |c: &str| run(hub, "windows_powershell", id, json!({"command": c})).await;
+    let v = ps("Write-Output 'héllo مرحبا'; Write-Host h; Write-Warning w; cmd /c 'echo c & exit 5'").await;
+    assert_eq!(v["exit_code"], 5, "{v}");
+    assert!(v["stdout"].as_str().unwrap().contains("héllo مرحبا") && v["stderr"].as_str().unwrap().contains("WARNING: w"), "{v}");
+    let pid = ps("$x = 1; $PID").await["stdout"].clone();
+    let v = ps("\"$x\"; $PID").await;
+    assert_eq!(v["stdout"].as_str().unwrap().trim(), pid.as_str().unwrap().trim(), "the session was not reused, or kept a variable: {v}");
+    let v = run(hub, "windows_powershell", id, json!({"command": "Get-Service EventLog | Select-Object Name, Status", "json": true})).await;
+    assert_eq!(v["result"]["Name"], "EventLog", "{v}");
+    let t = Instant::now();
+    let v = run(hub, "windows_powershell", id, json!({"command": "ping -n 60 127.0.0.1", "timeout_secs": 2})).await;
+    assert!(v["timed_out"] == true && t.elapsed() < Duration::from_secs(20), "{v}");
+    let v = ps("(Get-Process ping -ErrorAction SilentlyContinue | Measure-Object).Count").await;
+    println!("ping processes after the time limit: {}", v["stdout"]);
+
+    // Files.
+    let dir = tempfile::tempdir().unwrap();
+    let d = std::path::absolute(dir.path()).unwrap().display().to_string();
+    let drives = run(hub, "windows_list_drives", id, json!({})).await;
+    assert!(list(&drives, "drives").iter().any(|x| x["name"].as_str().is_some_and(|n| n.starts_with("C:"))), "{drives}");
+    let file = format!("{d}\\ملف 'x' [1] 文件.txt");
+    run(hub, "windows_write_file", id, json!({"path": file, "content": "one\r\n"})).await;
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\r\n");
+    assert_eq!(run(hub, "windows_read_file", id, json!({"path": file})).await["content"], "one\r\n");
+    assert_eq!(try_run(hub, "windows_write_file", id, json!({"path": file, "content": "two"})).await.unwrap_err()["code"], "exists");
+    let v = run(hub, "windows_write_file", id, json!({"path": file, "content": "two", "overwrite": true, "backup": true})).await;
+    assert_eq!(std::fs::read_to_string(v["backup"].as_str().unwrap()).unwrap(), "one\r\n");
+    let v = run(hub, "windows_list_directory", id, json!({"path": d})).await;
+    assert_eq!(v["total"], 2, "{v}");
+    run(hub, "windows_create_directory", id, json!({"path": format!("{d}\\a\\b")})).await;
+    run(hub, "windows_copy", id, json!({"path": file, "to": format!("{d}\\a\\c.txt")})).await;
+    run(hub, "windows_move", id, json!({"path": format!("{d}\\a\\c.txt"), "to": format!("{d}\\a\\b\\d.txt")})).await;
+    run(hub, "windows_rename", id, json!({"path": format!("{d}\\a\\b\\d.txt"), "name": "e.txt"})).await;
+    let v = run(hub, "windows_search_files", id, json!({"path": d, "name": "E.TXT"})).await;
+    assert_eq!(list(&v, "entries").len(), 1, "{v}");
+    assert_eq!(run(hub, "windows_file_info", id, json!({"path": format!("{d}\\a\\b\\e.txt")})).await["size"], 3);
+    assert_eq!(try_run(hub, "windows_read_file", id, json!({"path": format!("{d}\\none.txt")})).await.unwrap_err()["code"], "not_found");
+    assert_eq!(try_run(hub, "windows_delete_file", id, json!({"path": format!("{d}\\a")})).await.unwrap_err()["code"], "not_empty");
+    run(hub, "windows_delete_file", id, json!({"path": format!("{d}\\a"), "recursive": true})).await;
+    assert!(!std::path::Path::new(&d).join("a").exists());
+    // Streams both ways.
+    let big: Vec<u8> = (0..5_000_001u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    let at = |k: &str| {
+        format!(
+            "{}/api/v1/native/targets/{id}/{k}?path={}",
+            hub.base(),
+            percent_encoding::utf8_percent_encode(&format!("{d}\\big.bin"), percent_encoding::NON_ALPHANUMERIC)
+        )
+    };
+    let r = hub.admin.http.post(at("upload")).header("x-csrf-token", &hub.admin.csrf).body(big.clone()).send().await.unwrap();
+    assert_eq!(r.status(), 200, "{}", r.text().await.unwrap());
+    assert!(std::fs::read(format!("{d}\\big.bin")).unwrap() == big);
+    assert!(hub.admin.http.get(at("download")).send().await.unwrap().bytes().await.unwrap() == big);
+    // Short names, streams and device names are other ways to the same or to worse places.
+    for bad in ["C:\\PROGRA~1", "C:\\x.txt:hidden", "\\\\.\\C:", "C:\\a\\..\\b", "relative.txt"] {
+        let e = try_run(hub, "windows_file_info", id, json!({"path": bad})).await;
+        println!("{bad}: {e:?}");
+    }
+    let (s, v) =
+        hub.admin.call(Method::POST, &format!("/native/targets/{id}/permissions"), Some(json!({"rule": {"profile": "operator"}, "allowed_paths": [d]}))).await;
+    assert_eq!(s, 200, "{v}");
+    let c = hub.mcp("", &hub.key(json!({"name": format!("k{id}")})).await).await;
+    let ask = async |p: &str| say(&c, "windows_files", json!({"action": "info", "computer_id": id, "path": p})).await;
+    std::os::windows::fs::symlink_dir("C:\\Windows", format!("{d}\\out")).unwrap();
+    assert!(!ask(&format!("{d}\\big.bin")).await.contains("\"error\""));
+    for p in ["C:\\Windows\\win.ini".to_string(), format!("{d}\\out\\win.ini"), format!("{d}x")] {
+        assert!(ask(&p).await.contains("\"outside\""), "{p}: {}", ask(&p).await);
+    }
+
+    if std::env::var("GITHUB_ACTIONS").is_err() {
+        return;
+    }
+    // A program of our own is started and stopped, and so is a task.
+    let ping = "C:\\Windows\\System32\\PING.EXE";
+    let v = run(hub, "windows_start_application", id, json!({"path": ping, "arguments": ["-n", "600", "127.0.0.1"]})).await;
+    let e = try_run(hub, "windows_stop_process", id, json!({"pid": v["pid"], "name": "notepad"})).await.unwrap_err();
+    assert_eq!(e["code"], "changed", "{e}");
+    run(hub, "windows_stop_process", id, json!({"pid": v["pid"], "name": "PING"})).await;
+    let task = format!("hub-test-{}", &id[..8]);
+    run(hub, "windows_powershell", id, json!({"command": format!("schtasks /create /tn {task} /sc once /st 00:00 /tr 'cmd /c exit 0' /f")})).await;
+    let path = format!("\\{task}");
+    run(hub, "windows_task_action", id, json!({"task": path, "action": "disable"})).await;
+    assert_eq!(run(hub, "windows_task_info", id, json!({"task": path})).await["enabled"], false);
+    run(hub, "windows_task_action", id, json!({"task": path, "action": "enable"})).await;
+    run(hub, "windows_task_action", id, json!({"task": path, "action": "run"})).await;
+    run(hub, "windows_powershell", id, json!({"command": format!("schtasks /delete /tn {task} /f")})).await;
+    // The print spooler is not needed on a build machine.
+    if run(hub, "windows_service_info", id, json!({"service": "Spooler"})).await["state"] == "running" {
+        run(hub, "windows_service_action", id, json!({"service": "Spooler", "action": "restart"})).await;
+        assert_eq!(run(hub, "windows_service_action", id, json!({"service": "Spooler", "action": "stop"})).await["state"], "stopped");
+        run(hub, "windows_set_service_startup", id, json!({"service": "Spooler", "startup": "manual"})).await;
+        assert_eq!(run(hub, "windows_service_info", id, json!({"service": "Spooler"})).await["startup"], "manual");
+    }
+    // These depend on what the machine has and on Microsoft's servers, so any clear answer will do.
+    for op in ["windows_check_app_updates", "windows_check_updates"] {
+        if let Err(e) = try_run(hub, op, id, json!({})).await {
+            assert_ne!(e["code"], "internal", "{op}: {e}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn this_computer() {
+    let hub = TestHub::new().await;
+    hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
+    let t = json!({"manager": "windows", "name": "here", "local": true});
+    hub.admin.post("/native/test", t.clone()).await;
+    let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+    everything(&hub, &id).await;
+}
+
+/// Over SSH, where the machine has been prepared: HKMCP_TEST_WINSSH_KEY names a private key that may sign in.
+#[tokio::test(flavor = "multi_thread")]
+async fn over_ssh() {
+    let Ok(key) = std::env::var("HKMCP_TEST_WINSSH_KEY") else {
+        eprintln!("skipped: HKMCP_TEST_WINSSH_KEY is not set");
+        return;
+    };
+    let hub = TestHub::new().await;
+    hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
+    let mut t = json!({"manager": "windows", "name": "there", "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
+        "secret": {"key": std::fs::read_to_string(key).unwrap()}});
+    let (_, v) = hub.admin.call(Method::POST, "/native/test", Some(t.clone())).await;
+    assert_eq!(v["error"]["code"], "host_key_unknown", "{v}");
+    t["host_key"] = v["error"]["key"].clone();
+    let v = hub.admin.post("/native/test", t.clone()).await;
+    println!("{v:#}");
+    let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+    everything(&hub, &id).await;
+}

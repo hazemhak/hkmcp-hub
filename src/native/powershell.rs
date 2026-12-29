@@ -122,7 +122,13 @@ fn failure(f: &Value) -> Fail {
     if denied {
         return Fail::new("permission_denied", format!("Windows refused this: {msg} The account the hub signs in with needs more rights for it."));
     }
-    Fail::new("failed", msg)
+    let code = match hr {
+        0x8007_0002 | 0x8007_0003 => "not_found",
+        0x8007_0050 | 0x8007_00b7 => "exists",
+        0x8007_0091 => "not_empty",
+        _ => "failed",
+    };
+    Fail::new(code, msg)
 }
 
 impl Native {

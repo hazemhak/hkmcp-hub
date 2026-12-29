@@ -497,17 +497,6 @@ impl Files<'_> {
         Ok(json!({"path": p}))
     }
 
-    fn guard_system(&self, p: &str) -> Result<(), Fail> {
-        let m = self.m();
-        let (dir, name) = split(m, p);
-        let top = is_root(m, p)
-            || (is_root(m, &dir) && if m == Manager::Ssh { SYSTEM.contains(&name.as_str()) } else { WIN_SYSTEM.iter().any(|s| s.eq_ignore_ascii_case(&name)) });
-        if top {
-            return Err(Fail::new("refused_critical", format!("{p} belongs to the operating system, so it is not changed as a whole.")));
-        }
-        Ok(())
-    }
-
     pub async fn rename(&self, p: &str, name: &str) -> Result<Value, Fail> {
         let m = self.m();
         name_only(m, name)?;
@@ -527,7 +516,7 @@ impl Files<'_> {
     async fn shift(&self, what: &str, from: &str, to: &str, overwrite: bool) -> Result<Value, Fail> {
         let m = self.m();
         if what == "move" {
-            self.guard_system(from)?;
+            guard_system(self.m(), from)?;
         }
         if within(m, from, to) {
             return Err(Fail::invalid("a folder cannot go into itself"));
@@ -551,7 +540,7 @@ impl Files<'_> {
 
     pub async fn delete(&self, p: &str, recursive: bool) -> Result<Value, Fail> {
         let p = self.resolve(p, Use::Entry).await?;
-        self.guard_system(&p)?;
+        guard_system(self.m(), &p)?;
         let m = self.m();
         for r in &self.h.target.load().config.allowed_paths {
             if parse(m, r)? == p {
@@ -586,8 +575,10 @@ impl Files<'_> {
         }
         // Brackets and backslashes would be patterns too.
         let pattern: String = pattern.chars().flat_map(|c| if matches!(c, '[' | ']' | '\\') { vec!['\\', c] } else { vec![c] }).collect();
-        let script = "find \"$P\" -iname \"$N\" -print 2>/dev/null | head -n \"$L\"; :";
-        let out = self.sh(script, &[("P", &p), ("N", &pattern), ("L", &(limit + 1).to_string())], "search").await?;
+        let script = "T=; command -v timeout >/dev/null 2>&1 && T=\"timeout $S\"\n$T find \"$P\" -iname \"$N\" -print 2>/dev/null | head -n \"$L\"; :";
+        let out = self
+            .sh(script, &[("P", &p), ("N", &pattern), ("L", &(limit + 1).to_string()), ("S", &self.timeout.as_secs().max(1).to_string())], "search")
+            .await?;
         let text = String::from_utf8_lossy(&out).into_owned();
         let mut found: Vec<&str> = text.lines().filter(|l| *l != p).collect();
         let more = found.len() > limit;
@@ -685,7 +676,7 @@ fn kind(a: &russh_sftp::protocol::FileAttributes) -> &'static str {
 fn entry(name: &str, a: &russh_sftp::protocol::FileAttributes) -> Value {
     json!({
         "name": name, "kind": kind(a), "size": a.size, "modified": a.mtime.map(|t| i64::from(t) * 1000),
-        "mode": a.permissions.map(|p| mode_text(p)), "octal": a.permissions.map(|p| format!("{:04o}", p & 0o7777)),
+        "mode": a.permissions.map(mode_text), "octal": a.permissions.map(|p| format!("{:04o}", p & 0o7777)),
         "uid": a.uid, "gid": a.gid, "hidden": name.starts_with('.'),
     })
 }
@@ -713,6 +704,17 @@ pub fn cd(dir: &str) -> Result<String, Fail> {
         Some(r) => format!("cd ~{} || exit 1\n", quote(r)),
         None => format!("cd {} || exit 1\n", quote(&d)),
     })
+}
+
+/// Refuses to move or delete what the operating system stands on.
+fn guard_system(m: Manager, p: &str) -> Result<(), Fail> {
+    let (dir, name) = split(m, p);
+    let top = is_root(m, p)
+        || (is_root(m, &dir) && if m == Manager::Ssh { SYSTEM.contains(&name.as_str()) } else { WIN_SYSTEM.iter().any(|s| s.eq_ignore_ascii_case(&name)) });
+    if top {
+        return Err(Fail::new("refused_critical", format!("{p} belongs to the operating system, so it is not changed as a whole.")));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -773,5 +775,17 @@ mod tests {
         assert_eq!((mode_text(0o755), mode_text(0o4640), mode_text(0o1777)), ("rwxr-xr-x".into(), "rwSr-----".into(), "rwxrwxrwt".into()));
         assert_eq!(cd("/a'b").unwrap(), "cd '/a'\\''b' || exit 1\n");
         assert!(cd("rel").is_err());
+    }
+
+    // Checked here and not on a server, so that a mistake costs nothing.
+    #[test]
+    fn system_folders_are_refused() {
+        for p in ["/", "/etc", "/usr", "/home", "/var"] {
+            assert_eq!(guard_system(Manager::Ssh, p).unwrap_err().code, "refused_critical", "{p}");
+        }
+        for p in ["C:\\", "C:\\Windows", "c:\\users", "D:\\"] {
+            assert_eq!(guard_system(Manager::Windows, p).unwrap_err().code, "refused_critical", "{p}");
+        }
+        assert!(guard_system(Manager::Ssh, "/home/me/old").is_ok() && guard_system(Manager::Windows, "C:\\Users\\me\\old").is_ok());
     }
 }

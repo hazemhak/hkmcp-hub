@@ -130,6 +130,12 @@ required-features = ["test-tools"]
 name = "operations"
 required-features = ["test-tools"]
 [[test]]
+name = "native"
+required-features = ["test-tools"]
+[[test]]
+name = "windows"
+required-features = ["test-tools"]
+[[test]]
 name = "bench"
 required-features = ["test-tools"]
 
