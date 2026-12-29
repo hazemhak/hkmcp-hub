@@ -42,10 +42,10 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 |---|---|---|
 | Linux servers | 8 tests against real OpenSSH servers in throwaway folders: two servers at once, own ports, RSA and Ed25519 keys with and without passphrase, wrong credentials, unknown and changed fingerprints, shared connections, a server that goes away and comes back, limits, time limits, cancelled commands and jobs, files with links that lead outside, odd names and Unicode, a small Ubuntu package installed and removed, profiles, approvals and their reuse, Compact and Full Mode, backup moved to another hub. On x64 and ARM64 | Pass |
 | Passwords and sudo | A test SSH server that asks for a password, and a stand-in for `sudo` | Pass |
-| Windows | WINDOWS_RESULT |
+| Windows | Windows Server 2022, as the hub's own computer and over its OpenSSH Server with a key, with PowerShell 5.1 and 7: status, processes, services, applications, event logs, scheduled tasks, files with Unicode names, a 5 MB file both ways, time limits, a small program and a task made and removed, a service stopped and set, protected processes refused. Also the pages in a real browser | Pass |
 | Dashboard | Real browser: a server added with its fingerprint check, files made, edited, sent, fetched, renamed and deleted, a command, and an app's command that ran only after approval. Every page in light, dark, English, Arabic and phone size | Pass |
 | Update of an existing hub | A hub made with the released 0.6.0 program, then started with this version: settings, servers, tools, endpoints and keys the same, database copied first | Pass |
-| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#ssh-manager-and-windows-manager) | Targets met on one machine |
+| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#ssh-manager-and-windows-manager) | Targets met on test machines, except the combined Windows status over SSH (315 ms, target 300) |
 
 ## Not tested
 

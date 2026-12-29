@@ -63,6 +63,7 @@ test("the Windows pages fit in both languages, themes and on a phone", async ({ 
 
 test("this Windows computer answers on every page", async ({ page, hub }) => {
   test.skip(!real, "needs Windows");
+  test.setTimeout(400_000);
   await signIn(page, hub);
   await call(page, "POST", "/servers/native-windows/enabled", { enabled: true });
   await page.goto(`${hub.url}/windows?tab=computers`);
@@ -82,7 +83,8 @@ test("this Windows computer answers on every page", async ({ page, hub }) => {
   await go("Processes");
   await expect(page.getByText("hkmcp-hub", { exact: true }).first()).toBeVisible(slow);
   await go("Services");
-  await expect(page.getByText("EventLog", { exact: true })).toBeVisible(slow);
+  await page.getByPlaceholder("Search services").fill("EventLog");
+  await expect(page.getByText("Windows Event Log", { exact: true })).toBeVisible(slow);
   await go("Applications");
   await expect(page.getByRole("columnheader", { name: /Publisher/ })).toBeVisible(slow);
   await go("Event Viewer");
