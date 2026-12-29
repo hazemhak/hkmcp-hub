@@ -17,7 +17,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY src/ src/
 COPY migrations/ migrations/
-COPY packaging/hkmcp-hub.service packaging/
+COPY packaging/ packaging/
 COPY tests/ tests/
 COPY --from=web /src/web/dist web/dist
 ARG TARGETARCH
