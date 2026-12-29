@@ -5,7 +5,16 @@ $ProgressPreference = 'SilentlyContinue'
 $utf8 = New-Object Text.UTF8Encoding $false
 try { [Console]::OutputEncoding = $utf8 } catch { }
 $OutputEncoding = $utf8
-$in = New-Object IO.StreamReader ([Console]::OpenStandardInput()), $utf8, $false, 65536
+$in = [Console]::OpenStandardInput()
+if ($PSVersionTable.PSEdition -ne 'Core') {
+    # Windows' SSH server hands over an asynchronous pipe. The console stream of .NET Framework gets one line out of it and
+    # then waits forever, so the same handle is read the asynchronous way.
+    try {
+        $handle = $in.GetType().GetField('_handle', [Reflection.BindingFlags]'NonPublic, Instance').GetValue($in)
+        $in = New-Object IO.FileStream $handle, ([IO.FileAccess]::Read), 65536, $true
+    } catch { }
+}
+$in = New-Object IO.StreamReader $in, $utf8, $false, 65536
 $out = New-Object IO.StreamWriter ([Console]::OpenStandardOutput()), $utf8, 65536
 [Console]::SetOut([IO.TextWriter]::Null)
 function Say($kind, $value) {
