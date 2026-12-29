@@ -11,13 +11,15 @@ pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: String,
+    /// More about the error, for programs. Shown next to the code.
+    pub data: Option<serde_json::Value>,
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
 impl ApiError {
     pub fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
-        Self { status, code, message: message.into() }
+        Self { status, code, message: message.into(), data: None }
     }
     pub fn bad(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, "invalid_request", message)
@@ -52,7 +54,11 @@ impl std::error::Error for ApiError {}
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(json!({"error": {"code": self.code, "message": self.message}}))).into_response()
+        let mut e = json!({"code": self.code, "message": self.message});
+        if let (Some(serde_json::Value::Object(d)), Some(e)) = (self.data, e.as_object_mut()) {
+            e.extend(d);
+        }
+        (self.status, Json(json!({"error": e}))).into_response()
     }
 }
 

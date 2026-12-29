@@ -16,6 +16,7 @@ use crate::{
     crypto::{self, MasterKey},
     error::anyhow_lite::{Context, Result},
     metrics::{Metrics, RequestRecord},
+    native::{self, Manager, Native},
     net::ssrf::Policy,
     settings::{Settings, ToolPrefix, now_ms},
 };
@@ -50,6 +51,7 @@ pub struct Shared {
     pub settings: Arc<ArcSwap<Settings>>,
     pub oauth: oauth::UpstreamOAuth,
     pub events: broadcast::Sender<Event>,
+    pub native: Arc<Native>,
     discover: mpsc::UnboundedSender<String>,
 }
 impl Shared {
@@ -64,13 +66,20 @@ impl Shared {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    Server { id: String },
+    Server {
+        id: String,
+    },
     Tools,
     Sessions,
     Marketplace,
     Settings,
     Backup,
-    Notice { level: &'static str, message: String },
+    /// Something changed in the SSH or the Windows Manager.
+    Native,
+    Notice {
+        level: &'static str,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -118,10 +127,17 @@ pub struct GroupView {
     templates: Vec<(ResourceTemplate, Arc<ServerEntry>)>,
     servers: Vec<Arc<ServerEntry>>,
     slots: Option<(i64, Arc<Semaphore>)>,
+    /// The hub's own managers in this endpoint, and which of their operations it offers.
+    native: Vec<(Manager, Arc<ServerEntry>, Vec<(&'static str, bool)>)>,
+    native_count: usize,
 }
 impl GroupView {
     pub fn tool_count(&self) -> usize {
-        self.tools.len()
+        self.tools.len() + self.native_count
+    }
+    /// The name of a manager's tool here. It only changes when another server uses the same one.
+    fn native_name(&self, e: &ServerEntry, tool: &str) -> String {
+        if self.tool_index.contains_key(tool) { exposed_name(&e.up.def.slug, tool) } else { tool.into() }
     }
 }
 
@@ -141,6 +157,22 @@ pub struct Access {
 impl Access {
     fn allows(&self, server_id: &str, tool: &str, tool_read_only: bool) -> bool {
         (tool_read_only || !self.read_only) && !self.principal.denies.contains(&(server_id.to_string(), tool.to_string()))
+    }
+    fn granted<'a>(&self, e: &ServerEntry, ops: &'a [(&'static str, bool)]) -> HashSet<&'a str> {
+        ops.iter().filter(|(n, read)| self.allows(&e.up.def.id, n, *read)).map(|x| x.0).collect()
+    }
+    /// This access as the managers see it. A key keeps its own identity; apps that sign in get a new grant each time, so
+    /// they go by their name.
+    pub fn caller(&self) -> native::Caller {
+        let p = &self.principal;
+        native::Caller {
+            from: native::From::Mcp,
+            user_id: p.user_id.clone(),
+            user: p.username.clone(),
+            client_id: if p.credential_id.starts_with("key:") { p.credential_id.clone() } else { format!("app:{}", p.credential_label) },
+            client: p.credential_label.clone(),
+            confirmed: false,
+        }
     }
 }
 
@@ -208,7 +240,8 @@ impl Gateway {
     ) -> (Arc<Self>, mpsc::UnboundedReceiver<String>) {
         let (discover, rx) = mpsc::unbounded_channel();
         let max = settings.load().gateway.max_concurrency;
-        let shared = Arc::new(Shared { oauth: oauth::UpstreamOAuth::new(db.clone(), key.clone()), db, key, data_dir, settings, events, discover });
+        let native = Native::new(db.clone(), key.clone(), settings.clone(), events.clone());
+        let shared = Arc::new(Shared { native, oauth: oauth::UpstreamOAuth::new(db.clone(), key.clone()), db, key, data_dir, settings, events, discover });
         let g = Self {
             shared,
             table: Default::default(),
@@ -227,7 +260,10 @@ impl Gateway {
 
     pub async fn load_defs(&self) -> Result<Vec<ServerDef>> {
         type Row = (String, String, String, String, String, Option<Vec<u8>>, bool);
-        let rows: Vec<Row> = sqlx::query_as("SELECT id,slug,name,kind,config,secrets,enabled FROM servers ORDER BY slug").fetch_all(&self.shared.db).await?;
+        let rows: Vec<Row> =
+            sqlx::query_as("SELECT id,slug,name,CASE WHEN native IS NULL THEN kind ELSE 'native' END,config,secrets,enabled FROM servers ORDER BY slug")
+                .fetch_all(&self.shared.db)
+                .await?;
         rows.into_iter()
             .map(|(id, slug, name, kind, cfg, secrets, enabled)| {
                 let secrets: Secrets = match secrets {
@@ -256,14 +292,19 @@ impl Gateway {
             self.slots.store(Arc::new((max, Arc::new(Semaphore::new(max as usize)))));
         }
         let defs = self.load_defs().await?;
-        crate::logs::set_known_secrets(defs.iter().flat_map(|d| d.secrets.values().cloned()).collect());
+        self.shared.native.reload().await?;
+        let mut secrets: Vec<String> = defs.iter().flat_map(|d| d.secrets.values().cloned()).collect();
+        secrets.extend(self.shared.native.known_secrets().await?);
+        crate::logs::set_known_secrets(secrets);
 
         let old = self.table.load_full();
         let mut tools: HashMap<String, Vec<ToolEntry>> = HashMap::new();
         let rows: Vec<(String, String, bool, bool)> =
             sqlx::query_as("SELECT server_id,definition,enabled,read_only FROM tools ORDER BY server_id,name").fetch_all(&self.shared.db).await?;
         for (id, def, enabled, read_only) in rows {
-            if let Ok(tool) = serde_json::from_str(&def) {
+            if let Ok(tool) = serde_json::from_str::<Tool>(&def) {
+                // For its own operations the hub knows this better than anyone could confirm it.
+                let read_only = if Manager::of_server(&id).is_some() { native::ops::find(&tool.name).is_some_and(|o| o.read) } else { read_only };
                 tools.entry(id).or_default().push(ToolEntry { tool, enabled, read_only });
             }
         }
@@ -378,6 +419,8 @@ impl Gateway {
                 resources: vec![],
                 templates: vec![],
                 servers: vec![],
+                native: vec![],
+                native_count: 0,
             };
             let mut raw: Vec<(Arc<ServerEntry>, &ToolEntry)> = vec![];
             for e in servers.values().filter(|e| e.up.def.enabled) {
@@ -387,6 +430,16 @@ impl Gateway {
                     None => continue,
                 };
                 v.servers.push(e.clone());
+                if let Some(m) = Manager::of_server(&e.up.def.id) {
+                    let on = e.tools.iter().filter(|t| t.enabled && (!g.read_only || t.read_only) && pick.is_none_or(|p| p.contains(t.tool.name.as_ref())));
+                    let on: Vec<_> = on.filter_map(|t| native::ops::find(&t.tool.name).map(|o| (o.name, t.read_only))).collect();
+                    v.native_count += match s.native.mode(m) {
+                        native::Mode::Full => on.len(),
+                        _ => native::ops::compact(m, |o| on.iter().any(|x| x.0 == o.name)).len(),
+                    };
+                    v.native.push((m, e.clone(), on));
+                    continue;
+                }
                 raw.extend(e.tools.iter().filter(|t| t.enabled && pick.is_none_or(|p| p.contains(t.tool.name.as_ref()))).map(|t| (e.clone(), t)));
             }
             // Read-only groups list only tools an administrator confirmed as read-only.
@@ -605,6 +658,7 @@ impl Gateway {
     }
 
     pub async fn stop_all(&self) {
+        self.shared.native.shutdown().await;
         let t = self.table.load_full();
         futures::future::join_all(t.servers.values().map(|e| e.up.stop())).await;
     }
@@ -633,12 +687,25 @@ impl Gateway {
     }
 
     pub fn list_tools(&self, a: &Access) -> Vec<Tool> {
-        a.view.tools.iter().filter(|t| a.allows(&t.server.up.def.id, &t.original, t.read_only)).map(|t| t.tool.clone()).collect()
+        let mut out: Vec<Tool> = a.view.tools.iter().filter(|t| a.allows(&t.server.up.def.id, &t.original, t.read_only)).map(|t| t.tool.clone()).collect();
+        for (m, e, ops) in &a.view.native {
+            for mut t in self.shared.native.tools(*m, &a.caller(), &a.granted(e, ops)) {
+                t.name = a.view.native_name(e, &t.name).into();
+                out.push(t);
+            }
+        }
+        out
     }
     /// How many tools this access offers, and how many it would offer with read-only access.
     pub fn count_tools(&self, a: &Access) -> (usize, usize) {
         let own = a.view.tools.iter().filter(|t| a.allows(&t.server.up.def.id, &t.original, t.read_only));
-        own.fold((0, 0), |(all, safe), t| (all + 1, safe + usize::from(t.read_only)))
+        let (mut all, mut safe) = own.fold((0, 0), |(all, safe), t| (all + 1, safe + usize::from(t.read_only)));
+        for (m, e, ops) in &a.view.native {
+            let of = |a: &Access| self.shared.native.tools(*m, &a.caller(), &a.granted(e, ops)).len();
+            all += of(a);
+            safe += of(&Access { read_only: true, ..a.clone() });
+        }
+        (all, safe)
     }
     pub fn list_prompts(&self, a: &Access) -> Vec<Prompt> {
         a.view.prompts.iter().map(|p| p.0.clone()).collect()
@@ -692,6 +759,15 @@ impl Gateway {
     /// Calls a tool by the name this endpoint shows for it.
     pub async fn call_tool(&self, a: &Access, mut p: CallToolRequestParams, ctx: CallContext) -> Result<CallToolResponse, ErrorData> {
         self.check_rate(a)?;
+        for (m, e, ops) in &a.view.native {
+            let prefix = format!("{}__", e.up.def.slug);
+            let name = p.name.strip_prefix(&prefix).unwrap_or(&p.name).to_string();
+            if (native::ops::find(&name).is_some_and(|o| o.manager == *m) || (native::ops::is_compact(&name) && name.starts_with(m.as_str())))
+                && a.view.native_name(e, &name) == p.name
+            {
+                return self.call_native(a, *m, e, ops, &name, p.arguments.unwrap_or_default(), ctx).await;
+            }
+        }
         // Hidden and unknown tools get the same answer, so names cannot be probed.
         let t = a
             .view
@@ -702,6 +778,54 @@ impl Gateway {
             .ok_or_else(|| ErrorData::invalid_params(format!("unknown tool: {}", p.name), None))?;
         p.name = t.original.clone().into();
         self.invoke(&t.server.up, Some(&a.view), &a.principal, p, ctx).await
+    }
+
+    /// Runs an operation of one of the hub's managers, with the same limits and statistics as any tool.
+    async fn call_native(
+        &self,
+        a: &Access,
+        m: Manager,
+        e: &Arc<ServerEntry>,
+        ops: &[(&'static str, bool)],
+        name: &str,
+        args: JsonObject,
+        ctx: CallContext,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let started = Instant::now();
+        let (n, caller) = (&self.shared.native, a.caller());
+        let (op, args) = match n.resolve(m, &caller, name, args) {
+            Ok(x) => x,
+            Err(f) => return Err(ErrorData::invalid_params(f.message, None)),
+        };
+        if !a.granted(e, ops).contains(op.name) {
+            return Err(ErrorData::invalid_params(format!("unknown tool or action: {name}"), None));
+        }
+        self.metrics.in_flight.fetch_add(1, Ordering::Relaxed);
+        let _in_flight = InFlight(&self.metrics);
+        let r = match self.admit(Some(&a.view), &e.up, &ctx.ct).await {
+            Ok(_permits) => n.call(&caller, op, args, &ctx.ct).await,
+            Err(e) => Err(native::Fail::new("busy", e)),
+        };
+        let us = started.elapsed().as_micros() as u64;
+        self.metrics.record(RequestRecord {
+            method: "tools/call",
+            server_id: Some(e.up.def.id.clone()),
+            server: Some(e.up.def.slug.clone()),
+            tool: Some(op.name.into()),
+            group: a.view.group.slug.clone(),
+            user_id: a.principal.user_id.clone(),
+            credential: a.principal.credential_label.clone(),
+            client: ctx.client,
+            ok: r.is_ok(),
+            duration_us: us,
+            upstream_us: us,
+            error: r.as_ref().err().map(|f| crate::logs::redact(&format!("{}: {}", f.code, f.message))),
+        });
+        Ok(match r {
+            Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
+            Err(f) => CallToolResult::error(vec![ContentBlock::text(f.json().to_string())]),
+        }
+        .into())
     }
 
     /// Runs a tool on a known server. The caller has already checked permission.

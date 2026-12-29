@@ -19,6 +19,8 @@ pub enum Kind {
     Sse,
     /// A REST API described by hand or by an OpenAPI document.
     Rest,
+    /// A service that is part of the hub: the SSH or the Windows Manager.
+    Native,
 }
 impl Kind {
     pub fn as_str(self) -> &'static str {
@@ -27,6 +29,7 @@ impl Kind {
             Self::Http => "http",
             Self::Sse => "sse",
             Self::Rest => "rest",
+            Self::Native => "native",
         }
     }
 }
@@ -510,6 +513,7 @@ pub fn validate(kind: Kind, cfg: &ServerConfig, secrets: &Secrets, s: &Settings)
         bail!("the pool can hold at most 32 connections");
     }
     match kind {
+        Kind::Native => bail!("this kind of server is part of the hub and cannot be added"),
         Kind::Stdio => {
             check_command(&cfg.command, s)?;
             let prog = program(&cfg.command);
