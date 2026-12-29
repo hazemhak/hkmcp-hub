@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.1
+
+- Fixed: services that use your own client ID and secret, such as Google, showed "relative URL without a base" after the sign-in and offered no tools. An existing sign-in works again without a new one
+
 ## 0.3.0
 
 - One Google account for Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts and Chat. Set Google up once, tick the services, sign in once. The choice can change later. Google accounts from 0.2.0 keep working
