@@ -34,7 +34,8 @@ export class Hub {
   }
   stop() {
     this.proc?.kill("SIGKILL");
-    rmSync(this.dir, { recursive: true, force: true });
+    // Windows lets go of the database a moment after the program has ended.
+    rmSync(this.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 }
 
