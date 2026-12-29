@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-29, version 0.6.0 and the two managers after it.
+Only what was really run is listed as tested. Last update: 2026-12-29, version 0.7.0.
 
 ## Done
 
