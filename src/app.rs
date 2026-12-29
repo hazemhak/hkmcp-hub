@@ -162,7 +162,7 @@ impl Hub {
         let mut s = (*old).clone();
         f(&mut s);
         crate::logs::set_level(&s.logs.level);
-        let routing = old.gateway != s.gateway;
+        let routing = old.gateway != s.gateway || old.native != s.native;
         self.settings.store(Arc::new(s));
         let _ = self.events.send(Event::Settings);
         if routing {
@@ -243,6 +243,7 @@ async fn housekeeping(hub: Arc<Hub>) {
         if n.is_multiple_of(60) {
             errors.extend(hub.metrics.prune(&hub.db, s.logs.request_log_days, s.logs.audit_log_days).await.err());
             errors.extend(hub.auth.cleanup().await.err());
+            errors.extend(hub.gateway.shared.native.prune().await.err());
             hub.logs.prune(s.logs.file_days);
             let _ = sqlx::query("PRAGMA optimize").execute(&hub.db).await;
             if s.updates.check {

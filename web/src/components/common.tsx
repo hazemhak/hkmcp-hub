@@ -131,8 +131,8 @@ export function CopyButton({ text, label, className }: { text: string; label?: s
 export function CodeBlock({ code, className }: { code: string; className?: string }) {
   return (
     <div className={cn("group relative rounded-lg border bg-muted/60", className)}>
-      <pre className="max-h-80 overflow-auto p-3 pe-11 font-mono text-[12.5px] leading-relaxed break-all whitespace-pre-wrap">{code}</pre>
-      <CopyButton text={code} className="absolute end-1.5 top-1.5 bg-muted" />
+      <pre className="max-h-80 overflow-auto p-3 pr-11 font-mono text-[12.5px] leading-relaxed break-all whitespace-pre-wrap">{code}</pre>
+      <CopyButton text={code} className="absolute top-1.5 right-1.5 bg-muted" />
     </div>
   );
 }

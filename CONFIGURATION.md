@@ -67,6 +67,29 @@ ChatGPT and Claude (web, desktop, phone) connect from the internet. They need a 
 
 Timeouts, parallel connections and idle time can also be set per server, under *Show advanced options*.
 
+## SSH Manager and Windows Manager
+
+In the manager's own page, tab **Settings**. How they work: [docs/MANAGERS.md](docs/MANAGERS.md).
+
+| Setting | Default |
+|---|---|
+| Tools for AI apps | Compact Mode, set for each manager |
+| Kinds of operations | All on, set for each manager |
+| Connection timeout | 10 s |
+| Command timeout | 60 s |
+| Keep-alive | 30 s |
+| Disconnect when idle | 10 min |
+| Close unused PowerShell sessions | 5 min |
+| Refresh the dashboard | 15 s |
+| Operations at the same time on one machine | 4 |
+| Largest command output | 1 MB |
+| Largest file transfer | 1 GB |
+| A request for approval expires | 15 min |
+| An app waits for a decision | 25 s |
+| Keep the history | 90 days |
+
+The values from *Connection timeout* on are shared by both managers. Timeouts, keep-alive, idle time and the number of operations can also be set per machine.
+
 ## Marketplace, logs, backups
 
 | Setting | Default |

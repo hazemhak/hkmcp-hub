@@ -2,6 +2,7 @@
 use crate::{
     bail,
     error::anyhow_lite::{Context, Result},
+    native::{Manager, Mode, ops::Category},
 };
 use ipnet::IpNet;
 use schemars::JsonSchema;
@@ -20,6 +21,7 @@ pub struct Settings {
     pub logs: Logs,
     pub backup: Backup,
     pub updates: Updates,
+    pub native: Native,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -210,6 +212,62 @@ pub struct Updates {
     pub feed_url: String,
 }
 
+/// The SSH Manager and the Windows Manager.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Native {
+    pub ssh_mode: Mode,
+    pub windows_mode: Mode,
+    /// Kinds of operations that are turned off for everyone.
+    pub ssh_categories_off: Vec<Category>,
+    pub windows_categories_off: Vec<Category>,
+    pub connect_timeout_secs: u64,
+    pub command_timeout_secs: u64,
+    pub keepalive_secs: u64,
+    /// 0 keeps connections open.
+    pub idle_minutes: u64,
+    /// How long an unused PowerShell session stays open. 0 keeps it as long as the connection.
+    pub shell_idle_minutes: u64,
+    pub refresh_secs: u32,
+    pub max_parallel: u32,
+    pub max_output_kb: u32,
+    pub max_transfer_mb: u32,
+    pub approval_minutes: u32,
+    /// How long a tool call waits for a decision before it answers "approval needed".
+    pub approval_wait_secs: u64,
+    pub activity_days: u32,
+}
+impl Default for Native {
+    fn default() -> Self {
+        Self {
+            ssh_mode: Mode::Compact,
+            windows_mode: Mode::Compact,
+            ssh_categories_off: vec![],
+            windows_categories_off: vec![],
+            connect_timeout_secs: 10,
+            command_timeout_secs: 60,
+            keepalive_secs: 30,
+            idle_minutes: 10,
+            shell_idle_minutes: 5,
+            refresh_secs: 15,
+            max_parallel: 4,
+            max_output_kb: 1024,
+            max_transfer_mb: 1024,
+            approval_minutes: 15,
+            approval_wait_secs: 25,
+            activity_days: 90,
+        }
+    }
+}
+impl Native {
+    pub fn mode(&self, m: Manager) -> Mode {
+        if m == Manager::Ssh { self.ssh_mode } else { self.windows_mode }
+    }
+    pub fn categories_off(&self, m: Manager) -> &[Category] {
+        if m == Manager::Ssh { &self.ssh_categories_off } else { &self.windows_categories_off }
+    }
+}
+
 fn parse_nets(items: &[String], what: &str) -> Result<Vec<IpNet>> {
     items.iter().map(|s| parse_net(s).with_what(what, s)).collect()
 }
@@ -341,6 +399,19 @@ impl Settings {
         range(self.logs.file_days.into(), 1, 365, "Log file retention")?;
         range(self.backup.interval_hours.into(), 1, 8760, "Backup interval")?;
         range(self.backup.keep.into(), 1, 365, "Backups to keep")?;
+        let n = &self.native;
+        range(n.connect_timeout_secs, 1, 300, "Connection timeout")?;
+        range(n.command_timeout_secs, 1, 3600, "Command timeout")?;
+        range(n.keepalive_secs, 0, 3600, "Keep-alive")?;
+        range(n.idle_minutes, 0, 10_080, "Idle disconnect")?;
+        range(n.shell_idle_minutes, 0, 10_080, "PowerShell session idle time")?;
+        range(n.refresh_secs.into(), 5, 3600, "Dashboard refresh")?;
+        range(n.max_parallel.into(), 1, 64, "Parallel operations")?;
+        range(n.max_output_kb.into(), 16, 16_384, "Command output")?;
+        range(n.max_transfer_mb.into(), 1, 102_400, "File size limit")?;
+        range(n.approval_minutes.into(), 1, 1440, "Time to approve")?;
+        range(n.approval_wait_secs, 0, 300, "Waiting for approval")?;
+        range(n.activity_days.into(), 1, 3650, "History retention")?;
         if !["error", "warn", "info", "debug"].contains(&self.logs.level.as_str()) {
             bail!("Log level must be error, warn, info or debug");
         }

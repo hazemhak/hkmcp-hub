@@ -1,6 +1,6 @@
 import { History, LogIn, LogOut, Pencil, Power, RotateCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { CodeBlock, Empty, Loaded, Notice, PageHeader, StateBadge, Time, WithLinks, useConfirm } from "@/components/common";
 import { useLogin } from "@/components/login-dialog";
@@ -53,6 +53,7 @@ export function ServerPage() {
   return (
     <Loaded query={q}>
       {(s) => {
+        if (s.kind === "native") return <Navigate to={s.id === "native-ssh" ? "/ssh" : "/windows"} replace />;
         const st = s.status;
         const remove = async () => {
           if (!(await confirm({ title: t("Remove {name}?", { name: s.name }), text: t("Its tools disappear from every endpoint, and its saved credentials are deleted."), action: t("Remove"), danger: true }))) return;

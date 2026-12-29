@@ -41,7 +41,25 @@ jobs:
           key: ${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
       - if: matrix.os == 'ubuntu-24.04'
         run: cargo fmt --check && cargo clippy --locked --all-targets --features test-tools -- -D warnings
+      - if: startsWith(matrix.os, 'windows')
+        name: An SSH server for the Windows Manager's tests
+        shell: pwsh
+        run: |
+          if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 }
+          ssh-keygen -q -t ed25519 -N '' -f "$env:RUNNER_TEMP\test-key"
+          New-Item -ItemType Directory -Force C:\ProgramData\ssh | Out-Null
+          $file = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          Copy-Item "$env:RUNNER_TEMP\test-key.pub" $file
+          icacls $file /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F'
+          Start-Service sshd
+          "HKMCP_TEST_WINSSH_KEY=$env:RUNNER_TEMP\test-key" >> $env:GITHUB_ENV
+      - if: startsWith(matrix.os, 'windows')
+        run: cargo test --locked --features test-tools --test windows -- --nocapture --test-threads 1
       - run: cargo test --locked --features test-tools
+      - if: startsWith(matrix.os, 'windows')
+        name: The Windows Manager's pages on this Windows computer
+        run: npm ci; if ($?) { npx playwright test windows }
+        working-directory: web
   browser:
     needs: dashboard
     runs-on: ubuntu-24.04

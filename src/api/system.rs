@@ -86,7 +86,8 @@ async fn overview(c: Ctx) -> ApiResult<Json<Value>> {
     let t = h.gateway.table.load_full();
     let mut states = std::collections::BTreeMap::from([("online", 0), ("sleeping", 0), ("connecting", 0), ("error", 0), ("disabled", 0)]);
     let (mut tools, mut tools_on) = (0, 0);
-    for e in t.servers.values() {
+    let own = |e: &&std::sync::Arc<crate::gateway::ServerEntry>| crate::native::Manager::of_server(&e.up.def.id).is_none();
+    for e in t.servers.values().filter(own) {
         let k = match e.up.status.load().state {
             Up::Online => "online",
             Up::Sleeping => "sleeping",
@@ -98,7 +99,7 @@ async fn overview(c: Ctx) -> ApiResult<Json<Value>> {
         tools += e.tools.len();
         tools_on += if e.up.def.enabled { e.tools.iter().filter(|t| t.enabled).count() } else { 0 };
     }
-    let installed: i64 = sqlx::query_scalar("SELECT count(*) FROM servers WHERE registry_id<>'library'").fetch_one(&h.db).await?;
+    let installed: i64 = sqlx::query_scalar("SELECT count(*) FROM servers WHERE registry_id<>'library' AND native IS NULL").fetch_one(&h.db).await?;
     let (day, points) = h.metrics.series(&h.db, "", 1440, 96).await?;
     let activity: Vec<(i64, Option<String>, String, String, bool)> = if c.user.role >= Role::Operator {
         sqlx::query_as("SELECT ts,user,action,detail,ok FROM audit_log ORDER BY id DESC LIMIT 12").fetch_all(&h.db).await?
@@ -112,7 +113,7 @@ async fn overview(c: Ctx) -> ApiResult<Json<Value>> {
     let sys = h.system.lock().unwrap().clone();
     let hub_update = h.update.lock().unwrap().clone();
     Ok(Json(json!({
-        "servers": t.servers.len(), "states": states, "installed": installed, "tools": tools, "tools_enabled": tools_on,
+        "servers": t.servers.values().filter(own).count(), "states": states, "installed": installed, "tools": tools, "tools_enabled": tools_on,
         "endpoints": t.groups.len(), "sessions": h.gateway.sessions.len(), "in_flight": h.metrics.in_flight.load(std::sync::atomic::Ordering::Relaxed),
         "requests_per_minute": h.metrics.requests_last_minute(), "rejected": h.gateway.rejected.load(std::sync::atomic::Ordering::Relaxed),
         "last_24h": day, "points": points, "system": sys, "uptime_ms": h.started.elapsed().as_millis() as u64, "catalog": catalog,
@@ -233,7 +234,7 @@ async fn connections(c: Ctx) -> Json<Value> {
         .load()
         .servers
         .values()
-        .filter(|e| !e.up.connections().is_empty())
+        .filter(|e| !e.up.connections().is_empty() && crate::native::Manager::of_server(&e.up.def.id).is_none())
         .map(|e| json!({"server_id": e.up.def.id, "server": e.up.def.name, "connections": e.up.connections().len()}))
         .collect();
     Json(json!({"sessions": v, "listeners": listeners, "upstream": up}))
@@ -295,10 +296,11 @@ async fn search(c: Ctx, Query(Q { q }): Query<Q>) -> ApiResult<Json<Value>> {
     let has = |s: &str| s.to_lowercase().contains(&q);
     let mut out = vec![];
     let t = c.hub.gateway.table.load_full();
-    for e in t.servers.values().filter(|e| has(&e.up.def.name) || has(&e.up.def.slug)).take(6) {
+    let shown = |e: &&std::sync::Arc<crate::gateway::ServerEntry>| crate::native::Manager::of_server(&e.up.def.id).is_none();
+    for e in t.servers.values().filter(shown).filter(|e| has(&e.up.def.name) || has(&e.up.def.slug)).take(6) {
         out.push(json!({"kind": "server", "title": e.up.def.name, "detail": e.up.def.slug, "id": e.up.def.id}));
     }
-    let tools = || t.servers.values().flat_map(|e| e.tools.iter().map(move |t| (e, t)));
+    let tools = || t.servers.values().filter(shown).flat_map(|e| e.tools.iter().map(move |t| (e, t)));
     let named = |t: &rmcp::model::Tool| has(&t.name) || t.title.as_deref().is_some_and(has);
     // Matches in the name come before matches in the description.
     for (e, tool) in
@@ -618,7 +620,8 @@ async fn set_token(c: Ctx, Body(b): Body<Token>) -> ApiResult<Response> {
 async fn export_config(c: Ctx) -> ApiResult<Json<Value>> {
     let h = &c.hub;
     let mut servers = vec![];
-    for d in h.gateway.load_defs().await? {
+    // The managers' servers and credentials are not part of this file; an encrypted backup holds them.
+    for d in h.gateway.load_defs().await?.into_iter().filter(|d| crate::native::Manager::of_server(&d.id).is_none()) {
         servers.push(json!({
             "id": d.id, "slug": d.slug, "name": d.name, "kind": d.kind, "enabled": d.enabled, "config": d.config,
             "missing_secrets": {"env": d.secrets.env.keys().collect::<Vec<_>>(), "headers": d.secrets.headers.keys().collect::<Vec<_>>(), "variables": d.secrets.variables.keys().collect::<Vec<_>>()},
@@ -668,7 +671,9 @@ async fn import_config(c: Ctx, Body(b): Body<ImportConfig>) -> ApiResult<Respons
     let limits = settings.clone().unwrap_or_else(|| (*c.hub.settings.load_full()).clone());
     let have: std::collections::HashSet<String> = sqlx::query_scalar::<_, String>("SELECT slug FROM servers").fetch_all(&c.hub.db).await?.into_iter().collect();
     let mut plan = vec![];
-    let mut ids: std::collections::HashMap<String, String> = Default::default();
+    // Endpoints may offer the hub's own managers, which every hub has under the same id.
+    let mut ids: std::collections::HashMap<String, String> =
+        crate::native::Manager::ALL.iter().map(|m| (m.server_id().to_string(), m.server_id().to_string())).collect();
     for s in d["servers"].as_array().into_iter().flatten() {
         let name = s["name"].as_str().unwrap_or("").to_string();
         let slug = s["slug"].as_str().unwrap_or("").to_string();

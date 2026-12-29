@@ -16,6 +16,7 @@ You manage it in a web dashboard, in English or Arabic.
 - **Services Library.** 235 online services in 14 categories, such as Gmail, Notion, GitHub, TickTick, Trello and Shopify. You sign in on the service's own login page. One Google sign-in covers all the Google services you tick.
 - **Marketplace.** The official MCP Registry, kept up to date and searchable without internet. Optional npm, GitHub, Docker and private registries. Nothing runs before an administrator approves the exact command.
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
+- **SSH Manager and Windows Manager.** Look after Linux servers, NAS, Raspberry Pi and Windows computers from the dashboard, and let AI apps help within limits you set. Every machine starts with *look, not touch*, and risky steps wait for your approval. Nothing is installed on the other machines. [How to start](docs/MANAGERS.md)
 - **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/research`, each with its own tools, users and limits.
 - **Security.** Accounts and roles, two-factor sign-in, API keys, OAuth, encrypted credentials, an audit log, and read-only access that only includes tools an administrator confirmed.
 - **Operation.** Runs as a service on Linux, Windows and macOS, or in Docker. Encrypted backups, usage charts, live logs, and network changes that undo themselves if you cannot reach the new address.
@@ -238,6 +239,8 @@ More answers are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Still stuck? Open 
 | [API.md](API.md) | The management API |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How it is built |
 | [BUILD.md](BUILD.md) | Build and test it yourself |
+| [docs/MANAGERS.md](docs/MANAGERS.md) | SSH Manager and Windows Manager: permissions, approvals, connecting apps |
+| [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md), [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md) | Add a Linux server or a Windows computer, step by step |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Measured speed and memory |
 | [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md), [TASKS.md](TASKS.md) | What changed, what may come, what was tested |
 

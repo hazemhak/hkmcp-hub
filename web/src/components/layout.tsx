@@ -1,6 +1,6 @@
 import {
-  Activity, Archive, Blocks, Cable, ChartNoAxesCombined, CircleArrowUp, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, PanelLeft,
-  Route as RouteIcon, ScrollText, Search, ServerCog, Settings, Store, Sun, SunMoon, UserRound, Users, Wrench,
+  Activity, AppWindow, Archive, Blocks, Cable, ChartNoAxesCombined, ChevronDown, CircleArrowUp, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, PanelLeft,
+  Route as RouteIcon, ScrollText, Search, ServerCog, Settings, SquareTerminal, Store, Sun, SunMoon, UserRound, Users, Wrench,
 } from "lucide-react";
 import { Dialog as D } from "radix-ui";
 import { Suspense, useEffect, useState } from "react";
@@ -8,6 +8,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { type Registries, api, type Role, useAction, useApi, useLive } from "@/lib/api";
 import { useNow } from "@/lib/format";
 import { applyTheme, mark, stored, type Theme, useI18n } from "@/lib/i18n";
+import type { Approval } from "@/lib/native";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Loading } from "./common";
@@ -18,7 +19,7 @@ import { Tip } from "./ui/controls";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "./ui/menu";
 
 type Item = { to: string; label: string; icon: LucideIcon; role?: Role };
-export const pages: { title: string | null; items: Item[] }[] = [
+export const pages: { title: string | null; folds?: boolean; items: Item[] }[] = [
   { title: null, items: [{ to: "/", label: mark("Overview"), icon: LayoutDashboard }] },
   {
     title: mark("Servers"),
@@ -28,6 +29,14 @@ export const pages: { title: string | null; items: Item[] }[] = [
       { to: "/servers", label: mark("MCP Servers"), icon: ServerCog },
       { to: "/installed", label: mark("Installed MCPs"), icon: Blocks },
       { to: "/updates", label: mark("Available Updates"), icon: CircleArrowUp },
+    ],
+  },
+  {
+    title: mark("Native Services"),
+    folds: true,
+    items: [
+      { to: "/ssh", label: mark("SSH Manager"), icon: SquareTerminal },
+      { to: "/windows", label: mark("Windows Manager"), icon: AppWindow },
     ],
   },
   {
@@ -67,16 +76,35 @@ function Nav({ narrow, onPick }: { narrow?: boolean; onPick?: () => void }) {
   const { t, rtl } = useI18n();
   const { can } = useSession();
   const updates = useApi<any[]>("/updates").data?.length ?? 0;
+  const waiting = useApi<Approval[]>(can("operator") ? "/native/approvals?pending=true" : null).data ?? [];
+  const counts: Record<string, number> = { "/updates": updates, "/ssh": waiting.filter((a) => a.manager === "ssh").length, "/windows": waiting.filter((a) => a.manager === "windows").length };
+  const at = useLocation().pathname;
+  const [folded, setFolded] = useState(() => stored("folded") === "yes");
+  const fold = () => {
+    setFolded(!folded);
+    try {
+      localStorage.setItem("folded", folded ? "no" : "yes");
+    } catch {
+      /* not remembered */
+    }
+  };
   return (
     <nav aria-label={t("Main menu")} className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
       {pages.map((g, i) => {
         const items = g.items.filter((x) => !x.role || can(x.role));
         if (!items.length) return null;
+        // The page somebody is on, and what waits for them, stay visible.
+        const shut = !!g.folds && folded && !narrow;
+        const shown = shut ? items.filter((x) => at.startsWith(x.to) || counts[x.to]) : items;
         return (
           <div key={i}>
-            {g.title && (narrow ? <div className="mx-2 mb-2 border-t" /> : <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{t(g.title)}</p>)}
+            {g.title && (narrow ? <div className="mx-2 mb-2 border-t" /> : g.folds ? (
+              <button type="button" aria-expanded={!folded} onClick={fold} className="flex w-full items-center justify-between rounded px-2.5 pb-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                {t(g.title)} <ChevronDown className={cn("size-3.5 transition-transform", folded && "-rotate-90 rtl:rotate-90")} />
+              </button>
+            ) : <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{t(g.title)}</p>)}
             <ul className="space-y-0.5">
-              {items.map((x) => {
+              {shown.map((x) => {
                 const link = (
                   <NavLink
                     to={x.to}
@@ -92,8 +120,8 @@ function Nav({ narrow, onPick }: { narrow?: boolean; onPick?: () => void }) {
                   >
                     <x.icon className="size-[18px] shrink-0" strokeWidth={1.8} />
                     <span className={cn("truncate", narrow && "sr-only")}>{t(x.label)}</span>
-                    {x.to === "/updates" && updates > 0 && (
-                      <span className={cn("rounded-full bg-brand px-1.5 text-xs font-semibold text-[#3a2900]", narrow ? "absolute end-0.5 top-0.5 px-1 text-[10px]" : "ms-auto")}>{updates}</span>
+                    {(counts[x.to] ?? 0) > 0 && (
+                      <span className={cn("rounded-full bg-brand px-1.5 text-xs font-semibold text-[#3a2900]", narrow ? "absolute end-0.5 top-0.5 px-1 text-[10px]" : "ms-auto")}>{counts[x.to]}</span>
                     )}
                   </NavLink>
                 );

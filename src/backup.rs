@@ -149,7 +149,11 @@ const SKIP: &[&str] = &["sessions", "catalog", "request_log"];
 async fn strip(copy: &Path) -> Result<()> {
     use sqlx::{ConnectOptions, Connection};
     let mut c = db::options(copy).journal_mode(sqlx::sqlite::SqliteJournalMode::Delete).connect().await?;
-    for q in ["UPDATE registries SET cursor=NULL,pass_since=NULL,pass_started=NULL,synced_until=NULL,last_sync_at=NULL,last_error=NULL,failures=0"] {
+    for q in [
+        "UPDATE registries SET cursor=NULL,pass_since=NULL,pass_started=NULL,synced_until=NULL,last_sync_at=NULL,last_error=NULL,failures=0",
+        // An approval must not come back to life with a restored backup.
+        "UPDATE native_approvals SET state='expired',params=NULL WHERE state IN ('pending','approved')",
+    ] {
         sqlx::query(q).execute(&mut c).await?;
     }
     c.close().await?;
@@ -352,7 +356,8 @@ async fn inspect(path: &Path, m: &Manifest, fix: bool) -> Result<Report> {
     }
     let mut warnings = vec![];
     let here = std::env::consts::OS;
-    let servers: Vec<(String, String, String)> = sqlx::query_as("SELECT name,kind,config FROM servers ORDER BY name").fetch_all(&mut c).await?;
+    let servers: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT name,kind,config FROM servers WHERE native IS NULL ORDER BY name").fetch_all(&mut c).await?;
     for (name, kind, config) in &servers {
         let Ok(cfg) = serde_json::from_str::<ServerConfig>(config) else { continue };
         if kind == Kind::Stdio.as_str() {
@@ -480,7 +485,7 @@ mod tests {
         apply_pending_restore(t.path()).unwrap();
         assert_eq!(MasterKey::load(t.path(), true).unwrap().to_hex(), key.to_hex());
         let p = db::open(t.path()).await.unwrap();
-        assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM servers").fetch_one(&p).await.unwrap(), 1);
+        assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM servers WHERE native IS NULL").fetch_one(&p).await.unwrap(), 1);
         assert!(!t.path().join(PENDING).exists());
         apply_pending_restore(t.path()).unwrap();
     }

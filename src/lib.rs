@@ -10,6 +10,7 @@ pub mod gateway;
 pub mod logs;
 pub mod marketplace;
 pub mod metrics;
+pub mod native;
 pub mod net;
 pub mod service;
 pub mod settings;

@@ -6,6 +6,7 @@ mod account;
 mod groups;
 pub(crate) mod library;
 mod market;
+mod native;
 mod servers;
 mod system;
 
@@ -226,6 +227,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     groups::routes(&mut a);
     market::routes(&mut a);
     library::routes(&mut a);
+    native::routes(&mut a);
     system::routes(&mut a);
     a.tag = "system";
     a.get("/openapi.json", OPEN, "This document", openapi);

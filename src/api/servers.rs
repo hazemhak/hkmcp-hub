@@ -108,7 +108,7 @@ struct Row {
     has_previous: bool,
     has_oauth: bool,
 }
-const COLUMNS: &str = "SELECT id,slug,name,description,kind,enabled,created_at,updated_at,registry_id,registry_name,installed_version,approved_by,previous IS NOT NULL AS has_previous,oauth IS NOT NULL AS has_oauth FROM servers";
+const COLUMNS: &str = "SELECT id,slug,name,description,CASE WHEN native IS NULL THEN kind ELSE 'native' END AS kind,enabled,created_at,updated_at,registry_id,registry_name,installed_version,approved_by,previous IS NOT NULL AS has_previous,oauth IS NOT NULL AS has_oauth FROM servers";
 
 fn describe(hub: &Hub, r: Row, full: bool) -> Value {
     let e = hub.gateway.server(&r.id);
@@ -145,11 +145,20 @@ fn full(c: &Ctx) -> bool {
 }
 
 async fn list(c: Ctx) -> ApiResult<Json<Value>> {
-    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} ORDER BY name COLLATE NOCASE"))).fetch_all(&c.hub.db).await?;
+    let rows: Vec<Row> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} WHERE native IS NULL OR enabled=1 ORDER BY name COLLATE NOCASE"))).fetch_all(&c.hub.db).await?;
     Ok(Json(json!(rows.into_iter().map(|r| describe(&c.hub, r, full(&c))).collect::<Vec<_>>())))
 }
 async fn find(hub: &Hub, id: &str) -> ApiResult<Row> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} WHERE id=?"))).bind(id).fetch_optional(&hub.db).await?.ok_or_else(|| ApiError::not_found("Server"))
+}
+/// For changes that make no sense for the hub's own managers.
+async fn find_own(hub: &Hub, id: &str) -> ApiResult<Row> {
+    let r = find(hub, id).await?;
+    if r.kind == "native" {
+        return Err(ApiError::bad("This service is part of the hub. Change it on its own page."));
+    }
+    Ok(r)
 }
 async fn show(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let mut v = describe(&c.hub, find(&c.hub, &id).await?, full(&c));
@@ -185,6 +194,7 @@ fn summary(kind: Kind, cfg: &ServerConfig) -> String {
 }
 
 async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<Save>) -> ApiResult<Response> {
+    find_own(&c.hub, &id).await?;
     let secrets = b.secrets.apply(&store::secrets(&c.hub, &id).await?)?;
     if b.name.trim().is_empty() || b.name.chars().count() > 80 {
         return Err(ApiError::bad("The name must have 1 to 80 characters"));
@@ -204,7 +214,7 @@ async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<Save>) -> ApiResul
 }
 
 async fn delete(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
-    let r = find(&c.hub, &id).await?;
+    let r = find_own(&c.hub, &id).await?;
     sqlx::query("DELETE FROM servers WHERE id=?").bind(&id).execute(&c.hub.db).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(r.name, json!({"ok": true})))
@@ -251,6 +261,9 @@ struct Enabled {
 }
 async fn set_enabled(c: Ctx, Path(id): Path<String>, Body(b): Body<Enabled>) -> ApiResult<Response> {
     let r = find(&c.hub, &id).await?;
+    if r.kind == "native" && !c.admin() {
+        return Err(ApiError::forbidden("Only administrators turn this service on or off"));
+    }
     sqlx::query("UPDATE servers SET enabled=? WHERE id=?").bind(b.enabled).bind(&id).execute(&c.hub.db).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(format!("{} {}", r.name, if b.enabled { "on" } else { "off" }), json!({"ok": true})))
@@ -272,7 +285,7 @@ async fn refresh(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
     Ok(audited(r.name, json!({"tools": n})))
 }
 async fn rollback(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
-    let r = find(&c.hub, &id).await?;
+    let r = find_own(&c.hub, &id).await?;
     let v = store::rollback(&c.hub, &id, &c.user.username).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(format!("{} back to {}", r.name, v.as_deref().unwrap_or("the earlier configuration")), json!({"version": v})))
@@ -378,7 +391,7 @@ async fn oauth_finish(c: Ctx, Body(b): Body<Finish>) -> ApiResult<Response> {
     Ok(audited(name, json!({"id": id})))
 }
 async fn oauth_forget(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
-    let r = find(&c.hub, &id).await?;
+    let r = find_own(&c.hub, &id).await?;
     sqlx::query("UPDATE servers SET oauth=NULL WHERE id=?").bind(&id).execute(&c.hub.db).await?;
     c.hub.gateway.restart(&id).await?;
     Ok(audited(r.name, json!({"ok": true})))
@@ -527,6 +540,7 @@ async fn export(c: Ctx) -> ApiResult<Json<Value>> {
             Kind::Stdio => json!({"command": d.config.command, "args": d.config.args, "env": env}),
             Kind::Http => json!({"type": "http", "url": d.config.url, "headers": headers}),
             Kind::Sse => json!({"type": "sse", "url": d.config.url, "headers": headers}),
+            Kind::Native => continue,
             Kind::Rest => {
                 // REST adapters live in the hub; other clients cannot run them.
                 skipped.push(d.name);
@@ -554,6 +568,7 @@ async fn tools(c: Ctx) -> Json<Value> {
     let v: Vec<Value> = t
         .servers
         .values()
+        .filter(|e| e.up.def.kind != Kind::Native || e.up.def.enabled)
         .flat_map(|e| {
             e.tools.iter().map(|t| {
                 json!({
@@ -582,6 +597,9 @@ struct ToolRef {
 async fn edit_tools(c: Ctx, Body(b): Body<EditTools>) -> ApiResult<Response> {
     if b.read_only.is_some() && !c.admin() {
         return Err(ApiError::forbidden("Only administrators confirm tools as read-only"));
+    }
+    if b.read_only.is_some() && b.tools.iter().any(|t| crate::native::Manager::of_server(&t.server_id).is_some()) {
+        return Err(ApiError::bad("The hub knows itself which tools of its own managers only read"));
     }
     let mut tx = crate::db::write(&c.hub.db).await?;
     for t in &b.tools {

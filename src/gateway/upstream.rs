@@ -149,6 +149,8 @@ pub enum Backend {
         progress: Arc<DashMap<ProgressToken, ProgressSink>>,
     },
     Rest(reqwest::Client),
+    /// The SSH or the Windows Manager, which run inside the hub.
+    Native,
 }
 
 pub struct Conn {
@@ -163,7 +165,7 @@ impl Conn {
         !self.cancel.is_cancelled()
             && match &self.backend {
                 Backend::Mcp { peer, .. } => !peer.is_transport_closed(),
-                Backend::Rest(_) => true,
+                Backend::Rest(_) | Backend::Native => true,
             }
     }
     /// Ends the session and waits for a local process to stop.
@@ -432,6 +434,10 @@ impl Upstream {
 
     async fn connect(self: &Arc<Self>, s: &Settings) -> Result<(Conn, Option<Arc<ServerPeerInfo>>), (State, Error)> {
         let fail = |e: Error| (State::Error, e);
+        if self.def.kind == Kind::Native {
+            let backend = Backend::Native;
+            return Ok((Conn { backend, used: AtomicI64::new(now_ms()), busy: AtomicU32::new(0), pid: None, cancel: CancellationToken::new() }, None));
+        }
         // Checked again here: an administrator may have tightened the rules since it was saved.
         super::config::validate(self.def.kind, &self.def.config, &self.def.secrets, s).map_err(fail)?;
         let cfg = &self.def.config;
@@ -545,7 +551,7 @@ impl Upstream {
                 };
                 r.map(|r| (r, None)).map_err(classify)
             }
-            Kind::Rest => unreachable!("REST servers have no MCP session"),
+            Kind::Rest | Kind::Native => unreachable!("these have no MCP session"),
         }
     }
 
@@ -857,8 +863,12 @@ impl Upstream {
             Err(e) => bail!("{e}"),
         };
         let Backend::Mcp { peer, .. } = &conn.backend else {
+            let native = crate::native::Manager::of_server(&self.def.id);
             return Ok(Discovered {
-                tools: self.def.config.operations.iter().map(rest::tool).collect(),
+                tools: match native {
+                    Some(m) => crate::native::ops::OPS.iter().filter(|o| o.manager == m).map(|o| o.tool()).collect(),
+                    None => self.def.config.operations.iter().map(rest::tool).collect(),
+                },
                 prompts: vec![],
                 resources: vec![],
                 templates: vec![],
