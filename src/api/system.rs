@@ -61,6 +61,14 @@ pub(super) fn routes(a: &mut Api) {
         "Set or clear the passphrase of scheduled backups",
         set_passphrase,
     );
+    a.write::<Token, _, _>(
+        Method::PUT,
+        "/update-token",
+        ADMIN,
+        "update.token",
+        "Set or clear the GitHub token for updates from a private repository",
+        set_token,
+    );
     a.get("/config/export", ADMIN, "Export settings, servers and endpoints without secrets", export_config);
     a.post::<ImportConfig, _, _>("/config/import", ADMIN, "config.import", "Import settings, servers and endpoints", import_config);
     a.tag = "system";
@@ -331,6 +339,7 @@ async fn settings(c: Ctx) -> ApiResult<Json<Value>> {
         "listeners": h.net.listeners().await, "local_ip": tls::local_ip(), "confirm_seconds": net::CONFIRM_SECS,
         "certificates": {"self_signed": tls::info(&h.data_dir, Tls::SelfSigned), "custom": tls::info(&h.data_dir, Tls::Custom)},
         "autostart": service::autostart(), "backup_passphrase": backup::stored_passphrase(&h.db, &h.key).await?.is_some(),
+        "update_repository": update::REPOSITORY, "update_token": update::stored_token(&h.db, &h.key).await?.is_some(),
     })))
 }
 
@@ -591,6 +600,20 @@ async fn set_passphrase(c: Ctx, Body(b): Body<Passphrase>) -> ApiResult<Response
     Ok(audited(if p.is_some() { "set" } else { "cleared" }, json!({"ok": true})))
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct Token {
+    /// Null removes the token.
+    token: Option<String>,
+}
+async fn set_token(c: Ctx, Body(b): Body<Token>) -> ApiResult<Response> {
+    let t = b.token.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    if t.as_ref().is_some_and(|t| t.len() > 500 || !t.chars().all(|c| c.is_ascii_graphic())) {
+        return Err(ApiError::bad("This does not look like a GitHub token"));
+    }
+    update::set_token(&c.hub, t.as_deref()).await?;
+    Ok(audited(if t.is_some() { "set" } else { "cleared" }, json!({"ok": true})))
+}
+
 /// Tables that make up an export, in the order they must be written.
 async fn export_config(c: Ctx) -> ApiResult<Json<Value>> {
     let h = &c.hub;
@@ -742,6 +765,10 @@ async fn system(c: Ctx) -> Json<Value> {
         "started_at": h.started_at, "docker": update::method() == "docker", "service": service::installed(), "autostart": service::autostart(),
         "update": u, "update_method": update::method(), "can_verify_updates": update::PUBLIC_KEY.is_some(), "schema": crate::db::latest_schema(),
     });
+    #[cfg(target_os = "linux")]
+    {
+        v["update_failure"] = json!(update::helper::failure());
+    }
     if c.admin() {
         v["data_dir"] = json!(h.data_dir);
         v["host"] = json!(sysinfo::System::host_name().ok());
@@ -780,17 +807,27 @@ struct Version {
     version: String,
 }
 async fn apply_update(c: Ctx, Body(b): Body<Version>) -> ApiResult<Response> {
-    match update::method() {
+    let method = update::method();
+    match method {
         "docker" => return Err(ApiError::conflict("Update the container instead: docker compose pull && docker compose up -d")),
         "command" => return Err(ApiError::conflict("Run this on the server: sudo hkmcp-hub update")),
         _ => {}
     }
     let _one = c.hub.admin_lock.lock().await;
-    let rel = update::fetch(&c.hub.settings.load().updates.feed_url).await.map_err(|e| ApiError::upstream(e.to_string()))?;
+    let settings = c.hub.settings.load_full();
+    let source = update::Source::load(&settings.updates.feed_url, &c.hub.db, &c.hub.key).await?;
+    let rel = source.fetch().await.map_err(|e| ApiError::upstream(e.to_string()))?;
     if rel.version != b.version {
         return Err(ApiError::conflict(format!("The latest version is now {}. Review it again.", rel.version)));
     }
-    update::install(&c.hub.data_dir, &c.hub.db, &c.hub.key, &rel).await.map_err(|e| ApiError::conflict(e.to_string()))?;
+    #[cfg(target_os = "linux")]
+    if method == "service" {
+        update::helper::request(&c.hub.data_dir, &c.hub.db, &c.hub.key, &source, &rel, settings.network.local_url())
+            .await
+            .map_err(|e| ApiError::conflict(e.to_string()))?;
+        return Ok(audited(format!("to {}", rel.version), json!({"ok": true})));
+    }
+    update::install(&c.hub.data_dir, &c.hub.db, &c.hub.key, &source, &rel).await.map_err(|e| ApiError::conflict(e.to_string()))?;
     restart_soon(&c.hub);
     Ok(audited(format!("to {}", rel.version), json!({"ok": true})))
 }

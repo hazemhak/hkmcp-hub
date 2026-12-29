@@ -206,7 +206,7 @@ impl Default for Backup {
 #[serde(default, deny_unknown_fields)]
 pub struct Updates {
     pub check: bool,
-    /// Address of a signed `latest.json`. Empty turns update checks off.
+    /// A GitHub repository or the address of a signed `latest.json`. Empty means the hub's own repository.
     pub feed_url: String,
 }
 
@@ -224,6 +224,19 @@ impl<T> WithWhat<T> for Option<T> {
 pub fn parse_net(s: &str) -> Option<IpNet> {
     let s = s.trim();
     s.parse::<IpNet>().ok().or_else(|| s.parse::<IpAddr>().ok().map(IpNet::from))
+}
+
+impl Network {
+    /// The address of the dashboard on this machine.
+    pub fn local_url(&self) -> String {
+        let host = match self.bind.as_str() {
+            "0.0.0.0" => "127.0.0.1".to_string(),
+            "::" => "[::1]".into(),
+            b if b.contains(':') => format!("[{b}]"),
+            b => b.into(),
+        };
+        format!("{}://{host}:{}", if self.tls == Tls::Off { "http" } else { "https" }, self.port)
+    }
 }
 
 impl Settings {

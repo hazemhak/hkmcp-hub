@@ -245,7 +245,7 @@ async fn housekeeping(hub: Arc<Hub>) {
             errors.extend(hub.auth.cleanup().await.err());
             hub.logs.prune(s.logs.file_days);
             let _ = sqlx::query("PRAGMA optimize").execute(&hub.db).await;
-            if s.updates.check && !s.updates.feed_url.is_empty() {
+            if s.updates.check {
                 let h = hub.clone();
                 tokio::spawn(async move { drop(update::check(&h).await) });
             }

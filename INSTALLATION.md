@@ -111,7 +111,7 @@ Use `sudo` on Linux and an administrator terminal on Windows.
 - **Package**: install the newer `.deb` or `.msi` over the old one. Your data stays.
 - **Script**: run `install.sh` or `install.ps1` again with the newer program.
 - **Docker**: get the newer files, then `docker compose up -d --build`.
-- **From the hub**: see [Signed updates](CONFIGURATION.md#signed-updates).
+- **From the dashboard**: **System Updates**, from the latest GitHub release. See [Signed updates](CONFIGURATION.md#signed-updates).
 
 Before a new version changes the database it saves a copy in the `backups` folder.
 

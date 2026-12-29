@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Tests real, signed updates of the hub, from the first check to the way back. Needs minisign, curl and jq.
 # It builds three small variations of this source in a temporary folder:
-#   0.1.x  the hub as it is    +1  a good update    +2  an update that cannot start
+#   0.1.x  the hub as it is    +1  a good update    +2  an update that changes the database and cannot start
+# With --service it then installs the .deb in a container with systemd and updates it from a stand-in
+# for a private GitHub repository. Needs Docker, and Ubuntu 24.04 here because the programs run in it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 hub_pid="" web_pid=""
-trap 'kill $hub_pid $web_pid 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'kill $hub_pid $web_pid 2>/dev/null || true; docker rm -f "hub-update-$$" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 export CARGO_TARGET_DIR="$PWD/target/update-test"
 now="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 good="$(awk -F. '{print $1"."$2"."$3+1}' <<<"$now")" bad="$(awk -F. '{print $1"."$2"."$3+2}' <<<"$now")"
@@ -24,7 +26,8 @@ build() { # build <version>
 }
 build "$now"
 build "$good"
-sed -i 's|    let hub = Hub::open(data_dir, logs, seed).await?;|    let _ = (data_dir, seed, logs, stop); bail!("broken on purpose"); #[allow(unreachable_code)] let hub: std::sync::Arc<Hub> = unreachable!();|' "$work/src/src/main.rs"
+sed -i 's|    let hub = Hub::open(data_dir, logs, seed).await?;|    let _ = (seed, logs, stop); db::open(data_dir).await?; bail!("broken on purpose"); #[allow(unreachable_code)] let hub: std::sync::Arc<Hub> = unreachable!();|' "$work/src/src/main.rs"
+echo 'CREATE TABLE update_test(x);' >"$work/src/migrations/9999_update_test.sql"
 build "$bad"
 
 port=$((20000 + RANDOM % 20000)) files=$((20000 + RANDOM % 20000))
@@ -76,4 +79,5 @@ sleep 1
 await "$good"
 grep -q "was restored" "$work/log"
 [ "$(api "$base/api/v1/auth/state" | jq -r .user.username)" = admin ]
+[ "${1:-}" != --service ] || { kill $hub_pid $web_pid 2>/dev/null || true; tests/support/update-service.sh "$work" "$now" "$good" "$bad" "hub-update-$$"; }
 echo "All update tests passed"

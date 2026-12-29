@@ -15,7 +15,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type Section = Exclude<keyof All, "network">;
-type State = { settings: All; defaults: All; docker: boolean; pending: unknown; last_rollback: string | null; listeners: { address: string }[]; local_ip: string | null; confirm_seconds: number; certificates: { self_signed: any; custom: any }; backup_passphrase: boolean };
+type State = { settings: All; defaults: All; docker: boolean; pending: unknown; last_rollback: string | null; listeners: { address: string }[]; local_ip: string | null; confirm_seconds: number; certificates: { self_signed: any; custom: any }; backup_passphrase: boolean; update_repository: string; update_token: boolean };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Save and undo buttons for one tab. */
@@ -307,6 +307,36 @@ function BackupPassphrase({ set: isSet }: { set: boolean }) {
   );
 }
 
+function UpdateToken({ set: isSet }: { set: boolean }) {
+  const { t } = useI18n();
+  const { run, busy } = useAction();
+  const [value, setValue] = useState("");
+  return (
+    <Card className="space-y-3 p-4">
+      <Field
+        label={t("GitHub access token")}
+        badge={<Badge tone={isSet ? "good" : "neutral"}>{isSet ? t("Set") : t("Not set")}</Badge>}
+        hint={t("Only needed when the repository is private. Make a fine-grained token for that one repository, with read-only access to Contents. It is stored encrypted and only sent to GitHub.")}
+      >
+        {(id) => <PasswordInput id={id} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />}
+      </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" busy={busy} disabled={!value.trim()} onClick={async () => (await run(() => api("PUT", "/update-token", { token: value }), t("Token saved"))) && setValue("")}>
+          {t("Save token")}
+        </Button>
+        {isSet && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api("PUT", "/update-token", { token: null }), t("Token removed"))}>
+            {t("Remove token")}
+          </Button>
+        )}
+        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer" className="ms-auto text-sm text-primary underline-offset-4 hover:underline">
+          {t("Make a token on GitHub")}
+        </a>
+      </div>
+    </Card>
+  );
+}
+
 function History({ onNetwork }: { onNetwork: (n: Network) => void }) {
   const { t } = useI18n();
   const confirm = useConfirm();
@@ -508,14 +538,14 @@ export function Settings() {
               </Tab>
             </TabsContent>
             <TabsContent value="updates">
-              <Tab state={s} name="updates">
+              <Tab state={s} name="updates" after={<UpdateToken set={s.update_token} />}>
                 {({ v, set }) => (
                   <>
                     <Row label={t("Look for new versions of the hub")} hint={t("Only tells you. Installing always needs your approval.")}>
                       {(id) => <Switch id={id} checked={v.check} onCheckedChange={(check) => set({ check })} />}
                     </Row>
-                    <Field label={t("Update address")} hint={t("Address of the release file latest.json. Updates must carry the signature this build trusts.")}>
-                      {(id) => <Input id={id} value={v.feed_url} className="ltr" placeholder="https://example.com/releases/latest.json" onChange={(e) => set({ feed_url: e.target.value.trim() })} />}
+                    <Field label={t("Update address")} hint={t("Leave it empty for the releases of this project on GitHub. Another GitHub repository or the address of a latest.json file also works. Updates must carry the signature this build trusts.")}>
+                      {(id) => <Input id={id} value={v.feed_url} className="ltr" placeholder={s.update_repository} onChange={(e) => set({ feed_url: e.target.value.trim() })} />}
                     </Field>
                   </>
                 )}
