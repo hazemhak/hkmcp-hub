@@ -91,7 +91,8 @@ impl UpstreamOAuth {
             bail!("sign in to {} first", def.name);
         }
         if !def.secrets.oauth_client_secret.is_empty() {
-            let c = OAuthClientConfig::new(def.config.oauth_client_id.clone(), String::new()).with_client_secret(def.secrets.oauth_client_secret.clone());
+            // Renewing never sends the return address, but it must be a valid one.
+            let c = OAuthClientConfig::new(def.config.oauth_client_id.clone(), "http://localhost/").with_client_secret(def.secrets.oauth_client_secret.clone());
             m.configure_client(c)?;
         }
         Ok(m)
