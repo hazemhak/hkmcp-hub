@@ -178,6 +178,7 @@ async fn this_computer() {
     let hub = TestHub::new().await;
     hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
     let t = json!({"manager": "windows", "name": "here", "local": true});
+    older(&hub, t.clone()).await;
     hub.admin.post("/native/test", t.clone()).await;
     let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
     everything(&hub, &id).await;
@@ -202,17 +203,25 @@ async fn over_ssh() {
     let id = hub.admin.post("/native/targets", t.clone()).await["id"].as_str().unwrap().to_string();
     everything(&hub, &id).await;
 
-    // Most computers only have the PowerShell that comes with Windows. Its sessions have to answer again and again as well.
+    older(&hub, t).await;
+}
+
+/// Most computers only have the PowerShell that comes with Windows. Its sessions have to answer again and again as well.
+async fn older(hub: &TestHub, mut t: Value) {
     t["name"] = json!("older PowerShell");
     t["config"] = json!({"shell": "powershell"});
     let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+    let mut pids = std::collections::HashSet::new();
     for _ in 0..20 {
-        let v = run(&hub, "windows_powershell", &id, json!({"command": "hostname; $PSVersionTable.PSVersion.Major", "timeout_secs": 20})).await;
-        assert!(v["exit_code"] == 0 && v["stdout"].as_str().unwrap().trim().ends_with('5'), "{v}");
-        run(&hub, "windows_uptime", &id, json!({})).await;
-        run(&hub, "windows_pending_reboot", &id, json!({})).await;
+        let c = "hostname; $PID; [GC]::Collect(); [GC]::WaitForPendingFinalizers(); $PSVersionTable.PSVersion.Major";
+        let v = run(hub, "windows_powershell", &id, json!({"command": c, "timeout_secs": 20})).await;
+        let lines: Vec<_> = v["stdout"].as_str().unwrap().lines().collect();
+        assert!(v["exit_code"] == 0 && lines.len() == 3 && lines[2] == "5", "{v}");
+        pids.insert(lines[1].to_string());
+        run(hub, "windows_uptime", &id, json!({})).await;
+        run(hub, "windows_pending_reboot", &id, json!({})).await;
     }
-    assert!(hub.admin.get(&format!("/native/targets/{id}")).await["facts"]["os"].is_string());
+    assert_eq!(pids.len(), 1, "one session is kept and used again");
 }
 
 /// How long simple things take once connected, and what the hub costs. Printed for docs/PERFORMANCE.md, not judged.

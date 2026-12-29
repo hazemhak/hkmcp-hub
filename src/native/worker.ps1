@@ -11,6 +11,8 @@ if ($PSVersionTable.PSEdition -ne 'Core') {
     # then waits forever, so the same handle is read the asynchronous way.
     try {
         $handle = $in.GetType().GetField('_handle', [Reflection.BindingFlags]'NonPublic, Instance').GetValue($in)
+        # A handle object of its own: for an ordinary pipe the next line fails, and what it leaves behind closes its handle later.
+        $handle = New-Object Microsoft.Win32.SafeHandles.SafeFileHandle $handle.DangerousGetHandle(), $false
         $in = New-Object IO.FileStream $handle, ([IO.FileAccess]::Read), 65536, $true
     } catch { }
 }
