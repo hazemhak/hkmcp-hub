@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-29, version 0.3.1.
+Only what was really run is listed as tested. Last update: 2026-12-29, version 0.4.0.
 
 ## Done
 
@@ -21,12 +21,12 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 52 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace, 7 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 54 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 20 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
-| Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration | Pass |
+| Dashboard | 21 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. An account that the provider refuses with status 403 and an ordinary answer, as Google does. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update that changed the database | Pass |
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |
 | Speed and memory | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Targets met, except memory with 120 servers (78.6 MB) |
@@ -40,8 +40,8 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 - **A real Raspberry Pi.** Tested on another ARM64 machine
 - **Running the ARM64 Docker image.** It was only built
 - **Real clients** such as ChatGPT, Claude and Cursor. The tests use the official MCP library, and the client configurations follow each product's documents
-- **A complete login at a real provider.** The library entries follow the providers' documents. No account was connected to any of the 99 entries
-- **One Google login for several Google services.** Google's documents list the permissions of each service, and the hub asks for all of them at once. Google's login page accepted eight services at once. That its MCP servers then answer is not confirmed: version 0.3.0 failed before it asked them. If not, connect the services one by one
+- **A complete login at a real provider.** The library entries follow the providers' documents. Only the Google entry was used with a real account, by the owner
+- **One Google login for several Google services.** Google's documents list the permissions of each service, and the hub asks for all of them at once. Google's login page accepted eight services at once, and its MCP servers then refused seven of them with status 403 until they were turned on in the Google Cloud project. The owner then reported on 2026-12-29 that it works. Which services and tools were tried is not recorded. If not, connect the services one by one
 - **An update from a real signed GitHub release.** None exists until there is a signing key
 - **`hkmcp-hub update` on Windows** as an installed service
 

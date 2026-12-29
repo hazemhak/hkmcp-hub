@@ -2,6 +2,7 @@
 pub mod config;
 pub mod oauth;
 pub mod openapi;
+mod refusal;
 pub mod rest;
 #[cfg(target_os = "linux")]
 mod sandbox;

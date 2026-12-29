@@ -117,6 +117,12 @@ struct Service {
 
 static LIBRARY: LazyLock<Library> = LazyLock::new(|| serde_json::from_str(include_str!("../library.json")).expect("checked by a test"));
 
+/// What Google Cloud calls the APIs behind a Google service's address, separated by commas.
+pub(crate) fn google_apis(url: &str) -> Option<String> {
+    let service = LIBRARY.services.iter().find(|s| s.url == url)?;
+    LIBRARY.services.iter().flat_map(|s| &s.combines).find(|p| p.id == service.id).map(|p| p.apis.join(","))
+}
+
 /// Any other server with a login, at an address the person enters. It is not part of the list.
 static OTHER: LazyLock<Service> = LazyLock::new(|| Service {
     id: "other".into(),

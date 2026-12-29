@@ -55,6 +55,7 @@ Start with these two. Most problems say what is wrong there.
 | `redirect_uri_mismatch` or a similar message | Register exactly the return address that the hub shows for this service |
 | The provider refuses the hub's address | In **Connect**, open **More options** and turn on *Return to localhost and paste the address* |
 | Google asks again after 7 days | The consent screen is *External* and in *Testing*. Publish the app in Google Cloud |
+| "Google refused (403)" | The services are off in the Google Cloud project that holds your client. Open the link in the message, check that this project is chosen at the top, confirm, and wait a few minutes. If they are on, sign in again and allow every permission. If that does not help, make a new client with *Use this client for an AI-powered agent* ticked |
 | One Google service fails and others work | Turn that service on in your Google Cloud project. **Choose services** has a link for it |
 | The sign-in expired | Finish it within ten minutes, as the same administrator who started it |
 

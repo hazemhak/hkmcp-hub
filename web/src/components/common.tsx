@@ -64,6 +64,19 @@ export function Loading({ rows = 4 }: { rows?: number }) {
   );
 }
 
+/** Text whose web addresses can be opened. */
+export function WithLinks({ text }: { text: string }) {
+  return text.split(/(https:\/\/[^\s;]+)/).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer" dir="ltr" className="font-medium break-all underline underline-offset-4">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** Shows the loading and error states of a query, or its data. */
 export function Loaded<T>({ query, children, rows }: { query: { data?: T; error: Error | null; refetch: () => unknown }; children: (data: T) => ReactNode; rows?: number }) {
   if (query.data !== undefined) return <>{children(query.data)}</>;

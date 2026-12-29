@@ -2,7 +2,7 @@ import { History, LogIn, LogOut, Pencil, Power, RotateCw, Trash2 } from "lucide-
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { CodeBlock, Empty, Loaded, Notice, PageHeader, StateBadge, Time, useConfirm } from "@/components/common";
+import { CodeBlock, Empty, Loaded, Notice, PageHeader, StateBadge, Time, WithLinks, useConfirm } from "@/components/common";
 import { useLogin } from "@/components/login-dialog";
 import { ServerEditor } from "@/components/server-editor";
 import { ToolSwitches } from "@/components/tool-switches";
@@ -97,7 +97,7 @@ export function ServerPage() {
             </PageHeader>
             {st?.error && (
               <Notice tone="bad" className="mb-4">
-                <p>{st.error}</p>
+                <p><WithLinks text={st.error} /></p>
               </Notice>
             )}
             {can("admin") && s.config?.oauth && (

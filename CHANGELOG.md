@@ -1,11 +1,14 @@
 # Changes
 
-## Next
+## 0.4.0
 
 - **System Updates** takes new versions from the latest GitHub release, also from a private repository with a read-only token
 - **Update now** works for the installed Ubuntu package: a separate system service checks the signature again, installs, and goes back if the new version does not start
 - Copies without a signing key now tell you about new versions too
 - Fixed: after a broken update systemd could refuse to start the restored version
+- When Google refuses an account, the hub says so in a short message, with a link that turns on the missing services in your own Google project. Before, it showed Google's whole answer, hundreds of kilobytes long
+- Errors that several services of one entry share are shown once
+- Fixed: a server that let the hub connect but refused its tool list showed as online, without tools and without a reason
 
 ## 0.3.1
 

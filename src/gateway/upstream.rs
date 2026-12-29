@@ -2,7 +2,7 @@
 use super::{
     Shared,
     config::{Isolation, Kind, Secrets, ServerConfig, expand},
-    rest, sse,
+    refusal, rest, sse,
 };
 use crate::{
     bail,
@@ -29,6 +29,9 @@ use std::{
 };
 use tokio::{io::AsyncBufReadExt, sync::Semaphore};
 use tokio_util::sync::CancellationToken;
+
+/// The session name that discovery uses.
+const DISCOVERY: &str = "hub-discovery";
 
 #[derive(Debug, Clone)]
 pub struct ServerDef {
@@ -195,6 +198,7 @@ pub struct Upstream {
     failures: AtomicU32,
     open_until: AtomicI64,
     pub discovered_at: AtomicI64,
+    discovering: tokio::sync::Mutex<()>,
     pub retry_at: AtomicI64,
     pub retries: AtomicU32,
     pub stopped: std::sync::atomic::AtomicBool,
@@ -259,6 +263,7 @@ impl Upstream {
             failures: AtomicU32::new(0),
             open_until: AtomicI64::new(0),
             discovered_at: AtomicI64::new(0),
+            discovering: Default::default(),
             retry_at: AtomicI64::new(0),
             retries: AtomicU32::new(0),
             stopped: false.into(),
@@ -286,9 +291,9 @@ impl Upstream {
         let all: Vec<_> = self.parts.iter().map(|(n, up)| (n, up.status.load_full())).collect();
         let order = [State::Online, State::Connecting, State::AuthRequired, State::Error, State::Sleeping, State::Disabled];
         let state = order.into_iter().find(|s| all.iter().any(|(_, x)| x.state == *s)).unwrap_or(State::Disabled);
-        let errors: Vec<_> = all.iter().filter_map(|(n, x)| x.error.as_ref().map(|e| format!("{n}: {e}"))).collect();
+        let errors = refusal::sum_up(all.iter().filter_map(|(n, x)| Some((n.as_str(), x.error.as_deref()?))));
         self.retry_at.store(self.parts.iter().map(|(_, up)| up.retry_at.load(Ordering::Relaxed)).max().unwrap_or(0), Ordering::Relaxed);
-        self.set_state(state, (!errors.is_empty()).then(|| errors.join("; ")));
+        self.set_state(state, (!errors.is_empty()).then_some(errors));
         if let Some(ms) = all.iter().filter_map(|(_, x)| x.ping_ms).reduce(f64::max) {
             self.set_ping(ms);
         }
@@ -393,18 +398,20 @@ impl Upstream {
                 });
                 self.shared.emit_status(&self.def.id);
                 tracing::info!(target: "mcp::gateway", server = self.def.slug, "connected");
-                if now_ms() - self.discovered_at.load(Ordering::Relaxed) > (s.gateway.cache_secs * 1000) as i64 {
+                // Discovery connects too, and need not ask for itself again.
+                if session != Some(DISCOVERY) && now_ms() - self.discovered_at.load(Ordering::Relaxed) > (s.gateway.cache_secs * 1000) as i64 {
                     self.shared.request_discovery(&self.def.id);
                 }
                 Ok(conn)
             }
             Err((state, e)) => {
+                let e = self.explain(&e);
                 self.record_failure(&s);
                 let n = self.retries.fetch_add(1, Ordering::Relaxed).min(6);
                 self.retry_at.store(now_ms() + (5000i64 << n).min(300_000), Ordering::Relaxed);
                 tracing::warn!(target: "mcp::gateway", server = self.def.slug, "connection failed: {e}");
-                self.set_state(state, Some(e.to_string()));
-                Err(CallError::Unavailable(format!("cannot connect to {}: {}", self.def.name, crate::logs::redact(&e.to_string()))))
+                self.set_state(state, Some(e.clone()));
+                Err(CallError::Unavailable(format!("cannot connect to {}: {}", self.def.name, crate::logs::redact(&e))))
             }
         }
     }
@@ -693,9 +700,14 @@ impl Upstream {
                     // The next request reconnects.
                     conn.cancel.cancel();
                 }
-                CallError::Unavailable(format!("the connection to {} failed: {}", self.def.name, crate::logs::redact(&Error::from(e).to_string())))
+                CallError::Unavailable(format!("the connection to {} failed: {}", self.def.name, crate::logs::redact(&self.explain(&Error::from(e)))))
             }
         }
+    }
+
+    /// An error in words that fit on a page.
+    fn explain(&self, e: &Error) -> String {
+        refusal::explain(&e.to_string(), &self.def.config.url, &self.def.config.oauth_client_id)
     }
 
     pub async fn rest_call(
@@ -798,7 +810,6 @@ impl Upstream {
     async fn discover_parts(&self) -> Result<Discovered> {
         let all = futures::future::join_all(self.parts.iter().map(|(_, up)| Box::pin(up.discover()))).await;
         let mut d = Discovered { tools: vec![], prompts: vec![], resources: vec![], templates: vec![], missing: vec![] };
-        let mut errors = vec![];
         for ((name, up), r) in self.parts.iter().zip(all) {
             let st = up.status.load_full();
             match r {
@@ -813,15 +824,14 @@ impl Upstream {
                     if st.error.is_none() {
                         up.set_state(st.state, Some(e.to_string()));
                     }
-                    errors.push(format!("{name}: {e}"));
                     d.missing.push(name.clone());
                 }
             }
         }
         self.sum_up();
         self.discovered_at.store(now_ms(), Ordering::Relaxed);
-        if errors.len() == self.parts.len() {
-            bail!("{}", errors.join("; "));
+        if d.missing.len() == self.parts.len() {
+            bail!("{}", self.status.load().error.clone().unwrap_or_default());
         }
         Ok(d)
     }
@@ -830,7 +840,19 @@ impl Upstream {
         if !self.parts.is_empty() {
             return self.discover_parts().await;
         }
-        let conn = match self.conn(Some("hub-discovery")).await {
+        // Two at once would close each other's connection when the server refuses.
+        let _one = match self.discovering.try_lock() {
+            Ok(l) => l,
+            Err(_) => {
+                let l = self.discovering.lock().await;
+                let st = self.status.load();
+                if let (State::Error, Some(e)) = (st.state, &st.error) {
+                    bail!("{e}");
+                }
+                l
+            }
+        };
+        let conn = match self.conn(Some(DISCOVERY)).await {
             Ok(c) => c,
             Err(e) => bail!("{e}"),
         };
@@ -865,7 +887,17 @@ impl Upstream {
                 self.discovered_at.store(now_ms(), Ordering::Relaxed);
                 Ok(d)
             }
-            Ok(Err(e)) => bail!("tool discovery failed: {e}"),
+            Ok(Err(e)) => {
+                let refused = refusal::is_refusal(&e.to_string());
+                let e = self.explain(&e.into());
+                if refused {
+                    // Some servers greet everyone and check the account only here, so being connected means nothing.
+                    conn.close().await;
+                    self.set_state(State::Error, Some(e.clone()));
+                    self.retry_at.store(now_ms() + 60_000, Ordering::Relaxed);
+                }
+                bail!("the tools could not be read: {e}")
+            }
             Err(_) => bail!("tool discovery took longer than {} s", limit.as_secs()),
         }
     }
@@ -893,6 +925,7 @@ impl Upstream {
                 // Busy servers may answer late; do not kill work in progress.
                 Err(ServiceError::Timeout { .. }) if conn.busy.load(Ordering::Relaxed) > 0 => {}
                 Err(e) => {
+                    let e = self.explain(&e.into());
                     tracing::warn!(target: "mcp::gateway", server = self.def.slug, "health check failed: {e}");
                     conn.close().await;
                     if self.connections().is_empty() {
