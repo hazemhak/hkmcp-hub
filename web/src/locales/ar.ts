@@ -857,6 +857,7 @@ export const ar: Record<string, string> = {
   "Runs as": "يعمل كـ",
   "Windows service": "خدمة Windows",
   "systemd service": "خدمة systemd",
+  "macOS service": "خدمة macOS",
   "Program started by hand": "برنامج شُغّل يدويًا",
   "Data folder": "مجلد البيانات",
   "Start with the machine": "البدء مع تشغيل الجهاز",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs HKMCP Hub as a system service.
+# Installs HKMCP Hub as a system service on Linux and macOS.
 #   sudo ./install.sh                     uses the program next to this script
 #   sudo ./install.sh --file ./program    uses another file
 #   sudo ./install.sh --url https://...   downloads it and SHA256SUMS from that folder
@@ -13,11 +13,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo." >&2; exit 1; }
-case "$(uname -m)" in
-  x86_64) name=HKMCP-Hub-Linux-AMD64 ;;
-  aarch64) name=HKMCP-Hub-Linux-ARM64 ;;
-  *) echo "There is no HKMCP Hub program for $(uname -m)." >&2; exit 1 ;;
+case "$(uname -s)-$(uname -m)" in
+  Darwin-*) name=HKMCP-Hub-macOS ;;
+  Linux-x86_64) name=HKMCP-Hub-Linux-AMD64 ;;
+  Linux-aarch64) name=HKMCP-Hub-Linux-ARM64 ;;
+  *) echo "There is no HKMCP Hub program for $(uname -s) on $(uname -m)." >&2; exit 1 ;;
 esac
+checksum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Not in /tmp, because many servers do not allow programs to run from there.
 mkdir -p /usr/local/lib
@@ -36,7 +38,7 @@ fi
 [ -f "$file" ] || { echo "$file was not found. Put $name next to this script, or use --file or --url." >&2; exit 1; }
 if [ -n "$sums" ]; then
   want="$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1 }' "$sums")"
-  [ -n "$want" ] && [ "$want" = "$(sha256sum "$file" | cut -d' ' -f1)" ] || { echo "The checksum of $name is wrong. Nothing was installed." >&2; exit 1; }
+  [ -n "$want" ] && [ "$want" = "$(checksum "$file")" ] || { echo "The checksum of $name is wrong. Nothing was installed." >&2; exit 1; }
   echo "Checksum is right."
 fi
 [ "$file" -ef "$tmp/$name" ] || cp "$file" "$tmp/$name"

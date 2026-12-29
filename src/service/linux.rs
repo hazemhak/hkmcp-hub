@@ -158,21 +158,3 @@ pub fn set_autostart(on: bool) -> Result<()> {
     }
     control(action)
 }
-
-/// Gives files a root command created back to the service user.
-pub fn own_data_dir(dir: &Path) {
-    use std::os::unix::fs::MetadataExt;
-    if unsafe { libc::geteuid() } != 0 {
-        return;
-    }
-    let Ok(m) = std::fs::metadata(dir) else { return };
-    fn walk(p: &Path, uid: u32, gid: u32) {
-        let _ = std::os::unix::fs::lchown(p, Some(uid), Some(gid));
-        if p.is_dir() && !p.is_symlink() {
-            for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
-                walk(&e.path(), uid, gid);
-            }
-        }
-    }
-    walk(dir, m.uid(), m.gid());
-}

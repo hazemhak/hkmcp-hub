@@ -9,7 +9,7 @@ key="${1:?secret key file}" base="${2:?address of the files}" notes="${3:-/dev/n
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 cd dist
 list='{}'
-for pair in linux-x86_64=HKMCP-Hub-Linux-AMD64 linux-aarch64=HKMCP-Hub-Linux-ARM64 windows-x86_64=HKMCP-Hub-Windows-x64.exe; do
+for pair in linux-x86_64=HKMCP-Hub-Linux-AMD64 linux-aarch64=HKMCP-Hub-Linux-ARM64 windows-x86_64=HKMCP-Hub-Windows-x64.exe macos-aarch64=HKMCP-Hub-macOS macos-x86_64=HKMCP-Hub-macOS; do
   platform="${pair%%=*}" file="${pair#*=}"
   [ -f "$file" ] || continue
   # The signed comment names the version and platform, so one file cannot stand in for another.

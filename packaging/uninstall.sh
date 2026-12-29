@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Removes HKMCP Hub.
-#   sudo ./uninstall.sh           keeps the data in /var/lib/hkmcp-hub
+#   sudo ./uninstall.sh           keeps the data and says where it is
 #   sudo ./uninstall.sh --purge   deletes the data too
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo." >&2; exit 1; }

@@ -105,8 +105,8 @@ fn default_data_dir() -> PathBuf {
     return service::data_dir();
     #[cfg(not(windows))]
     {
-        #[cfg(target_os = "linux")]
-        if unsafe { libc::geteuid() } == 0 || std::env::var("USER").is_ok_and(|u| u == "hkmcp") || service::installed() {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if unsafe { libc::geteuid() } == 0 || std::env::var("USER").is_ok_and(|u| u.trim_start_matches('_') == "hkmcp") || service::installed() {
             return service::DATA_DIR.into();
         }
         std::env::var_os("XDG_DATA_HOME")
