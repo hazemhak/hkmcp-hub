@@ -199,8 +199,20 @@ async fn over_ssh() {
     t["host_key"] = v["error"]["key"].clone();
     let v = hub.admin.post("/native/test", t.clone()).await;
     println!("{v:#}");
-    let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+    let id = hub.admin.post("/native/targets", t.clone()).await["id"].as_str().unwrap().to_string();
     everything(&hub, &id).await;
+
+    // Most computers only have the PowerShell that comes with Windows. Its sessions have to answer again and again as well.
+    t["name"] = json!("older PowerShell");
+    t["config"] = json!({"shell": "powershell"});
+    let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+    for _ in 0..20 {
+        let v = run(&hub, "windows_powershell", &id, json!({"command": "hostname; $PSVersionTable.PSVersion.Major", "timeout_secs": 20})).await;
+        assert!(v["exit_code"] == 0 && v["stdout"].as_str().unwrap().trim().ends_with('5'), "{v}");
+        run(&hub, "windows_uptime", &id, json!({})).await;
+        run(&hub, "windows_pending_reboot", &id, json!({})).await;
+    }
+    assert!(hub.admin.get(&format!("/native/targets/{id}")).await["facts"]["os"].is_string());
 }
 
 /// How long simple things take once connected, and what the hub costs. Printed for docs/PERFORMANCE.md, not judged.
@@ -214,7 +226,10 @@ async fn speed() {
             "secret": {"key": std::fs::read_to_string(key).unwrap()}});
         let (_, v) = hub.admin.call(Method::POST, "/native/test", Some(t.clone())).await;
         t["host_key"] = v["error"]["key"].clone();
-        all.push(("ssh", t));
+        all.push(("ssh", t.clone()));
+        t["name"] = json!("older PowerShell");
+        t["config"] = json!({"shell": "powershell"});
+        all.push(("ssh, PowerShell 5.1", t));
     }
     let dir = tempfile::tempdir().unwrap();
     for i in 0..100 {
