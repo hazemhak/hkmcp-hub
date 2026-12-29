@@ -38,7 +38,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows-program, path: target/release/hkmcp-hub.exe }
   macos-program:
-    runs-on: macos-15
+    # Builds for both chips. GitHub often has no free Mac with an Apple chip.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -102,7 +103,7 @@ jobs:
     strategy:
       matrix:
         # Apple and Intel chips.
-        os: [macos-15, macos-15-intel]
+        os: [macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
