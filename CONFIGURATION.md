@@ -94,6 +94,10 @@ PyPI has no public search, so a package is looked up by its exact name. A GitHub
 | Needs a domain and https | Works only when the hub has a public https address |
 | Not open to this hub | The provider refuses apps that are not on its list |
 
+**Google** is one entry for all Google services. Tick the ones you want, enter the client ID and secret the first time, and sign in once.
+Their tools carry the service's name, such as `gmail_` or `calendar_`. **Choose services** at your account changes the choice later.
+Google asks again only when a new service needs more permissions.
+
 Login pages only return to an https address or to localhost. If you open the hub at an address such as `http://192.168.1.21:8030`,
 the login ends on a localhost page that does not load. Copy its whole address and paste it into the hub.
 The return address that you register at the provider is then `http://localhost:8030/api/v1/oauth/callback`.

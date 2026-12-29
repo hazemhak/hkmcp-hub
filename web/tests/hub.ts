@@ -52,7 +52,7 @@ export async function call(page: Page, method: string, path: string, body?: unkn
   );
 }
 
-/** One hub per file. Any script error or failed render fails the test. */
+/** One hub per worker, so files share it in any order. Any script error or failed render fails the test. */
 export const test = base.extend<{ quiet: void }, { hub: Hub }>({
   hub: [
     async ({}, use) => {
@@ -78,7 +78,8 @@ export { expect };
 
 export async function signIn(page: Page, hub: Hub) {
   await page.goto(hub.url);
-  if (await fetch(`${hub.url}/api/v1/auth/state`).then((r) => r.json()).then((s) => s.needs_setup)) {
+  const first = await fetch(`${hub.url}/api/v1/auth/state`).then((r) => r.json()).then((s) => s.needs_setup);
+  if (first) {
     await page.goto(`${hub.url}/setup?token=${hub.token}`);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByLabel("Password again").fill(PASSWORD);
@@ -89,6 +90,11 @@ export async function signIn(page: Page, hub: Hub) {
     await page.getByRole("button", { name: "Sign in" }).click();
   }
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  if (first) {
+    // Files share a hub, so more people sign in within a minute than at home. tests/security.rs checks the limit.
+    const { settings } = await call(page, "GET", "/settings");
+    await call(page, "PUT", "/settings", { settings: { ...settings, security: { ...settings.security, login_attempts_per_minute: 1000 } } });
+  }
   // The tests do not need the official catalog, so they do not load its servers.
   await call(page, "PATCH", "/registries/official", { enabled: false });
 }

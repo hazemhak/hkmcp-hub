@@ -182,6 +182,10 @@ struct Slot {
 
 pub struct Upstream {
     pub def: ServerDef,
+    /// The servers behind a combined one, by short name. They connect on their own; this one only sums them up.
+    parts: Vec<(String, Arc<Upstream>)>,
+    /// Address of a part. Its `def.config.url` stays the address the shared sign-in is for.
+    address: Option<String>,
     pub shared: Arc<Shared>,
     pub status: ArcSwap<Status>,
     pool: Vec<Slot>,
@@ -227,6 +231,17 @@ impl Drop for BusyGuard<'_> {
 
 impl Upstream {
     pub fn new(def: ServerDef, shared: Arc<Shared>) -> Arc<Self> {
+        Self::build(def, shared, None)
+    }
+    fn build(mut def: ServerDef, shared: Arc<Shared>, address: Option<String>) -> Arc<Self> {
+        let mut parts = vec![];
+        if address.is_some() {
+            def.config.services.clear();
+        }
+        for (name, url) in &def.config.services {
+            let part = ServerDef { name: format!("{} ({name})", def.name), ..def.clone() };
+            parts.push((name.clone(), Self::build(part, shared.clone(), Some(url.clone()))));
+        }
         let s = shared.settings.load();
         let pool = if def.config.isolation == Isolation::Session { 1 } else { def.config.pool_size.clamp(1, 32) };
         let limit = def.config.max_concurrency.unwrap_or(s.gateway.per_server_concurrency).max(1);
@@ -247,9 +262,36 @@ impl Upstream {
             retry_at: AtomicI64::new(0),
             retries: AtomicU32::new(0),
             stopped: false.into(),
+            parts,
+            address,
             shared: shared.clone(),
             def,
         })
+    }
+
+    /// The server that has this tool, and the tool's name there.
+    pub fn route(self: &Arc<Self>, tool: &str) -> Option<(Arc<Self>, String)> {
+        if self.parts.is_empty() {
+            return Some((self.clone(), tool.to_string()));
+        }
+        let (part, name) = tool.split_once('_')?;
+        self.parts.iter().find(|(n, _)| n == part).map(|(_, up)| (up.clone(), name.to_string()))
+    }
+
+    /// Sums up the parts of a combined server. One that works is enough to be online; the others are named in the error.
+    pub fn sum_up(&self) {
+        if self.parts.is_empty() || self.stopped.load(Ordering::Relaxed) {
+            return;
+        }
+        let all: Vec<_> = self.parts.iter().map(|(n, up)| (n, up.status.load_full())).collect();
+        let order = [State::Online, State::Connecting, State::AuthRequired, State::Error, State::Sleeping, State::Disabled];
+        let state = order.into_iter().find(|s| all.iter().any(|(_, x)| x.state == *s)).unwrap_or(State::Disabled);
+        let errors: Vec<_> = all.iter().filter_map(|(n, x)| x.error.as_ref().map(|e| format!("{n}: {e}"))).collect();
+        self.retry_at.store(self.parts.iter().map(|(_, up)| up.retry_at.load(Ordering::Relaxed)).max().unwrap_or(0), Ordering::Relaxed);
+        self.set_state(state, (!errors.is_empty()).then(|| errors.join("; ")));
+        if let Some(ms) = all.iter().filter_map(|(_, x)| x.ping_ms).reduce(f64::max) {
+            self.set_ping(ms);
+        }
     }
 
     pub fn call_timeout(&self, s: &Settings) -> Duration {
@@ -286,7 +328,8 @@ impl Upstream {
     }
 
     pub fn connections(&self) -> Vec<Arc<Conn>> {
-        self.pool.iter().filter_map(|s| s.conn.load_full()).chain(self.sessions.iter().filter_map(|s| s.conn.load_full())).filter(|c| c.alive()).collect()
+        let own = self.pool.iter().filter_map(|s| s.conn.load_full()).chain(self.sessions.iter().filter_map(|s| s.conn.load_full()));
+        own.filter(|c| c.alive()).chain(self.parts.iter().flat_map(|(_, up)| up.connections())).collect()
     }
 
     /// A live connection for this session, connecting first if needed.
@@ -373,6 +416,7 @@ impl Upstream {
         }
     }
     pub fn reset_breaker(&self) {
+        self.parts.iter().for_each(|(_, up)| up.reset_breaker());
         self.open_until.store(0, Ordering::Relaxed);
         self.failures.store(0, Ordering::Relaxed);
         self.retry_at.store(0, Ordering::Relaxed);
@@ -464,7 +508,8 @@ impl Upstream {
                 }
             }
             Kind::Http | Kind::Sse => {
-                let url = expand(&self.def.config.url, &self.def.config, &self.def.secrets).map_err(fail)?;
+                let url = self.address.as_ref().unwrap_or(&self.def.config.url);
+                let url = expand(url, &self.def.config, &self.def.secrets).map_err(fail)?;
                 let parsed = url::Url::parse(&url).map_err(|e| fail(e.into()))?;
                 super::policy(&self.def.config, s).check_url_resolved(&parsed).await.map_err(fail)?;
                 let http = self.http(s).map_err(fail)?;
@@ -674,6 +719,13 @@ impl Upstream {
 
     /// Closes connections nobody used for `idle`. Returns how many were closed.
     pub async fn close_idle(&self, idle: Duration) -> usize {
+        if !self.parts.is_empty() {
+            let n = futures::future::join_all(self.parts.iter().map(|(_, up)| Box::pin(up.close_idle(idle)))).await.into_iter().sum();
+            if n > 0 {
+                self.sum_up();
+            }
+            return n;
+        }
         let cutoff = now_ms() - idle.as_millis() as i64;
         let stale = |c: &Arc<Conn>| c.busy.load(Ordering::Relaxed) == 0 && c.used.load(Ordering::Relaxed) < cutoff;
         let mut closed = 0;
@@ -704,6 +756,9 @@ impl Upstream {
     }
 
     pub async fn close_session(&self, session: &str) {
+        for (_, up) in &self.parts {
+            Box::pin(up.close_session(session)).await;
+        }
         if let Some((_, slot)) = self.sessions.remove(session)
             && let Some(c) = slot.conn.swap(None)
         {
@@ -716,6 +771,7 @@ impl Upstream {
         let all: Vec<_> = self.pool.iter().filter_map(|s| s.conn.swap(None)).chain(self.sessions.iter().filter_map(|s| s.conn.swap(None))).collect();
         self.sessions.clear();
         futures::future::join_all(all.iter().map(|c| c.close())).await;
+        futures::future::join_all(self.parts.iter().map(|(_, up)| Box::pin(up.stop()))).await;
     }
 }
 
@@ -733,10 +789,47 @@ pub struct Discovered {
     pub prompts: Vec<Prompt>,
     pub resources: Vec<Resource>,
     pub templates: Vec<ResourceTemplate>,
+    /// Parts of a combined server that did not answer. Their tools stay as they are known.
+    pub missing: Vec<String>,
 }
 
 impl Upstream {
+    /// Asks every part. Prompts and resources are left out: their names and addresses belong to one server.
+    async fn discover_parts(&self) -> Result<Discovered> {
+        let all = futures::future::join_all(self.parts.iter().map(|(_, up)| Box::pin(up.discover()))).await;
+        let mut d = Discovered { tools: vec![], prompts: vec![], resources: vec![], templates: vec![], missing: vec![] };
+        let mut errors = vec![];
+        for ((name, up), r) in self.parts.iter().zip(all) {
+            let st = up.status.load_full();
+            match r {
+                Ok(x) => {
+                    d.tools.extend(x.tools.into_iter().map(|mut t| {
+                        t.name = format!("{name}_{}", t.name).into();
+                        t
+                    }));
+                    up.set_state(st.state, None);
+                }
+                Err(e) => {
+                    if st.error.is_none() {
+                        up.set_state(st.state, Some(e.to_string()));
+                    }
+                    errors.push(format!("{name}: {e}"));
+                    d.missing.push(name.clone());
+                }
+            }
+        }
+        self.sum_up();
+        self.discovered_at.store(now_ms(), Ordering::Relaxed);
+        if errors.len() == self.parts.len() {
+            bail!("{}", errors.join("; "));
+        }
+        Ok(d)
+    }
+
     pub async fn discover(self: &Arc<Self>) -> Result<Discovered> {
+        if !self.parts.is_empty() {
+            return self.discover_parts().await;
+        }
         let conn = match self.conn(Some("hub-discovery")).await {
             Ok(c) => c,
             Err(e) => bail!("{e}"),
@@ -747,12 +840,13 @@ impl Upstream {
                 prompts: vec![],
                 resources: vec![],
                 templates: vec![],
+                missing: vec![],
             });
         };
         let caps = peer.peer_info().map(|i| i.capabilities.clone()).unwrap_or_default();
         let limit = Duration::from_secs(60);
         let r = tokio::time::timeout(limit, async {
-            let mut d = Discovered { tools: vec![], prompts: vec![], resources: vec![], templates: vec![] };
+            let mut d = Discovered { tools: vec![], prompts: vec![], resources: vec![], templates: vec![], missing: vec![] };
             if caps.tools.is_some() {
                 d.tools = peer.list_all_tools_with_max_pages(200).await?.items;
             }
@@ -778,6 +872,11 @@ impl Upstream {
 
     /// Checks one connection. A failed check drops it so the next request reconnects.
     pub async fn check(self: &Arc<Self>) {
+        if !self.parts.is_empty() {
+            futures::future::join_all(self.parts.iter().map(|(_, up)| Box::pin(up.check()))).await;
+            self.sum_up();
+            return;
+        }
         for conn in self.connections() {
             let Backend::Mcp { peer, .. } = &conn.backend else { continue };
             // 2026-07-28 removed ping, so ask for the server's description instead.

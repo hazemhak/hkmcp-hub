@@ -37,7 +37,9 @@ test("add a registry, browse it, and install only after approval", async ({ page
   await sheet.getByRole("button", { name: "Review" }).click();
   await expect(sheet.getByText("https://weather.example.com/cairo")).toBeVisible();
   await expect(sheet.getByText("Anyone can publish to this catalog.")).toBeVisible();
-  expect(await call(page, "GET", "/servers")).toHaveLength(0);
+  // Other files share this hub and may have left servers.
+  const names = (await call(page, "GET", "/servers")).map((s: { name: string }) => s.name);
+  expect(names.filter((n: string) => n.startsWith("Weather"))).toEqual([]);
   await sheet.getByRole("button", { name: "Approve and install" }).click();
   await expect(page.getByRole("heading", { name: /Weather 17/ })).toBeVisible({ timeout: 40_000 });
   await page.goto(`${hub.url}/installed`);

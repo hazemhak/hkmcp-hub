@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.0
+
+- One Google account for Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts and Chat. Set Google up once, tick the services, sign in once. The choice can change later. Google accounts from 0.2.0 keep working
+- Services Library: 99 entries, with TickTick, Any.do, Evernote, Fastmail, Cal.com, Tally, Typeform, Readwise, Postman, Datadog and others
+- 23 services that might have refused the hub are now known to let it register
+- Fixed: an app such as Claude connected but saw no tools. The approval page starts with *Read-only*, which hides every tool that nobody confirmed. The page now shows the real number of tools and does not approve access to none
+- **Connections** shows how many tools a connected app sees, and switches it between all tools and read-only without connecting again
+
 ## 0.2.0
 
 - Services Library: 65 official MCP servers with a login page, such as Gmail, Notion and GitHub, in 12 categories, with search, filters and several accounts per service

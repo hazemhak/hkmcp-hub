@@ -184,7 +184,7 @@ export function ServerPage() {
                   />
                   {(s.command_line || s.config?.url) && (
                     <div className="px-4 pb-4">
-                      <CodeBlock code={s.command_line ?? s.config!.url} />
+                      <CodeBlock code={s.command_line ?? (Object.values(s.config?.services ?? {}).join("\n") || s.config!.url)} />
                     </div>
                   )}
                 </Card>
@@ -201,7 +201,7 @@ export function ServerPage() {
                       [
                         t("Source"),
                         s.registry_name ? (
-                          <Link className="text-primary underline-offset-4 hover:underline" to={`/marketplace?registry=${encodeURIComponent(s.registry_id!)}&entry=${encodeURIComponent(s.registry_name)}`}>
+                          <Link className="text-primary underline-offset-4 hover:underline" to={s.registry_id === "library" ? "/library" : `/marketplace?registry=${encodeURIComponent(s.registry_id!)}&entry=${encodeURIComponent(s.registry_name)}`}>
                             <span className="ltr">{s.registry_name}</span>
                           </Link>
                         ) : (

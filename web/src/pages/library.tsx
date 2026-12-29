@@ -1,4 +1,4 @@
-import { BookOpen, Check, LibraryBig, LogIn, Plus, SearchX, Trash2 } from "lucide-react";
+import { BookOpen, Check, LibraryBig, ListChecks, LogIn, Plus, SearchX, Trash2 } from "lucide-react";
 import { useDeferredValue, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { ServiceIcon } from "@/components/service-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Select, Switch } from "@/components/ui/controls";
+import { Checkbox, Select, Switch } from "@/components/ui/controls";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, type Server, useAction, useApi } from "@/lib/api";
@@ -29,6 +29,8 @@ type Service = {
   registration: "auto" | "own_app" | "client_url" | "closed";
   setup: string | null;
   scopes: string[];
+  /** Other entries that this one joins behind a single sign-in. */
+  combines: { id: string; short: string; apis: string[] }[];
   variants: { label: string; url: string }[];
   own_address: string | null;
   lan: boolean;
@@ -49,7 +51,7 @@ type LibraryData = {
 
 /** Any server with a login that is not in the list. */
 const other: Service = {
-  id: "other", name: "", category: "", url: "", docs: "", description: { en: "", ar: "" }, registration: "auto", setup: null, scopes: [], variants: [], own_address: "https://mcp.example.com/mcp",
+  id: "other", name: "", category: "", url: "", docs: "", description: { en: "", ar: "" }, registration: "auto", setup: null, scopes: [], combines: [], variants: [], own_address: "https://mcp.example.com/mcp",
   lan: false, note: null, unconfirmed: false, allowlist: false, needs_https: false, paste_only: false,
 };
 const variantNames: Record<string, string> = {
@@ -68,7 +70,95 @@ function readiness(s: Service, lib: LibraryData): Readiness {
   return s.registration === "own_app" && !lib.saved_clients.includes(s.setup!) ? "setup" : "ready";
 }
 
-function ConnectDialog({ service: s, lib, taken, onClose, onStarted }: { service: Service; lib: LibraryData; taken: string[]; onClose: () => void; onStarted: (r: Started) => void }) {
+/** The services of a combined entry that an account uses. */
+const chosen = (suite: Service, account: Server) => suite.combines.filter((p) => account.config?.services?.[p.short]).map((p) => p.id);
+
+function Choices({ suite, lib, value, onChange }: { suite: Service; lib: LibraryData; value: string[]; onChange: (v: string[]) => void }) {
+  const { t, language } = useI18n();
+  const all = suite.combines.map((p) => p.id);
+  const apis = suite.combines.filter((p) => value.includes(p.id)).flatMap((p) => p.apis);
+  return (
+    <fieldset className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <legend className="contents text-sm font-medium">{t("Services to use")}</legend>
+        <Button type="button" size="sm" variant="ghost" onClick={() => onChange(value.length === all.length ? [] : all)}>
+          {value.length === all.length ? t("Clear") : t("Choose all")}
+        </Button>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {suite.combines.map((p) => {
+          const s = lib.services.find((x) => x.id === p.id)!;
+          return (
+            <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-lg border p-2.5 hover:bg-muted has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent">
+              <Checkbox checked={value.includes(p.id)} onCheckedChange={(v) => onChange(v ? [...value, p.id] : value.filter((x) => x !== p.id))} aria-label={s.name} />
+              <ServiceIcon id={s.id} name={s.name} className="size-8" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{s.name}</span>
+                <span className="block text-xs text-muted-foreground">{s.description[language]}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {lib.services.filter((s) => value.includes(s.id) && s.note).map((s) => (
+        <p key={s.id} className="text-[13px] text-muted-foreground">{s.name}: {s.note![language]}</p>
+      ))}
+      {apis.length > 0 && (
+        <p className="text-[13px] text-muted-foreground">
+          {t("Every service must also be on in your {name} project.", { name: suite.name })}{" "}
+          <a href={`https://console.cloud.google.com/flows/enableapi?apiid=${apis.join(",")}`} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">
+            {t("Turn on the chosen services")}
+          </a>
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** Changes what a combined account offers. New permissions need a new sign-in, the rest does not. */
+function ChooseDialog({ suite, account, add, lib, onClose, onStarted, onAnother }: { suite: Service; account: Server; add?: string; lib: LibraryData; onClose: () => void; onStarted: (r: Started) => void; onAnother: () => void }) {
+  const { t } = useI18n();
+  const { busy, run } = useAction();
+  const before = chosen(suite, account);
+  const [value, setValue] = useState(add && !before.includes(add) ? [...before, add] : before);
+  const same = value.length === before.length && value.every((x) => before.includes(x));
+  const save = async () => {
+    const r = await run(() => api<{ url: string | null; paste: boolean }>("PUT", `/library/accounts/${account.id}`, { services: value }));
+    if (!r) return;
+    if (r.url) return onStarted({ id: account.id, url: r.url, paste: r.paste });
+    onClose();
+    await run(() => api("POST", `/servers/${account.id}/refresh`), t("The services of {name} were changed", { name: account.name }));
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        className="max-w-xl"
+        title={t("Services of {name}", { name: account.name })}
+        description={t("One account, one server. A service that is new to this account takes you to {name} once more to agree.", { name: suite.name })}
+        footer={
+          <>
+            <Button variant="outline" onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" form="choose-services" busy={busy} disabled={!value.length || same}>{t("Save")}</Button>
+          </>
+        }
+      >
+        <form
+          id="choose-services"
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <Choices suite={suite} lib={lib} value={value} onChange={setValue} />
+          {add && <Button type="button" variant="link" onClick={onAnother}>{t("Use another {name} account instead", { name: suite.name })}</Button>}
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConnectDialog({ service: s, pick, lib, taken, onClose, onStarted }: { service: Service; pick?: string; lib: LibraryData; taken: string[]; onClose: () => void; onStarted: (r: Started) => void }) {
   const { t, language } = useI18n();
   const { busy, run } = useAction();
   const first = () => {
@@ -85,6 +175,7 @@ function ConnectDialog({ service: s, lib, taken, onClose, onStarted }: { service
   const [secret, setSecret] = useState("");
   const [paste, setPaste] = useState(s.paste_only || lib.sign_in.paste);
   const [another, setAnother] = useState(false);
+  const [services, setServices] = useState(pick ? [pick] : s.combines.slice(0, 3).map((p) => p.id));
 
   const isOther = s.id === "other";
   const setup = s.setup ? lib.setups[s.setup] : undefined;
@@ -92,11 +183,12 @@ function ConnectDialog({ service: s, lib, taken, onClose, onStarted }: { service
   const enter = s.registration === "own_app" && (!saved || another);
   const ownOnly = !s.url && s.own_address !== null;
   const back = paste ? lib.sign_in.pasted : lib.sign_in.direct;
-  const ready = name.trim() && (!enter || (client.trim() && secret.trim())) && (!ownOnly || address.trim());
+  const ready = name.trim() && (!enter || (client.trim() && secret.trim())) && (!ownOnly || address.trim()) && (!s.combines.length || services.length > 0);
+  const scopes = s.combines.length ? [...new Set(lib.services.filter((x) => services.includes(x.id)).flatMap((x) => x.scopes))] : s.scopes;
 
   const connect = async () => {
     const r = await run(() =>
-      api<Started>("POST", `/library/${s.id}/connect`, { name, url: address.trim() || variant || null, allow_lan: lan && !!address.trim(), client_id: client, client_secret: secret, paste }),
+      api<Started>("POST", `/library/${s.id}/connect`, { name, url: address.trim() || variant || null, allow_lan: lan && !!address.trim(), client_id: client, client_secret: secret, paste, services: s.combines.length ? services : [] }),
     );
     if (r) onStarted(r);
   };
@@ -155,6 +247,7 @@ function ConnectDialog({ service: s, lib, taken, onClose, onStarted }: { service
             void connect();
           }}
         >
+          {s.combines.length > 0 && <Choices suite={s} lib={lib} value={services} onChange={setServices} />}
           {s.note && <Notice>{s.note[language]}</Notice>}
           {s.unconfirmed && <Notice>{t("{name} does not say whether every app may sign in, so it may refuse this hub.", { name: s.name })}</Notice>}
           {s.allowlist && <Notice tone="warning">{t("{name} checks the return address against its own list, so it may refuse this hub.", { name: s.name })}</Notice>}
@@ -176,7 +269,7 @@ function ConnectDialog({ service: s, lib, taken, onClose, onStarted }: { service
           )}
           {setup && !enter && (
             <div className="space-y-3">
-              <Notice>{t("The {name} client you entered before is used. Check that its setup also covers this service.", { name: setup.name })}</Notice>
+              <Notice>{s.combines.length ? t("Your {name} setup is saved, so the next step is {name}'s own sign-in page.", { name: setup.name }) : t("The {name} client you entered before is used. Check that its setup also covers this service.", { name: setup.name })}</Notice>
               <details className="space-y-4">
                 <summary className="cursor-pointer text-sm font-medium">{t("Setup steps")}</summary>
                 <div className="space-y-4 pt-1">{steps}</div>
@@ -208,11 +301,11 @@ function ConnectDialog({ service: s, lib, taken, onClose, onStarted }: { service
                   {clientFields}
                 </>
               )}
-              {s.scopes.length > 0 && (
+              {scopes.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-sm font-medium">{t("The hub asks for these permissions")}</p>
                   <ul className="ltr space-y-0.5 font-mono text-[12.5px] break-all text-muted-foreground">
-                    {s.scopes.map((x) => (
+                    {scopes.map((x) => (
                       <li key={x}>{x}</li>
                     ))}
                   </ul>
@@ -226,7 +319,7 @@ function ConnectDialog({ service: s, lib, taken, onClose, onStarted }: { service
   );
 }
 
-function Accounts({ list, services, login }: { list: Server[]; services: Service[]; login: ReturnType<typeof useLogin> }) {
+function Accounts({ list, lib, login, onChoose }: { list: Server[]; lib: LibraryData; login: ReturnType<typeof useLogin>; onChoose: (s: Server) => void }) {
   const { t } = useI18n();
   const { can } = useSession();
   const { busy, run } = useAction();
@@ -243,7 +336,8 @@ function Accounts({ list, services, login }: { list: Server[]; services: Service
       <Card>
         <ul className="divide-y">
           {list.map((s) => {
-            const service = services.find((x) => x.id === s.registry_name);
+            const service = lib.services.find((x) => x.id === s.registry_name);
+            const parts = service ? chosen(service, s) : [];
             const state = s.enabled && !s.signed_in ? "auth_required" : (s.status?.state ?? "disabled");
             return (
               <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -254,12 +348,18 @@ function Accounts({ list, services, login }: { list: Server[]; services: Service
                   </Link>
                   <p className="truncate text-[13px] text-muted-foreground">
                     {service && service.name !== s.name && `${service.name} · `}
+                    {parts.length > 0 && `${parts.map((p) => lib.services.find((x) => x.id === p)!.name).join(", ")} · `}
                     {t("{n} tools", { n: s.tools })}
                   </p>
                 </div>
                 <StateBadge state={state} />
                 {can("admin") && (
-                  <div className="flex gap-1">
+                  <div className="flex flex-wrap gap-1">
+                    {parts.length > 0 && (
+                      <Button size="sm" variant="outline" onClick={() => onChoose(s)}>
+                        <ListChecks /> {t("Choose services")}
+                      </Button>
+                    )}
                     <Button size="sm" variant={s.signed_in ? "outline" : "default"} disabled={login.busy} onClick={() => login.again(s.id, true)}>
                       <LogIn className="rtl:-scale-x-100" /> {s.signed_in ? t("Sign in again") : t("Sign in")}
                     </Button>
@@ -330,7 +430,8 @@ export function Library() {
   const [text, setText] = useState("");
   const [category, setCategory] = useState("");
   const [show, setShow] = useState("");
-  const [open, setOpen] = useState<Service | null>(null);
+  const [open, setOpen] = useState<{ service: Service; pick?: string } | null>(null);
+  const [choosing, setChoosing] = useState<{ suite: Service; account: Server; add?: string } | null>(null);
   const q = useDeferredValue(text.trim().toLowerCase());
 
   const back = params.get("signed_in");
@@ -343,12 +444,24 @@ export function Library() {
   }, [back, failed, setParams, signedIn, t]);
 
   const accounts = (servers.data ?? []).filter((s) => s.registry_id === "library");
-  const count = (id: string) => accounts.filter((s) => s.registry_name === id && s.signed_in).length;
+  const suiteOf = (id: string) => lib.data?.services.find((s) => s.combines.some((p) => p.id === id));
+  const uses = (id: string) => (s: Server) => {
+    const suite = suiteOf(id);
+    return s.registry_name === id || (!!suite && s.registry_name === suite.id && chosen(suite, s).includes(id));
+  };
+  const count = (id: string) => accounts.filter((s) => s.signed_in && uses(id)(s)).length;
+  /** Gmail and the like are part of one Google account, so they are added to the one that is there. */
+  const start = (s: Service) => {
+    const suite = suiteOf(s.id);
+    const account = suite && accounts.find((a) => a.registry_name === suite.id && !uses(s.id)(a));
+    if (account) setChoosing({ suite, account, add: s.id });
+    else setOpen(suite ? { service: suite, pick: s.id } : { service: s });
+  };
   return (
     <>
       <PageHeader title={t("Services Library")} hint={t("Connect Gmail, Notion, GitHub and other services by signing in on their own login page. Every entry is the provider's official MCP server.")}>
         {can("admin") && lib.data && (
-          <Button variant="outline" onClick={() => setOpen(other)}>
+          <Button variant="outline" onClick={() => setOpen({ service: other })}>
             <Plus /> {t("Another service")}
           </Button>
         )}
@@ -358,7 +471,7 @@ export function Library() {
         {(data) => {
           const found = data.services.filter(
             (s) =>
-              (!q || [s.name, s.description[language], t(categories[s.category]!)].some((x) => x.toLowerCase().includes(q))) &&
+              (!q || [s.name, s.description[language], t(categories[s.category]!), ...s.combines.map((p) => data.services.find((x) => x.id === p.id)!.name)].some((x) => x.toLowerCase().includes(q))) &&
               (!show || (show === "connected" ? count(s.id) > 0 : readiness(s, data) === show)),
           );
           const sections = data.categories.map((c) => ({ id: c, all: found.filter((s) => s.category === c) })).filter((c) => c.all.length);
@@ -376,7 +489,7 @@ export function Library() {
           );
           return (
             <>
-              {accounts.length > 0 && <Accounts list={accounts} services={data.services} login={login} />}
+              {accounts.length > 0 && <Accounts list={accounts} lib={data} login={login} onChoose={(account) => setChoosing({ suite: data.services.find((x) => x.id === account.registry_name)!, account })} />}
               <div className="mb-3 flex flex-wrap gap-2">
                 <SearchInput value={text} onChange={setText} placeholder={t("Search services")} />
                 <Select
@@ -404,7 +517,7 @@ export function Library() {
                   </h2>
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {c.all.map((s) => (
-                      <ServiceCard key={s.id} service={s} lib={data} connected={count(s.id)} onConnect={() => setOpen(s)} />
+                      <ServiceCard key={s.id} service={s} lib={data} connected={count(s.id)} onConnect={() => start(s)} />
                     ))}
                   </div>
                 </section>
@@ -426,10 +539,26 @@ export function Library() {
                 </Card>
               )}
               <p className="text-[13px] text-muted-foreground">{t("Compared with the providers' documents on {day}. Logos belong to their owners.", { day: date(`${data.checked}T12:00`) })}</p>
+              {choosing && (
+                <ChooseDialog
+                  {...choosing}
+                  key={choosing.account.id}
+                  lib={data}
+                  onClose={() => setChoosing(null)}
+                  onStarted={(r) => {
+                    setChoosing(null);
+                    login.begin(r);
+                  }}
+                  onAnother={() => {
+                    setOpen({ service: choosing.suite, pick: choosing.add });
+                    setChoosing(null);
+                  }}
+                />
+              )}
               {open && (
                 <ConnectDialog
-                  key={open.id}
-                  service={open}
+                  key={open.service.id}
+                  {...open}
                   lib={data}
                   taken={(servers.data ?? []).map((s) => s.name)}
                   onClose={() => setOpen(null)}

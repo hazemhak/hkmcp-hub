@@ -536,7 +536,13 @@ async fn export(c: Ctx) -> ApiResult<Json<Value>> {
         if !d.enabled {
             v["disabled"] = json!(true);
         }
-        out.insert(d.slug, v);
+        for (name, url) in &d.config.services {
+            v["url"] = json!(url);
+            out.insert(format!("{}-{name}", d.slug), v.clone());
+        }
+        if d.config.services.is_empty() {
+            out.insert(d.slug, v);
+        }
     }
     Ok(Json(json!({"file": {"mcpServers": out}, "skipped": skipped})))
 }

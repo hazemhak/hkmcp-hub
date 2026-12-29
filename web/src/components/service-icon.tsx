@@ -1,7 +1,7 @@
 import {
   type SimpleIcon, siAirtable, siAsana, siAtlassian, siBox, siBuildkite, siCalendly, siClickup, siCloudflare, siDropbox, siEgnyte, siFigma, siGithub, siGitlab, siGmail, siGoogle, siGooglecalendar, siGooglechat, siGoogledocs, siGoogledrive,
   siGooglesheets, siGoogleslides, siGoogletasks, siGrafana, siHomeassistant, siHubspot, siHuggingface, siIntercom, siLinear, siMake, siMiro, siMixpanel, siNeon, siNetlify, siNotion, siPaypal, siPlanetscale, siPosthog, siSemrush, siSentry,
-  siSquare, siStripe, siSupabase, siTodoist, siVercel, siWebflow, siWix, siWordpress, siZapier, siZoom,
+  siSquare, siStripe, siSupabase, siTodoist, siVercel, siWebflow, siWix, siWordpress, siZapier, siZoom, siBrex, siBuffer, siCaldotcom, siCloudinary, siCoda, siEvernote, siPostman, siRailway, siShortcut, siTicktick, siTypeform, siBetterstack, siSanity, siContentful, siClickhouse, siDatadog,
 } from "simple-icons";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,7 @@ const icons: Record<string, SimpleIcon> = {
   gitlab: siGitlab, gmail: siGmail, "google-calendar": siGooglecalendar, "google-chat": siGooglechat, "google-docs": siGoogledocs, "google-drive": siGoogledrive, "google-people": siGoogle, "google-sheets": siGooglesheets,
   "google-slides": siGoogleslides, "google-tasks": siGoogletasks, grafana: siGrafana, "home-assistant": siHomeassistant, hubspot: siHubspot, huggingface: siHuggingface, intercom: siIntercom, linear: siLinear, make: siMake, miro: siMiro,
   mixpanel: siMixpanel, neon: siNeon, netlify: siNetlify, notion: siNotion, paypal: siPaypal, planetscale: siPlanetscale, posthog: siPosthog, semrush: siSemrush, sentry: siSentry, square: siSquare, stripe: siStripe, supabase: siSupabase,
-  todoist: siTodoist, vercel: siVercel, webflow: siWebflow, wix: siWix, wordpress: siWordpress, zapier: siZapier, zoom: siZoom,
+  todoist: siTodoist, vercel: siVercel, webflow: siWebflow, wix: siWix, wordpress: siWordpress, zapier: siZapier, zoom: siZoom, brex: siBrex, buffer: siBuffer, "cal-com": siCaldotcom, cloudinary: siCloudinary, coda: siCoda, evernote: siEvernote, google: siGoogle, postman: siPostman, railway: siRailway, shortcut: siShortcut, ticktick: siTicktick, typeform: siTypeform, "better-stack": siBetterstack, sanity: siSanity, contentful: siContentful, clickhouse: siClickhouse, datadog: siDatadog,
 };
 
 export function ServiceIcon({ id, name, className }: { id: string | null; name: string; className?: string }) {
