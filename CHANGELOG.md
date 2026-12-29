@@ -1,10 +1,12 @@
 # Changes
 
-## Not released
+## 0.7.0
 
 - **SSH Manager.** Linux servers, NAS and Raspberry Pi in the dashboard: status, processes, services, logs, packages, files with an editor, commands and background jobs. 41 operations for AI apps, in 9 tools
 - **Windows Manager.** The same for Windows computers, over their own OpenSSH Server or on the computer the hub runs on: also applications, Windows Updates, Event Viewer and scheduled tasks. PowerShell sessions are kept open, so simple requests do not wait for PowerShell to start
 - Both are off until you turn them on. Machines start with *look only*, and risky steps wait for approval in the dashboard. See [docs/MANAGERS.md](docs/MANAGERS.md)
+- Tested with OpenSSH on Ubuntu and with Windows Server 2022. Windows 10 and 11, Synology and Raspberry Pi are not tested yet
+- Updating keeps your settings, servers, keys and tools. The database is copied before it changes
 - New dependencies: russh and russh-sftp. No other program is needed on the hub or on the machines
 
 ## 0.6.0
