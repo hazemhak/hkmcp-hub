@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.5.0
 
 - Services Library: 235 entries. The 136 new ones include Trello, Basecamp, DeepL, IFTTT, SurveyMonkey, Hostinger, DigitalOcean, Mailchimp, Shopify, ElevenLabs, Strava and Sonos
 - Two new categories: *Shops and shipping*, and *Sport and travel*
