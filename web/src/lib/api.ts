@@ -159,7 +159,10 @@ export async function waitForHub(startedBefore: number | null, seconds = 60): Pr
     try {
       const r = await fetch("/api/v1/system", { credentials: "same-origin" });
       if (r.status === 401) return true;
-      if (r.ok && (startedBefore == null || (await r.json()).started_at > startedBefore)) return true;
+      if (r.ok && startedBefore == null) return true;
+      // An update that was refused ends without a restart.
+      const s = r.ok ? await r.json() : null;
+      if (s && (s.started_at > startedBefore! || s.update_failure?.at > startedBefore!)) return true;
     } catch {
       /* still restarting */
     }

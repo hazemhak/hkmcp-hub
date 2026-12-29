@@ -5,6 +5,10 @@ use crate::{
 use std::{path::Path, process::Command};
 
 const UNIT: &str = include_str!("../../packaging/hkmcp-hub.service");
+const UPDATE_UNIT: &str = include_str!("../../packaging/hkmcp-hub-update.service");
+const UPDATE_PATH: &str = include_str!("../../packaging/hkmcp-hub-update.path");
+const UPDATE_NAME: &str = "hkmcp-hub-update.path";
+const UNIT_DIR: &str = "/etc/systemd/system";
 const UNIT_PATH: &str = "/etc/systemd/system/hkmcp-hub.service";
 const PACKAGED_UNIT: &str = "/usr/lib/systemd/system/hkmcp-hub.service";
 const BIN: &str = "/usr/local/bin/hkmcp-hub";
@@ -59,6 +63,8 @@ pub fn install() -> Result<()> {
         run("useradd", &["--system", "--user-group", "--home-dir", DATA_DIR, "--shell", "/usr/sbin/nologin", "hkmcp"])?;
     }
     std::fs::write(UNIT_PATH, UNIT.replace("/usr/bin/hkmcp-hub", BIN))?;
+    std::fs::write(format!("{UNIT_DIR}/hkmcp-hub-update.service"), UPDATE_UNIT.replace("/usr/bin/hkmcp-hub", BIN))?;
+    std::fs::write(format!("{UNIT_DIR}/{UPDATE_NAME}"), UPDATE_PATH)?;
     run("systemctl", &["daemon-reload"])?;
     run("systemctl", &["enable", NAME])?;
     run("systemctl", &["restart", NAME])?;
@@ -87,7 +93,11 @@ pub fn uninstall(purge: bool) -> Result<()> {
     }
     if Path::new(UNIT_PATH).exists() {
         let _ = run("systemctl", &["disable", "--now", NAME]);
+        let _ = run("systemctl", &["stop", UPDATE_NAME]);
         std::fs::remove_file(UNIT_PATH)?;
+        for f in ["hkmcp-hub-update.service", UPDATE_NAME] {
+            let _ = std::fs::remove_file(format!("{UNIT_DIR}/{f}"));
+        }
         let _ = run("systemctl", &["daemon-reload"]);
     }
     for f in [BIN.to_string(), "/usr/local/bin/hkmcp-hub.old".into()] {
@@ -109,7 +119,21 @@ pub fn control(action: &str) -> Result<()> {
     if !installed() {
         bail!("the service is not installed. Run: sudo hkmcp-hub install");
     }
+    if matches!(action, "start" | "restart") {
+        // After many failed starts systemd refuses another one until this is cleared.
+        let _ = capture(&["reset-failed", NAME]);
+    }
     run("systemctl", &[action, NAME])
+}
+
+/// systemd gave up starting the hub.
+pub fn failed() -> bool {
+    capture(&["is-active", NAME]).is_some_and(|s| s == "failed")
+}
+
+/// systemd waits for update requests from the hub.
+pub fn update_helper_active() -> bool {
+    installed() && capture(&["is-active", UPDATE_NAME]).is_some_and(|s| s == "active")
 }
 
 pub fn status() -> Result<String> {

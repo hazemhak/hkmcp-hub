@@ -324,7 +324,19 @@ async fn fallback(State(hub): State<Arc<Hub>>, req: Request) -> Response {
     crate::assets::serve(path, req.headers())
 }
 
-async fn health(State(hub): State<Arc<Hub>>) -> Response {
+/// Asks the hub at `url`, on this machine, for its version.
+pub async fn health(url: &str) -> Result<serde_json::Value> {
+    // The certificate may be self-signed; only a version number is read here.
+    let c = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .tls_danger_accept_invalid_certs(true)
+        .timeout(Duration::from_secs(4))
+        .build()?;
+    Ok(c.get(format!("{url}/health")).send().await?.error_for_status()?.json().await?)
+}
+
+async fn health_page(State(hub): State<Arc<Hub>>) -> Response {
     let ok = sqlx::query("SELECT 1").execute(&hub.db).await.is_ok();
     let body = serde_json::json!({"status": if ok { "ok" } else { "degraded" }, "version": env!("CARGO_PKG_VERSION")});
     (if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE }, axum::Json(body)).into_response()
@@ -332,7 +344,7 @@ async fn health(State(hub): State<Arc<Hub>>) -> Response {
 
 pub fn router(hub: Arc<Hub>) -> Router {
     Router::new()
-        .route("/health", axum::routing::get(health))
+        .route("/health", axum::routing::get(health_page))
         .merge(oauth::router())
         .nest("/api/v1", crate::api::router(hub.clone()))
         .fallback(fallback)

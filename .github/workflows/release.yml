@@ -101,19 +101,26 @@ jobs:
           ! gh release view "v$version" >/dev/null 2>&1 || { echo "Release v$version exists. Raise the version first." >&2; exit 1; }
       - uses: actions/download-artifact@v5
         with: { name: files, path: dist }
+      # Releases are for Windows and Ubuntu on Intel and AMD.
+      - run: rm -f dist/HKMCP-Hub-Linux-ARM64*
+      # Hubs built with a key would refuse a release that is not signed with it.
+      - if: env.HKMCP_UPDATE_PUBKEY != '' && env.MINISIGN_KEY == ''
+        run: echo "HKMCP_UPDATE_PUBKEY is set, but the secret MINISIGN_KEY is missing." >&2; exit 1
       - if: env.MINISIGN_KEY != ''
         run: |
+          [ -n "$HKMCP_UPDATE_PUBKEY" ] || { echo "MINISIGN_KEY is set, but the variable HKMCP_UPDATE_PUBKEY is missing." >&2; exit 1; }
           sudo apt-get update && sudo apt-get install -y minisign
           umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key"
           scripts/sign-release.sh "$RUNNER_TEMP/key" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version"
           rm "$RUNNER_TEMP/key"
+          for f in dist/*.minisig; do minisign -V -P "$HKMCP_UPDATE_PUBKEY" -m "${f%.minisig}"; done
       # Only the Windows and Ubuntu installers. The other files stay with the workflow run.
       - run: |
           awk -v v="## $version" '/^## /{on=($0==v); next} on' CHANGELOG.md >notes.md
           cd dist
           files=(HKMCP-Hub-Windows-x64.msi HKMCP-Hub-Linux-AMD64.deb)
           # A signed release also needs what hubs download to update themselves.
-          [ ! -f latest.json ] || files+=(latest.json HKMCP-Hub-Windows-x64.exe HKMCP-Hub-Linux-AMD64 HKMCP-Hub-Linux-ARM64)
+          [ ! -f latest.json ] || files+=(latest.json HKMCP-Hub-Windows-x64.exe HKMCP-Hub-Linux-AMD64)
           sha256sum "${files[@]}" >SHA256SUMS
           gh release create "v$version" --draft --target "$GITHUB_SHA" --title "HKMCP Hub $version" --notes-file ../notes.md "${files[@]}" SHA256SUMS
   image:

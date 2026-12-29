@@ -154,11 +154,25 @@ On Linux, put them in `/etc/hkmcp-hub.env`.
 
 ## Signed updates
 
-The hub installs an update only when it carries the right signature. The key is built into the program, so a copy
-built without one cannot update itself and says so. To use updates:
+**System Updates** looks at the latest published release of the hub's GitHub repository. Drafts do not count.
+**Update now** then downloads it, checks its signature, makes a backup, installs it and restarts. If the new version does
+not start, the old one and its database come back.
 
-1. Build with your own public key and publish signed files. See [BUILD.md](BUILD.md#sign-a-release).
-2. Enter the address of `latest.json` in **Settings, Updates**.
+- **Look for new versions** in **Settings, Updates** checks every hour. Installing always needs your click.
+- **Signature**: the key is built into the program, so a copy built without one only tells you about new versions. See
+  [BUILD.md](BUILD.md#sign-a-release).
+- **Private repository**: make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) on GitHub
+  for that one repository, with **Contents: Read-only**, and save it in **Settings, Updates**. It is stored encrypted and
+  only sent to GitHub. When it expires, the page says so.
+- **Another source**: enter another GitHub repository or the address of a `latest.json` file as the update address.
 
-On Linux the service may not replace its own program, which is safer. The dashboard shows the command to run instead:
-`sudo hkmcp-hub update`. It makes a backup, installs, and goes back if the new version does not answer within a minute.
+How it installs:
+
+| | |
+|---|---|
+| Linux service | The hub may not replace its own program. It hands the file to `hkmcp-hub-update.service`, which runs as root only for this and checks the signature again. To forbid it: `sudo systemctl mask --now hkmcp-hub-update.path`. The page then shows the command `sudo hkmcp-hub update` |
+| Windows service | Run `hkmcp-hub update` in an administrator terminal |
+| Docker | Update the container |
+
+An update replaces the program, not the package around it. `apt` and Windows therefore keep showing the version you last
+installed by hand; `hkmcp-hub --version` shows the real one.

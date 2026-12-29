@@ -18,16 +18,16 @@ export function System() {
   const confirm = useConfirm();
   const q = useApi<any>("/system", { every: 30_000 });
   const { run, busy } = useAction();
-  const [restarting, setRestarting] = useState(false);
+  const [restarting, setRestarting] = useState<"" | "restart" | "update">("");
   const restart = async () => {
     if (!(await confirm({ title: t("Restart the hub?"), text: t("Running requests get up to a few seconds to finish. Clients reconnect by themselves."), action: t("Restart") }))) return;
-    if (await run(() => api("POST", "/system/restart"))) setRestarting(true);
+    if (await run(() => api("POST", "/system/restart"))) setRestarting("restart");
   };
   const update = async (version: string) => {
     if (!(await confirm({ title: t("Update to {v}?", { v: version }), text: t("The hub makes a backup, checks the signature, installs the update and restarts. If the new version does not start, the old one comes back."), action: t("Update now") }))) return;
-    if (await run(() => api("POST", "/system/update/apply", { version }))) setRestarting(true);
+    if (await run(() => api("POST", "/system/update/apply", { version }))) setRestarting("update");
   };
-  if (restarting) return <RestartScreen />;
+  if (restarting) return <RestartScreen update={restarting === "update"} />;
   return (
     <>
       <PageHeader title={t("System Updates")}>
@@ -51,7 +51,18 @@ export function System() {
                     <>
                       <p className="font-medium">{t("HKMCP Hub {v} is available", { v: u.latest.version })}</p>
                       {u.latest.notes && <p className="max-h-60 overflow-y-auto whitespace-pre-wrap text-muted-foreground">{u.latest.notes}</p>}
-                      {!can("admin") ? null : s.update_method === "docker" ? (
+                      {u.latest.page && (
+                        <p>
+                          <a href={u.latest.page} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline">
+                            {t("Open the release on GitHub")} <ExternalLink className="size-3.5" />
+                          </a>
+                        </p>
+                      )}
+                      {!can("admin") ? null : !s.can_verify_updates && s.update_method !== "docker" ? (
+                        <p>{t("This copy of the hub was built without a signing key, so it cannot install updates itself. Download the new version and install it by hand.")}</p>
+                      ) : !u.latest.assets[`${s.os}-${s.arch}`] && s.update_method !== "docker" ? (
+                        <p>{t("This release has no signed program for this computer, so the hub cannot install it. Install it by hand.")}</p>
+                      ) : s.update_method === "docker" ? (
                         <>
                           <p>{t("Update the container on the server:")}</p>
                           <CodeBlock code="docker compose pull && docker compose up -d" />
@@ -73,16 +84,16 @@ export function System() {
                     </p>
                   ) : (
                     <p className="text-muted-foreground">
-                      {s.can_verify_updates ? t("No update source is set, or it has not been checked yet.") : t("This build has no signing key, so it cannot check or install updates. Install new versions by hand.")}{" "}
-                      {can("admin") && s.can_verify_updates && (
-                        <Link to="/settings?tab=updates" className="text-primary underline underline-offset-4">
-                          {t("Settings")}
-                        </Link>
-                      )}
+                      {t("The hub has not looked for a new version yet.")}
                     </p>
                   )}
+                  {s.update_failure && (
+                    <Notice tone="warning">
+                      {t("The last update was not installed:")} <span className="ltr">{s.update_failure.error}</span>
+                    </Notice>
+                  )}
                   {u.error && <Notice tone="warning">{u.error}</Notice>}
-                  {can("admin") && s.can_verify_updates && (
+                  {can("admin") && (
                     <div className="flex items-center gap-3">
                       <Button size="sm" variant="outline" busy={busy} onClick={() => run(() => api("POST", "/system/update/check"))}>
                         <RotateCw /> {t("Check now")}
@@ -90,6 +101,9 @@ export function System() {
                       <span className="text-[13px] text-muted-foreground">
                         {t("last checked")} <Time at={u.checked_at} />
                       </span>
+                      <Link to="/settings?tab=updates" className="ms-auto text-primary underline-offset-4 hover:underline">
+                        {t("Settings")}
+                      </Link>
                     </div>
                   )}
                 </div>

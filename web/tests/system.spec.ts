@@ -72,6 +72,17 @@ test("backup, restore and restart", async ({ page, hub }) => {
   await expect(page.getByRole("heading", { name: "System Updates" })).toBeVisible({ timeout: 30_000 });
 });
 
+test("GitHub token for updates", async ({ page, hub }) => {
+  await signIn(page, hub);
+  await page.goto(`${hub.url}/settings?tab=updates`);
+  await page.getByLabel("GitHub access token").fill("github_pat_example");
+  await page.getByRole("button", { name: "Save token" }).click();
+  await expect(page.getByText("Token saved")).toBeVisible();
+  expect(await call(page, "GET", "/settings")).toMatchObject({ update_token: true, update_repository: "https://github.com/hazemhak/hkmcp-hub" });
+  await page.getByRole("button", { name: "Remove token" }).click();
+  await expect(page.getByRole("button", { name: "Remove token" })).toHaveCount(0);
+});
+
 test("search, language, theme, menu and live logs", async ({ page, hub }) => {
   await signIn(page, hub);
   await addMock(page, "Finder");

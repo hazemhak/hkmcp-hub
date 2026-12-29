@@ -1,5 +1,12 @@
 # Changes
 
+## Next
+
+- **System Updates** takes new versions from the latest GitHub release, also from a private repository with a read-only token
+- **Update now** works for the installed Ubuntu package: a separate system service checks the signature again, installs, and goes back if the new version does not start
+- Copies without a signing key now tell you about new versions too
+- Fixed: after a broken update systemd could refuse to start the restored version
+
 ## 0.3.1
 
 - Fixed: services that use your own client ID and secret, such as Google, showed "relative URL without a base" after the sign-in and offered no tools. An existing sign-in works again without a new one

@@ -31,7 +31,9 @@ deb() { # deb <architecture> <program>
   local root
   root="$(mktemp -d)"
   install -Dm755 "$2" "$root/usr/bin/hkmcp-hub"
-  install -Dm644 packaging/hkmcp-hub.service "$root/usr/lib/systemd/system/hkmcp-hub.service"
+  for f in hkmcp-hub.service hkmcp-hub-update.service hkmcp-hub-update.path; do
+    install -Dm644 "packaging/$f" "$root/usr/lib/systemd/system/$f"
+  done
   install -Dm644 LICENSE "$root/usr/share/doc/hkmcp-hub/copyright"
   for f in README INSTALLATION CONFIGURATION SECURITY TROUBLESHOOTING; do
     install -Dm644 "$f.md" "$root/usr/share/doc/hkmcp-hub/$f.md"
