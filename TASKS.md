@@ -31,14 +31,14 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |
 | Speed and memory | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Targets met, except memory with 120 servers (78.6 MB) |
 | Linux package and script | Ubuntu 22.04, 24.04 and 24.04 on ARM64: install, crash, backup, restore, remove. Reboot in a container | Pass |
-| macOS script | macOS 15 on an Intel Mac: install, service account and folder rights, crash, backup, restore, install again, remove | Pass |
+| macOS script | macOS 15 on an Intel Mac and macOS 26 on a Mac with an Apple chip: install, service account and folder rights, crash, backup, restore, install again, remove | Pass |
 | Windows package and script | Windows Server 2022: install, service account and folder rights, crash, backup, restore, remove | Pass |
 | Docker image | Full build for AMD64 and ARM64 on GitHub. Run with npx and uvx servers in a read-only container | Pass |
 
 ## Not tested
 
 - **Windows 10 and 11.** Tested on Windows Server 2022 only
-- **Macs with an Apple chip.** The program is built for them, but GitHub had no free machine for the test
+- **The program tests on Macs with an Apple chip.** They run on an Intel Mac. The installer test runs on both
 - **macOS before version 15**, and Fedora and other Linux systems that are not Ubuntu
 - **A real Raspberry Pi.** Tested on another ARM64 machine
 - **Running the ARM64 Docker image.** It was only built

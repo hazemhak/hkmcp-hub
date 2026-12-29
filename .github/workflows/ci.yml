@@ -55,3 +55,12 @@ jobs:
       - run: cargo build --locked --features test-tools --bins
       - run: npm ci && npm test
         working-directory: web
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the Docker image and wait until it is healthy
+        run: |
+          docker compose up -d --build --wait --wait-timeout 90 || { docker compose logs; exit 1; }
+          docker compose logs | grep '/setup?token=' >/dev/null
+          docker compose down --volumes
