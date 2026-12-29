@@ -20,7 +20,7 @@ export const categories: Record<string, string> = {
   other: mark("Other"),
 };
 export const packageNames: Record<string, string> = { npm: "npm", pypi: "PyPI", oci: "Docker", nuget: "NuGet", mcpb: "MCPB", cargo: "Cargo", "streamable-http": "Streamable HTTP", sse: "SSE", stdio: "STDIO" };
-export const kindNames: Record<string, string> = { stdio: mark("Local program"), http: "Streamable HTTP", sse: "HTTP + SSE", rest: "REST API" };
+export const kindNames: Record<string, string> = { stdio: mark("Local program"), http: "Streamable HTTP", sse: "HTTP + SSE", rest: "REST API", native: mark("Native service") };
 
 const actions: Record<string, string> = {
   "auth.setup": mark("created the first administrator"),
@@ -58,6 +58,26 @@ const actions: Record<string, string> = {
   "server.oauth_forget": mark("removed a server sign-in"),
   "library.connect": mark("added a service from the library"),
   "library.services": mark("changed the services of an account"),
+  "native.target.add": mark("added a server or computer"),
+  "native.target.change": mark("changed a server or computer"),
+  "native.target.delete": mark("removed a server or computer"),
+  "native.target.duplicate": mark("duplicated a server or computer"),
+  "native.target.import": mark("took over SSH servers as Windows computers"),
+  "native.target.switch": mark("switched a server or computer"),
+  "native.target.permissions": mark("changed the permissions of a server or computer"),
+  "native.target.test": mark("tested a server or computer"),
+  "native.host_key": mark("answered about a server's fingerprint"),
+  "native.credential.add": mark("stored a credential"),
+  "native.credential.change": mark("changed a credential"),
+  "native.credential.delete": mark("deleted a credential"),
+  "native.group.add": mark("created a group of machines"),
+  "native.group.change": mark("changed a group of machines"),
+  "native.group.delete": mark("deleted a group of machines"),
+  "native.client.change": mark("changed an app's limits on machines"),
+  "native.preset.add": mark("added a prepared command"),
+  "native.preset.change": mark("changed a prepared command"),
+  "native.preset.delete": mark("removed a prepared command"),
+  "native.approval": mark("answered a request for approval"),
   "tool.update": mark("changed tools"),
   "playground.run": mark("used the playground"),
   "marketplace.install": mark("installed from the marketplace"),

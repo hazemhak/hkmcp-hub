@@ -21,6 +21,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** What else the hub said about the error. */
+    public data?: Record<string, any>,
   ) {
     super(message);
   }
@@ -50,7 +52,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   const v = await r.json().catch(() => null);
   if (!r.ok) {
     if (r.status === 401 && path !== "/auth/login") queryClient.invalidateQueries({ queryKey: ["/auth/state"] });
-    throw new ApiError(r.status, v?.error?.code ?? "error", v?.error?.message ?? `${r.status} ${r.statusText}`);
+    throw new ApiError(r.status, v?.error?.code ?? "error", v?.error?.message ?? `${r.status} ${r.statusText}`, v?.error);
   }
   return v as T;
 }
@@ -105,6 +107,8 @@ const refreshes: Record<string, string[]> = {
   marketplace: ["/registries", "/updates", "/overview"],
   settings: ["/settings", "/groups", "/auth/state"],
   backup: ["/backups"],
+  // Not /native/status: asking for it is what makes connections change.
+  native: ["/native/overview", "/native/targets", "/native/connections", "/native/approvals", "/native/activity", "/native/presets"],
 };
 /** Follows the hub's live events and reloads only what changed. */
 export function useLive(on: boolean) {
@@ -196,7 +200,7 @@ export type ServerConfig = {
   idle_shutdown_secs: number | null;
   max_concurrency: number | null;
 };
-export type Kind = "stdio" | "http" | "sse" | "rest";
+export type Kind = "stdio" | "http" | "sse" | "rest" | "native";
 export type Server = {
   id: string;
   slug: string;
@@ -364,4 +368,5 @@ export type Settings = {
   logs: Record<string, any>;
   backup: { scheduled: boolean; interval_hours: number; keep: number };
   updates: { check: boolean; feed_url: string };
+  native: Record<string, any>;
 };

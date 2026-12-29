@@ -16,7 +16,9 @@ export function Installed() {
     <>
       <PageHeader title={t("Installed MCPs")} hint={t("Servers that came from the marketplace, with their pinned versions.")} />
       <Loaded query={q}>
-        {(all) => {
+        {(every) => {
+          // The SSH and Windows managers have pages of their own.
+          const all = every.filter((s) => s.kind !== "native");
           const list = all.filter((s) => s.registry_id && s.registry_id !== "library");
           return (
             <Card>

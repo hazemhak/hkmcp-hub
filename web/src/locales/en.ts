@@ -13,4 +13,13 @@ export const one: Record<string, string> = {
   "{n} servers added": "1 server added",
   "{n} tools blocked": "1 tool blocked",
   "Signed in. {n} tools are ready.": "Signed in. 1 tool is ready.",
+  "In {n} minutes. Everything that runs on it stops.": "In 1 minute. Everything that runs on it stops.",
+  "In {n} minutes. It does not start again by itself; somebody has to turn it on.": "In 1 minute. It does not start again by itself; somebody has to turn it on.",
+  "Scheduled in {n} minutes": "Scheduled in 1 minute",
+  "{n} machines offered a fingerprint that nobody has confirmed. Open them to compare it.": "1 machine offered a fingerprint that nobody has confirmed. Open it to compare it.",
+  "{n} operations": "1 operation",
+  "Update all {n} packages?": "Update 1 package?",
+  "{n} were waiting at the last check": "1 was waiting at the last check",
+  "Install {n} updates?": "Install 1 update?",
+  "{n} logical processors": "1 logical processor",
 };

@@ -146,7 +146,9 @@ export function Servers() {
         )}
       </PageHeader>
       <Loaded query={q}>
-        {(all) => {
+        {(every) => {
+          // The SSH and Windows managers have pages of their own.
+          const all = every.filter((s) => s.kind !== "native");
           const list = all.filter((s) => `${s.name} ${s.slug} ${s.description}`.toLowerCase().includes(text.toLowerCase()) && (!state || (s.status?.state ?? "disabled") === state));
           return (
             <>
