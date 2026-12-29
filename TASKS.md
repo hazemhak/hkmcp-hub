@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-29, version 0.4.0.
+Only what was really run is listed as tested. Last update: 2026-12-29, version 0.5.0.
 
 ## Done
 

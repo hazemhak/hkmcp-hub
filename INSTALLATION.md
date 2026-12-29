@@ -13,6 +13,9 @@ before anyone signs in, and starts again by itself after a failure.
 | `HKMCP-Hub-Windows-x64.msi` | Windows 10, 11, Server 2016 or newer |
 | `HKMCP-Hub-Windows-x64.exe` | The same program without an installer |
 
+The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest) holds `HKMCP-Hub-Linux-AMD64.deb`,
+`HKMCP-Hub-Windows-x64.msi` and `SHA256SUMS`. The other files you build yourself, see [BUILD.md](BUILD.md#release-files).
+
 Check a download before you use it: `sha256sum -c SHA256SUMS --ignore-missing`.
 
 ## Ubuntu, Debian and Raspberry Pi OS
@@ -66,9 +69,9 @@ The files are not signed with a commercial certificate, so Windows may show a Sm
 
 ## Docker
 
-In the folder with `docker-compose.yml`:
-
 ```
+git clone https://github.com/hazemhak/hkmcp-hub.git
+cd hkmcp-hub
 docker compose up -d --build
 docker compose logs hkmcp-hub
 ```
@@ -110,7 +113,7 @@ Use `sudo` on Linux and an administrator terminal on Windows.
 
 - **Package**: install the newer `.deb` or `.msi` over the old one. Your data stays.
 - **Script**: run `install.sh` or `install.ps1` again with the newer program.
-- **Docker**: get the newer files, then `docker compose up -d --build`.
+- **Docker**: `git pull`, then `docker compose up -d --build`.
 - **From the dashboard**: **System Updates**, from the latest GitHub release. See [Signed updates](CONFIGURATION.md#signed-updates).
 
 Before a new version changes the database it saves a copy in the `backups` folder.
