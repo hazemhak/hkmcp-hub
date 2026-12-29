@@ -1,5 +1,12 @@
 # Changes
 
+## 0.6.0
+
+- **macOS.** The hub runs as a background service on Macs with Apple and Intel chips, macOS 12 or newer
+- Releases now hold files for every system: Ubuntu, Debian and Raspberry Pi packages, plain programs for other Linux systems, macOS, and Windows with and without an installer
+- `install.sh` works on macOS too, and can fetch the program from the latest release
+- `docker-compose.yml` uses the ready-made image, for Intel, AMD and ARM. `docker compose up -d --build` still builds it from the source
+
 ## 0.5.0
 
 - Services Library: 235 entries. The 136 new ones include Trello, Basecamp, DeepL, IFTTT, SurveyMonkey, Hostinger, DigitalOcean, Mailchimp, Shopify, ElevenLabs, Strava and Sonos

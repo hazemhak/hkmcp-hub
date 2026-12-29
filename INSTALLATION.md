@@ -10,11 +10,12 @@ before anyone signs in, and starts again by itself after a failure.
 | `HKMCP-Hub-Linux-AMD64.deb` | Ubuntu 20.04, Debian 11 or newer on Intel and AMD |
 | `HKMCP-Hub-Linux-ARM64.deb` | The same on ARM, such as Raspberry Pi OS 64-bit |
 | `HKMCP-Hub-Linux-AMD64`, `HKMCP-Hub-Linux-ARM64` | Other Linux systems with systemd and glibc 2.31 or newer |
+| `HKMCP-Hub-macOS` | macOS 12 or newer, Apple and Intel chips |
 | `HKMCP-Hub-Windows-x64.msi` | Windows 10, 11, Server 2016 or newer |
 | `HKMCP-Hub-Windows-x64.exe` | The same program without an installer |
 
-The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest) holds `HKMCP-Hub-Linux-AMD64.deb`,
-`HKMCP-Hub-Windows-x64.msi` and `SHA256SUMS`. The other files you build yourself, see [BUILD.md](BUILD.md#release-files).
+The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest) holds all of
+them, with `SHA256SUMS`, the install scripts and `docker-compose.yml`.
 
 Check a download before you use it: `sha256sum -c SHA256SUMS --ignore-missing`.
 
@@ -37,13 +38,31 @@ Remove it, keeping your data: `sudo apt remove hkmcp-hub`. Delete the data too: 
 
 ## Other Linux systems
 
-Put `install.sh` and the program in one folder:
+Download `install.sh` and let it fetch the program, or put both in one folder and leave `--url` out:
 
 ```
-sudo ./install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
 ```
 
 Remove it with `sudo ./uninstall.sh`, or `sudo ./uninstall.sh --purge` to delete the data too.
+
+## macOS
+
+The same script, in the Terminal app:
+
+```
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
+```
+
+The service runs under its own hidden account `_hkmcp`, starts with the Mac, and keeps its data in
+`/usr/local/var/hkmcp-hub`. It finds Node.js and uv from Homebrew. It cannot open files in your home folder, so put files
+for MCP servers in a folder that everyone may read, such as one in `/Users/Shared`.
+
+- **Stop** with `sudo hkmcp-hub stop`. The hub comes back when the Mac starts, or with `sudo hkmcp-hub start`.
+- **Remove** with `sudo hkmcp-hub uninstall`, or `sudo hkmcp-hub uninstall --purge` to delete the data too.
+- The program is not signed with an Apple developer certificate. The script removes the mark that macOS gives downloaded
+  files, but only from the installed copy.
 
 ## Windows
 
@@ -70,14 +89,16 @@ The files are not signed with a commercial certificate, so Windows may show a Sm
 ## Docker
 
 ```
-git clone https://github.com/hazemhak/hkmcp-hub.git
-cd hkmcp-hub
-docker compose up -d --build
+mkdir hkmcp-hub && cd hkmcp-hub
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/docker-compose.yml
+docker compose up -d
 docker compose logs hkmcp-hub
 ```
 
-The log shows the setup address. From another computer, replace `localhost` in it with the address of the Docker machine. Data is in the volume `hkmcp-data`. The image includes Node.js and uv for
-MCP servers from npm and PyPI.
+To build the image from the source instead, clone the repository and run `docker compose up -d --build` in it.
+
+The log shows the setup address. From another computer, replace `localhost` in it with the address of the Docker machine.
+Data is in the volume `hkmcp-data`. The image includes Node.js and uv for MCP servers from npm and PyPI.
 
 - **Port.** The dashboard cannot change Docker's port mapping. If you change the port in the dashboard, change
   `ports` in `docker-compose.yml` too. The dashboard reminds you.
@@ -107,13 +128,13 @@ Data goes to `~/.local/share/hkmcp-hub`, or the folder you give with `--data-dir
 | `hkmcp-hub reset-password <name>` | New password, and two-factor sign-in off |
 | `hkmcp-hub reset-network` | Back to port 8030 without HTTPS |
 
-Use `sudo` on Linux and an administrator terminal on Windows.
+Use `sudo` on Linux and macOS, and an administrator terminal on Windows.
 
 ## Update
 
 - **Package**: install the newer `.deb` or `.msi` over the old one. Your data stays.
 - **Script**: run `install.sh` or `install.ps1` again with the newer program.
-- **Docker**: `git pull`, then `docker compose up -d --build`.
+- **Docker**: `docker compose pull`, then `docker compose up -d`.
 - **From the dashboard**: **System Updates**, from the latest GitHub release. See [Signed updates](CONFIGURATION.md#signed-updates).
 
 Before a new version changes the database it saves a copy in the `backups` folder.

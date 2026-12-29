@@ -18,7 +18,7 @@ You manage it in a web dashboard, in English or Arabic.
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
 - **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/research`, each with its own tools, users and limits.
 - **Security.** Accounts and roles, two-factor sign-in, API keys, OAuth, encrypted credentials, an audit log, and read-only access that only includes tools an administrator confirmed.
-- **Operation.** Runs as a Linux or Windows service or in Docker. Encrypted backups, usage charts, live logs, and network changes that undo themselves if you cannot reach the new address.
+- **Operation.** Runs as a service on Linux, Windows and macOS, or in Docker. Encrypted backups, usage charts, live logs, and network changes that undo themselves if you cannot reach the new address.
 
 ## Screenshots
 
@@ -34,20 +34,30 @@ You manage it in a web dashboard, in English or Arabic.
 
 | Your system | How |
 |---|---|
-| Ubuntu 20.04, Debian 11 or newer, Intel or AMD | [Download the `.deb`](#ubuntu-and-debian) |
-| Windows 10, 11, Server 2016 or newer | [Download the `.msi`](#windows) |
-| Any computer with Docker | [Docker](#docker) |
-| Raspberry Pi and other 64-bit ARM, other Linux systems | [Build it](#raspberry-pi-and-other-linux-systems) |
+| Ubuntu 20.04, Debian 11, Raspberry Pi OS 64-bit or newer | [`.deb` package](#ubuntu-debian-and-raspberry-pi) |
+| Windows 10, 11, Server 2016 or newer | [`.msi` installer](#windows) |
+| macOS 12 or newer, Apple and Intel chips | [Install script](#macos) |
+| Fedora and other Linux with systemd and glibc 2.31 or newer | [Install script](#other-linux-systems) |
+| NAS and any other computer with Docker | [Docker](#docker) |
 
 The hub itself needs nothing else. Some MCP servers do: those started with `npx` need [Node.js](https://nodejs.org),
 those with `uvx` need [uv](https://docs.astral.sh/uv/), and those with `docker` need Docker. The hub tells you what is
 missing before it installs one. Services from the Services Library need none of these.
 
-### Ubuntu and Debian
+### Ubuntu, Debian and Raspberry Pi
+
+On Intel and AMD:
 
 ```
 wget https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Linux-AMD64.deb
 sudo apt install ./HKMCP-Hub-Linux-AMD64.deb
+```
+
+On a Raspberry Pi and other 64-bit ARM computers:
+
+```
+wget https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Linux-ARM64.deb
+sudo apt install ./HKMCP-Hub-Linux-ARM64.deb
 ```
 
 The end of the output shows the address for the first setup, with a setup code in it. To see it again: `sudo hkmcp-hub open`.
@@ -66,35 +76,48 @@ To reach the hub from other computers, allow the port once, in PowerShell opened
 New-NetFirewallRule -DisplayName "HKMCP Hub" -Direction Inbound -Protocol TCP -LocalPort 8030 -Action Allow -Profile Private,Domain
 ```
 
-### Docker
+### macOS
 
-There is no ready-made image to download yet. Docker builds it from the source, which takes a while the first time.
+In the Terminal app:
 
 ```
-git clone https://github.com/hazemhak/hkmcp-hub.git
-cd hkmcp-hub
-docker compose up -d --build
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
+```
+
+The script downloads the program, checks it, and installs it as a background service that starts with the Mac. The end of
+the output shows the address for the first setup. To see it again: `sudo hkmcp-hub open`.
+
+The program is not signed with an Apple developer certificate. The script takes care of that, but if you download
+`HKMCP-Hub-macOS` in a browser and open it yourself, macOS refuses it.
+
+### Other Linux systems
+
+```
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
+```
+
+It works like the package, on Intel, AMD and 64-bit ARM. Alpine Linux and systems without systemd need [Docker](#docker).
+
+### Docker
+
+The image is for Intel, AMD and 64-bit ARM.
+
+```
+mkdir hkmcp-hub && cd hkmcp-hub
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/docker-compose.yml
+docker compose up -d
 docker compose logs hkmcp-hub
 ```
 
 The log shows the setup address. From another computer, replace `localhost` in it with the address of the Docker machine.
+On a NAS, use the same `docker-compose.yml` in its container app, such as a project in Synology's Container Manager.
 The image includes Node.js and uv. MCP servers that need Docker themselves cannot run inside it.
-
-### Raspberry Pi and other Linux systems
-
-The releases do not hold these files yet, so you make them on an Ubuntu 24.04 computer. [BUILD.md](BUILD.md#release-files)
-lists what it needs. Then:
-
-| System | Build | Install |
-|---|---|---|
-| Raspberry Pi OS 64-bit, Ubuntu or Debian on ARM | `./build.sh arm64` | `sudo apt install ./HKMCP-Hub-Linux-ARM64.deb` |
-| Other Linux with systemd and glibc 2.31 or newer | `./build.sh linux` | `sudo ./install.sh`, in a folder with the program |
-
-On a Raspberry Pi with Docker, the [Docker](#docker) way is simpler.
 
 ### Check a download
 
-Each release has a `SHA256SUMS` file. Put it next to the download and run `sha256sum -c SHA256SUMS --ignore-missing`.
+Each release has a `SHA256SUMS` file. Put it next to the download and run `sha256sum -c SHA256SUMS --ignore-missing`. The install script does this by itself.
 
 ## First steps
 
@@ -145,10 +168,10 @@ Your data stays in every case. Before a new version changes the database, the hu
 
 | Installed with | How to update |
 |---|---|
-| Ubuntu, Debian | Run the two [install commands](#ubuntu-and-debian) again. Delete the old file first, or `wget` saves the new one under another name |
+| Ubuntu, Debian, Raspberry Pi | Run the two [install commands](#ubuntu-debian-and-raspberry-pi) again. Delete the old file first, or `wget` saves the new one under another name |
 | Windows | Download the new [`.msi`](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it |
-| Docker | In the `hkmcp-hub` folder: `git pull`, then `docker compose up -d --build` |
-| Built yourself | `git pull`, build again, and install the new file over the old one |
+| macOS, other Linux | Run the two install commands again |
+| Docker | In the `hkmcp-hub` folder: `docker compose pull`, then `docker compose up -d` |
 
 **System Updates** in the dashboard tells you when there is a new version. Press **Check now**, or turn on *Look for new
 versions* in **Settings**, **Updates**. It can also install updates by itself, but only from releases signed with a key,
@@ -164,7 +187,7 @@ backup cannot be opened on another computer. To move, install the hub on the new
 
 ## Commands
 
-Use `sudo` on Linux and an administrator terminal on Windows.
+Use `sudo` on Linux and macOS, and an administrator terminal on Windows.
 
 | Command | |
 |---|---|
@@ -182,6 +205,7 @@ Use `sudo` on Linux and an administrator terminal on Windows.
 |---|---|---|
 | Ubuntu, Debian | `sudo apt remove hkmcp-hub` | `sudo apt purge hkmcp-hub` |
 | Windows | **Settings**, **Apps**, HKMCP Hub, **Uninstall** | Then delete `C:\ProgramData\HKMCP-Hub` |
+| macOS, other Linux | `sudo hkmcp-hub uninstall` | `sudo hkmcp-hub uninstall --purge` |
 | Docker | `docker compose down` | `docker compose down --volumes` |
 
 ## Help

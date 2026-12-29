@@ -13,7 +13,7 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 | 5 | Endpoints, keys, permissions |
 | 6 | Monitoring, logs, performance |
 | 7 | Backup, restore, updates |
-| 8 | Linux and Windows services |
+| 8 | Linux, Windows and macOS services |
 | 9 | Builds and installers |
 | 10 | Security tests and review |
 
