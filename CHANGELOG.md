@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.3.0
 
 - One Google account for Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts and Chat. Set Google up once, tick the services, sign in once. The choice can change later. Google accounts from 0.2.0 keep working
 - Services Library: 99 entries, with TickTick, Any.do, Evernote, Fastmail, Cal.com, Tally, Typeform, Readwise, Postman, Datadog and others
