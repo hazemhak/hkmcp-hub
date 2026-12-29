@@ -74,20 +74,56 @@ class W:
         self.p.kill()
 
 plain = traced(worker)
-for how in ("ssh", "local"):
-    for exe in ("powershell", "pwsh"):
-        for name, code in (("now", plain), ("input replaced", nul(plain))):
-            for cmds in (["hostname"] * 6, ["(Get-Service EventLog).Status"] * 4, ["cmd /c echo hi"] * 4, ["hostname", "$PID", "hostname", "findstr x"]):
-                w = W(how, exe, code)
-                print(f"== {how} {exe} [{name}] start {w.start:.0f} ms", w.hello[:120] if "NO" in w.hello or "END" in w.hello else "")
-                for c in cmds:
-                    ms, r = w.run(c)
-                    print(f"   {ms:7.1f} ms  {c}: {r}")
-                    if "NO ANSWER" in r or "ENDED" in r:
-                        print("   trace:", " | ".join(open(TR, encoding="utf8").read().split("\n")[-24:]))
-                        print("   err:", w.err[-5:])
-                        print(subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | ? { $_.Name -match 'powershell|pwsh|hostname|conhost|findstr|ssh' } | select ProcessId, ParentProcessId, Name | ft -auto | out-string -width 200"], capture_output=True, text=True).stdout)
-                        break
-                if name == "input replaced" and cmds[0] == "hostname" and len(cmds) == 6:
-                    print("   ", [l for l in open(TR, encoding="utf8").read().split("\n") if "replaced" in l])
-                w.close()
+status = sub(plain, "    $text = $line.Result\n", "    foreach ($i in 1..12) { if ($line.Wait(500)) { break }; T \"status $($line.Status)\" }\n    $text = $line.Result\n")
+PUMP = r"""
+$lines = New-Object 'Collections.Concurrent.BlockingCollection[string]'
+$pump = [Management.Automation.PowerShell]::Create()
+[void]$pump.AddScript('param($in, $lines) try { while ($null -ne ($l = $in.ReadLine())) { $lines.Add($l) } } finally { $lines.CompleteAdding() }').AddArgument($in).AddArgument($lines)
+[void]$pump.BeginInvoke()
+"""
+def pumped(s):
+    s = sub(s, "[Console]::SetOut([IO.TextWriter]::Null)\n", "[Console]::SetOut([IO.TextWriter]::Null)\n" + PUMP)
+    s = sub(s, "$line = $in.ReadLineAsync()\n$quit", "$quit")
+    s = sub(s, "    if (-not $spare -and -not $line.Wait(20)) { $spare = Fresh }\n", "    $text = $null\n    if (-not $spare -and -not $lines.TryTake([ref]$text, 20)) { $spare = Fresh }\n")
+    s = sub(s, "    $text = $line.Result\n", "    if ($null -eq $text) { [void]$lines.TryTake([ref]$text, -1) }\n")
+    s = sub(s, "    $line = $in.ReadLineAsync()\n", "")
+    s = sub(s, "if ($line.IsCompleted)", "if ($lines.Count -or $lines.IsAddingCompleted)")
+    return s
+HAND = r"""
+$api = Add-Type -PassThru -Namespace Hub -Name Std -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int which); [DllImport("kernel32.dll")] public static extern int GetFileType(IntPtr h);'
+$h = $api::GetStdHandle(-10)
+T "type $($api::GetFileType($h))"
+foreach ($m in $true, $false) { try { $fs = New-Object IO.FileStream (New-Object Microsoft.Win32.SafeHandles.SafeFileHandle $h, $false), ([IO.FileAccess]::Read), 65536, $m; T "stream async $m"; $in = New-Object IO.StreamReader $fs, $utf8, $false, 65536; break } catch { T "async $m refused: $_" } }
+"""
+def hand(s):
+    return sub(s, "[Console]::SetOut([IO.TextWriter]::Null)\n", "[Console]::SetOut([IO.TextWriter]::Null)\n" + HAND)
+nospare = sub(plain, "{ $spare = Fresh }\n", "{ }\n")
+HEAD = r"""
+function T($x) { [IO.File]::AppendAllText('%s', [DateTime]::Now.ToString('ss.fff') + ' ' + $x + "`n") }
+$in = New-Object IO.StreamReader ([Console]::OpenStandardInput()), ([Text.Encoding]::UTF8), $false, 65536
+function Say($k) { [Console]::Out.WriteLine('#m ' + $k + ' MQ=='); [Console]::Out.Flush() }
+Say 'h'
+""" % TR
+mini = {
+    "tiny, async read": HEAD + "while ($true) { $l = $in.ReadLineAsync(); $x = $l.Result; if ($null -eq $x) { break }; T $x.Length; Say 'r' }",
+    "tiny, plain read": HEAD + "while ($null -ne ($x = $in.ReadLine())) { T $x.Length; Say 'r' }",
+    "tiny, console reader": HEAD + "while ($null -ne ($x = [Console]::In.ReadLine())) { T $x.Length; Say 'r' }",
+}
+tests = {"status": status, "no spare": nospare, "pump": pumped(plain), "own handle": hand(plain), "own handle and pump": pumped(hand(plain)), **mini}
+for how, exe in (("ssh", "powershell"), ("local", "powershell"), ("ssh", "pwsh")):
+    for name, code in tests.items():
+        if how != "ssh" and name in ("status", "no spare"): continue
+        w = W(how, exe, code)
+        print(f"== {how} {exe} [{name}] start {w.start:.0f} ms", w.hello[:120])
+        for c in ["hostname", "$PID", "hostname", "cmd /c echo hi", "$PID"]:
+            ms, r = w.run(c)
+            print(f"   {ms:7.1f} ms  {c}: {r}")
+            if "NO ANSWER" in r or "ENDED" in r:
+                print("   err:", w.err[-5:])
+                break
+            time.sleep(0.05)
+        print("   trace:", " | ".join(open(TR, encoding="utf8").read().split("\n")[-26:]))
+        w.close()
+        time.sleep(1.5)
+        n = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process | ? { $_.Name -match '^(powershell|pwsh)' -and $_.CommandLine -match 'FromBase64String' } | measure).Count"], capture_output=True, text=True).stdout.strip()
+        print("   left over since the start:", n)
