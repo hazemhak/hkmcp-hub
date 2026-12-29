@@ -72,7 +72,7 @@ export function EventViewer({ target }: { target: Target }) {
         </div>
       </form>
       <div className="flex items-center gap-2 px-4 pb-3">
-        <Select aria-label={t("Events on a page")} className="h-8 w-32" value={limit} onChange={(v) => (setLimit(v), first())} options={["25", "50", "100", "200"].map((n) => ({ value: n, label: t("{n} on a page", { n }) }))} />
+        <Select aria-label={t("Events on a page")} className="h-8 w-40" value={limit} onChange={(v) => (setLimit(v), first())} options={["25", "50", "100", "200"].map((n) => ({ value: n, label: t("{n} on a page", { n }) }))} />
         <div className="ms-auto">
           <Refresh busy={q.isFetching} onClick={() => void q.refetch()} />
         </div>

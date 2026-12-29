@@ -123,7 +123,7 @@ function About({ target: x }: { target: Target }) {
               [t("Permission profile"), <ProfileBadge profile={x.profile} />],
               [t("Allowed folders"), x.config.allowed_paths.length ? <span className="ltr font-mono text-[13px]">{x.config.allowed_paths.join(", ")}</span> : x.profile === "administrator" ? t("Every folder") : t("None yet")],
               [t("Fingerprint"), x.fingerprint && <span className="ltr font-mono text-xs break-all">{x.fingerprint}</span>],
-              [t("Confirmed by"), x.trusted_by && `${x.trusted_by}, ${dateTime(x.trusted_at!)}`],
+              [t("Confirmed by"), x.trusted_by && <><bdi>{x.trusted_by}</bdi> · <bdi>{dateTime(x.trusted_at!)}</bdi></>],
             ]}
           />
         </div>

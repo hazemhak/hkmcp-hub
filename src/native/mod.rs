@@ -457,8 +457,9 @@ impl Native {
         let started = Instant::now();
         let mut note = Note::default();
         let r = self.perform(caller, op, &args, ct, &mut note).await;
-        // What the dashboard only looks at would bury what matters.
-        if caller.from == From::Mcp || !op.read {
+        // What the dashboard only looks at, and its own "are you sure?", would bury what matters.
+        let asked = matches!(&r, Err(f) if f.code == "confirm_required");
+        if !asked && (caller.from == From::Mcp || !op.read) {
             self.record(caller, op, &args, &note, started.elapsed(), &r).await;
         }
         r

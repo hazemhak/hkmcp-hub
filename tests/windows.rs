@@ -202,3 +202,58 @@ async fn over_ssh() {
     let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
     everything(&hub, &id).await;
 }
+
+/// How long simple things take once connected, and what the hub costs. Printed for docs/PERFORMANCE.md, not judged.
+#[tokio::test(flavor = "multi_thread")]
+async fn speed() {
+    let hub = TestHub::new().await;
+    hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
+    let mut all = vec![("local", json!({"manager": "windows", "name": "here", "local": true}))];
+    if let Ok(key) = std::env::var("HKMCP_TEST_WINSSH_KEY") {
+        let mut t = json!({"manager": "windows", "name": "there", "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
+            "secret": {"key": std::fs::read_to_string(key).unwrap()}});
+        let (_, v) = hub.admin.call(Method::POST, "/native/test", Some(t.clone())).await;
+        t["host_key"] = v["error"]["key"].clone();
+        all.push(("ssh", t));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..100 {
+        std::fs::write(dir.path().join(format!("file {i}")), "x").unwrap();
+    }
+    let pid = hub.proc.as_ref().unwrap().0.id();
+    let mut first = String::new();
+    for (kind, t) in all {
+        let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+        let t = Instant::now();
+        run(&hub, "windows_powershell", &id, json!({"command": "hostname"})).await;
+        println!("SPEED {kind}: connect, start PowerShell and first command {} ms", t.elapsed().as_millis());
+        for (op, p) in [
+            ("windows_powershell", json!({"command": "hostname"})),
+            ("windows_powershell", json!({"command": "(Get-Service EventLog).Status"})),
+            ("windows_memory_usage", json!({})),
+            ("windows_uptime", json!({})),
+            ("windows_system_status", json!({})),
+            ("windows_list_processes", json!({"limit": 50})),
+            ("windows_list_services", json!({"limit": 50})),
+            ("windows_list_directory", json!({"path": dir.path().display().to_string()})),
+        ] {
+            let mut body = p.clone();
+            body["computer_id"] = json!(id);
+            let mut v = vec![];
+            for _ in 0..15 {
+                let t = Instant::now();
+                let (s, r) = hub.admin.call(Method::POST, "/native/run", Some(json!({"op": op, "params": body, "confirm": true}))).await;
+                assert_eq!(s, 200, "{op}: {r}");
+                v.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            v.sort_by(f64::total_cmp);
+            println!("SPEED {kind}: {op} {p} median {:.1} ms, slowest {:.1} ms", v[7], v[14]);
+        }
+        let look = json!({"command": format!("$p = Get-Process -Id {pid}; $w = Get-Process -Id $PID; '{{0:N1}} MB hub, {{1:N2}} s processor time, {{2:N1}} MB PowerShell session' -f ($p.WorkingSet64/1MB), $p.CPU, ($w.WorkingSet64/1MB)")});
+        println!("SPEED {kind}: {}", run(&hub, "windows_powershell", &id, look.clone()).await["stdout"]);
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        println!("SPEED {kind}: 20 quiet seconds later {}", run(&hub, "windows_powershell", &id, look).await["stdout"]);
+        first = id;
+    }
+    assert!(!first.is_empty());
+}

@@ -26,7 +26,7 @@ export class Hub {
     return `http://127.0.0.1:${this.port}`;
   }
   async start() {
-    this.proc = spawn(join(bin, "hkmcp-hub"), ["--data-dir", this.dir, "run"], { env: { ...process.env, HKMCP_BIND: "127.0.0.1", HKMCP_PORT: String(this.port) }, stdio: "ignore" });
+    this.proc = spawn(join(bin, process.platform === "win32" ? "hkmcp-hub.exe" : "hkmcp-hub"), ["--data-dir", this.dir, "run"], { env: { ...process.env, HKMCP_BIND: "127.0.0.1", HKMCP_PORT: String(this.port) }, stdio: "ignore" });
     await expect.poll(() => fetch(`${this.url}/health`).then((r) => r.ok, () => false), { timeout: 15_000 }).toBe(true);
   }
   get token() {
@@ -137,4 +137,27 @@ export async function mcp(hub: Hub, path: string, token: string, method: string,
   const text = await r.text();
   const data = text.startsWith("{") ? text : (text.split("\n").findLast((l) => l.startsWith("data: {"))?.slice(6) ?? "{}");
   return { status: r.status, ...JSON.parse(data) };
+}
+
+export const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
+
+/** Opens pages in every look and checks that nothing is wider than the screen. Set SHOTS=folder to keep pictures. */
+export async function fits(page: Page, hub: Hub, pages: string[]) {
+  for (const look of [
+    { name: "en-light", language: "en", theme: "light", size: { width: 1360, height: 860 } },
+    { name: "ar-dark", language: "ar", theme: "dark", size: { width: 1360, height: 860 } },
+    { name: "ar-phone", language: "ar", theme: "light", size: { width: 390, height: 800 } },
+  ]) {
+    await page.setViewportSize(look.size);
+    await page.evaluate(([l, t]) => (localStorage.setItem("language", l!), localStorage.setItem("theme", t!)), [look.language, look.theme]);
+    for (const path of pages) {
+      await page.goto(hub.url + path);
+      await expect(page.locator("main h1")).toBeVisible();
+      await expect(page.getByRole("status", { name: /Loading|جارٍ التحميل/ })).toHaveCount(0);
+      if (process.env.SHOTS) await page.waitForTimeout(500);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect.soft(wide, `${path} is wider than the screen in ${look.name}`).toBeLessThanOrEqual(0);
+      await shot(page, look.name + path.replace(/[0-9a-f]{32}/, "one").replace(/[/?=&]/g, "_"));
+    }
+  }
 }

@@ -43,7 +43,7 @@ export function DataTable<T>({ rows, columns, id, first, onPick, empty }: { rows
             {columns.map((c) => {
               const on = order?.[0] === c.key ? order[1] : 0;
               return (
-                <Th key={c.key} className={c.className} aria-sort={on ? (on === 1 ? "ascending" : "descending") : undefined}>
+                <Th key={c.key} className={cn(c.quiet && "sticky end-0 bg-card", c.className)} aria-sort={on ? (on === 1 ? "ascending" : "descending") : undefined}>
                   {c.quiet ? (
                     <span className="sr-only">{c.label}</span>
                   ) : c.sort ? (
@@ -63,7 +63,7 @@ export function DataTable<T>({ rows, columns, id, first, onPick, empty }: { rows
           {sorted.slice(0, shown).map((r) => (
             <tr key={id(r)} className={cn("hover:bg-muted/40", onPick && "cursor-pointer")} onClick={onPick && ((e) => !(e.target as HTMLElement).closest("button,a,input,[role=menuitem],[role=dialog]") && onPick(r))}>
               {columns.map((c) => (
-                <Td key={c.key} className={c.className}>
+                <Td key={c.key} className={cn(c.quiet && "sticky end-0 bg-card px-2 [tr:last-child>&]:rounded-ee-xl", c.className)}>
                   {c.cell(r)}
                 </Td>
               ))}

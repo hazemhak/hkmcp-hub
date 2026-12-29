@@ -1,5 +1,12 @@
 # Changes
 
+## Not released
+
+- **SSH Manager.** Linux servers, NAS and Raspberry Pi in the dashboard: status, processes, services, logs, packages, files with an editor, commands and background jobs. 41 operations for AI apps, in 9 tools
+- **Windows Manager.** The same for Windows computers, over their own OpenSSH Server or on the computer the hub runs on: also applications, Windows Updates, Event Viewer and scheduled tasks. PowerShell sessions are kept open, so simple requests do not wait for PowerShell to start
+- Both are off until you turn them on. Machines start with *look only*, and risky steps wait for approval in the dashboard. See [docs/MANAGERS.md](docs/MANAGERS.md)
+- New dependencies: russh and russh-sftp. No other program is needed on the hub or on the machines
+
 ## 0.6.0
 
 - **macOS.** The hub runs as a background service on Macs with Apple and Intel chips, macOS 12 or newer. Tested on an Intel Mac, not yet on one with an Apple chip

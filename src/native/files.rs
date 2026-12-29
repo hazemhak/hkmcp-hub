@@ -604,6 +604,8 @@ impl Files<'_> {
         let b = |k: &str| a.get(k) == Some(&Value::Bool(true));
         let n = |k: &str, d: u64| a.get(k).and_then(Value::as_u64).unwrap_or(d);
         let path = s("path");
+        // One Windows operation covers these four. On Linux each is its own.
+        let op = if op == "file_action" { s("action") } else { op };
         match op {
             "list_directory" => self.list(path, b("hidden"), n("offset", 0) as usize, n("limit", 200) as usize).await,
             "read_file" => self.read_text(path, n("offset", 0), (n("limit", cap as u64) as usize).min(cap)).await,

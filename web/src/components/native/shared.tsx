@@ -133,8 +133,8 @@ export function Facts({ items }: { items: [string, ReactNode][] }) {
       {shown.map(([k, v]) => (
         <div key={k} className="min-w-0">
           <dt className="text-[13px] text-muted-foreground">{k}</dt>
-          <dd className="break-words" dir="auto">
-            {v}
+          <dd className="break-words">
+            <bdi>{v}</bdi>
           </dd>
         </div>
       ))}

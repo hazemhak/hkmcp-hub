@@ -196,7 +196,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
         ] as Column<Target>[])),
     { key: "group", label: t("Group"), sort: (x) => x.group, cell: (x) => x.group ?? "–" },
     { key: "state", label: t("Status"), sort: (x) => (x.enabled ? (x.connection?.state ?? "disconnected") : "off"), cell: (x) => <LinkBadge enabled={x.enabled} link={x.connection} /> },
-    ...(win ? [] : [{ key: "latency", label: t("Latency"), sort: (x: Target) => x.connection?.latency_ms, cell: (x: Target) => ms(x.connection?.state === "connected" ? x.connection.latency_ms : null) }]),
+    ...(win ? [] : [{ key: "latency", label: t("Latency"), sort: (x: Target) => x.connection?.latency_ms, cell: (x: Target) => <span className="whitespace-nowrap">{ms(x.connection?.state === "connected" ? x.connection.latency_ms : null)}</span> }]),
     { key: "cpu", label: t("CPU"), sort: (x) => v(x)?.cpu?.percent, cell: (x) => <Meter label={t("CPU")} value={v(x)?.cpu?.percent} /> },
     { key: "ram", label: t("RAM"), sort: (x) => v(x)?.memory?.percent, cell: (x) => <Meter label={t("RAM")} value={v(x)?.memory?.percent} /> },
     { key: "disk", label: t("Disk"), sort: (x) => worst(x.sample), cell: (x) => <Meter label={t("Disk")} value={worst(x.sample)} /> },

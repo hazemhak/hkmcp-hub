@@ -18,12 +18,13 @@ export function ResultBadge({ entry: e }: { entry: Entry }) {
   const { t } = useI18n();
   return <Badge tone={e.ok ? "good" : "bad"}>{e.ok ? t("Done") : e.exit_code ? t("Exit code {n}", { n: e.exit_code }) : t("Failed")}</Badge>;
 }
-/** The parameters on one line, without the server's id. */
+/** The parameters on one line, without the server's id. A switch shows its name when it is on. */
 function brief(params: string) {
   try {
-    return Object.entries(JSON.parse(params))
-      .filter(([k]) => !/^(server|computer)_ids?$/.test(k))
-      .map(([, v]) => (typeof v === "string" ? v : JSON.stringify(v)))
+    const shown = Object.entries(JSON.parse(params)).filter(([k, v]) => !/^(server|computer)_ids?$/.test(k) && v !== false);
+    return shown
+      .sort((a, b) => Number(a[1] === true) - Number(b[1] === true))
+      .map(([k, v]) => (v === true ? k : typeof v === "string" ? v : JSON.stringify(v)))
       .join(" · ");
   } catch {
     return params;

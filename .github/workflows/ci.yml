@@ -56,6 +56,10 @@ jobs:
       - if: startsWith(matrix.os, 'windows')
         run: cargo test --locked --features test-tools --test windows -- --nocapture --test-threads 1
       - run: cargo test --locked --features test-tools
+      - if: startsWith(matrix.os, 'windows')
+        name: The Windows Manager's pages on this Windows computer
+        run: npm ci; if ($?) { npx playwright test windows }
+        working-directory: web
   browser:
     needs: dashboard
     runs-on: ubuntu-24.04

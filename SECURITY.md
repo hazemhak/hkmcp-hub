@@ -30,6 +30,21 @@ Tell the person who runs this hub, or open a private security advisory in the re
 - On Linux (kernel 5.13 or newer) programs cannot open the hub's data folder, so the master key, the database, backups and other servers' folders stay out of reach. This uses Landlock.
 - On Linux the service runs as the user `hkmcp` without extra rights, and the system is read-only to it. On Windows it uses a virtual service account, and on macOS the hidden account `_hkmcp`.
 
+## SSH Manager and Windows Manager
+
+- **Only machines an administrator added.** An app names one of them. It can never give an address of its own.
+- **Fingerprints.** The hub sends no password and proves no key before an administrator has confirmed the server's fingerprint. If it changes, connecting stops.
+- **Permissions are a list of what is allowed**, checked in the hub on every call. New machines allow looking only. Commands are not searched for "dangerous" words, because that does not work: who may run commands may do what the account may do.
+- **Approvals** are bound to the operation, the machine, the values and the app. They count once and expire. Only a signed-in administrator decides, and no tool or API key can.
+- **Files** stay inside the allowed folders, also through links: the server's own answer for the real path counts.
+- **Values never become commands.** They travel as data. Passwords never appear on a command line, sudo's included.
+- **Agent and port forwarding** are never requested.
+- **What a machine answers is data.** The tools say so to the app, but an AI app can still be misled by text in a log or file. Approvals are the protection.
+- **The history** holds operations with their values, but no file contents, no output and no secrets.
+
+Not protected: a machine you allow an *Administrator* profile on is as open to the app as the account you gave the hub.
+The limit for an *app* goes by its own name; give apps you do not trust their own key. Whoever controls the hub's computer can use its stored credentials.
+
 ## Read-only access
 
 It is an explicit list. A read-only key, user or endpoint can call only the tools that an administrator confirmed.

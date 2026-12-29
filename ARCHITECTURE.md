@@ -32,6 +32,7 @@ No AI model and no workflow takes part.
 | `src/auth/` | Passwords, sessions, two-factor sign-in, keys, the OAuth server for clients |
 | `src/gateway/` | Endpoints, server connections, REST and OpenAPI tools, checks on commands, file protection for programs |
 | `src/marketplace/` | Catalog sync, search, install plans and approval |
+| `src/native/` | SSH Manager and Windows Manager. `ops.rs` is the one list of operations, from which tools, permissions and approvals come. `conn.rs` keeps the connections, `policy.rs` decides, `approvals.rs` asks, `posix.rs` and `windows.rs` do the work, `worker.ps1` runs in the kept PowerShell session |
 | `src/api/` | The management API |
 | `src/library.json` | The Services Library. Edit it to add a service; a test checks that entries are complete |
 | `src/settings.rs` | All settings with checks and history |
@@ -59,3 +60,7 @@ No AI model and no workflow takes part.
 - **Commands are lists of arguments**, never text for a shell.
 - **An installation is two steps.** The plan has a code computed from the exact command or address. Only that code can approve it.
 - **English text is the translation key** in the dashboard. The build stops when an Arabic text is missing.
+- **The two managers are servers like any other** (`native-ssh`, `native-windows`), so endpoints, users, keys, read-only access and logs work for them without extra code. They run inside the hub's process.
+- **One connection per machine.** Commands, files and the PowerShell session are channels of it. A command that may have started is never sent twice.
+- **Values reach a machine as data.** On Linux they are quoted variables in a script sent through standard input, on Windows a JSON parameter. They are never joined into a command.
+- **A PowerShell request runs in a runspace of its own** inside the kept session, so nothing is left over from one app for the next.

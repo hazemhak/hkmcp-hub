@@ -639,3 +639,96 @@ async fn powershell_sessions() {
     let c = hub.admin.get("/native/connections?manager=windows").await;
     assert!(c["connections"][0]["powershell_sessions"].as_u64().unwrap() >= 1, "{c}");
 }
+
+fn at(v: &mut [Duration], p: f64) -> f64 {
+    v.sort_unstable();
+    v[((v.len() - 1) as f64 * p) as usize].as_secs_f64() * 1000.0
+}
+/// Memory in MB and processor time in seconds of a process.
+fn cost(pid: u32) -> (f64, f64) {
+    let s = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
+    let kb = s.lines().find_map(|l| l.strip_prefix("VmRSS:")).unwrap().trim().trim_end_matches(" kB").parse::<f64>().unwrap();
+    let s = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let f: Vec<&str> = s.rsplit(") ").next().unwrap().split(' ').collect();
+    (kb / 1024.0, (f[11].parse::<f64>().unwrap() + f[12].parse::<f64>().unwrap()) / 100.0)
+}
+
+/// The numbers in docs/PERFORMANCE.md: `cargo test --release --features test-tools --test native -- --ignored --nocapture speed`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement, not a check"]
+async fn speed() {
+    let (hub, sshd) = (TestHub::new().await, Sshd::new());
+    let pid = hub.proc.as_ref().unwrap().0.id();
+    println!("memory, managers off: {:.1} MB", cost(pid).0);
+    manager_on(&hub, "ssh").await;
+    let id = add(&hub, sshd.target("ssh", "box"), json!({})).await;
+    let many = tempfile::tempdir().unwrap();
+    for i in 0..100 {
+        std::fs::write(many.path().join(format!("file {i}")), "x").unwrap();
+    }
+    std::fs::write(many.path().join("big"), "line\n".repeat(20_000)).unwrap();
+
+    let mut v = vec![];
+    for _ in 0..15 {
+        run(&hub, "ssh_disconnect", json!({"server_id": id})).await;
+        let t = Instant::now();
+        run(&hub, "ssh_execute", json!({"server_id": id, "command": "hostname"})).await;
+        v.push(t.elapsed());
+    }
+    println!("connect and first command: median {:.1} ms, P95 {:.1} ms", at(&mut v, 0.5), at(&mut v, 0.95));
+    let mut v = vec![];
+    for _ in 0..15 {
+        let t = Instant::now();
+        let o = tokio::process::Command::new("ssh")
+            .args(["-p", &sshd.port.to_string(), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-i"])
+            .arg(sshd.dir.path().join("user"))
+            .args([&format!("{}@127.0.0.1", me()), "hostname"])
+            .output()
+            .await
+            .unwrap();
+        assert!(o.status.success());
+        v.push(t.elapsed());
+    }
+    println!("the ssh program, a new connection for one command: median {:.1} ms, P95 {:.1} ms", at(&mut v, 0.5), at(&mut v, 0.95));
+
+    let folder = many.path().display().to_string();
+    for (op, p) in [
+        ("ssh_execute", json!({"command": "hostname"})),
+        ("ssh_uptime", json!({})),
+        ("ssh_system_status", json!({})),
+        ("ssh_list_processes", json!({"limit": 50})),
+        ("ssh_list_directory", json!({"path": folder})),
+        ("ssh_read_file", json!({"path": format!("{folder}/big")})),
+    ] {
+        let mut p = p;
+        p["server_id"] = json!(id);
+        if try_run(&hub.admin, op, p.clone()).await.0 != 200 {
+            println!("{op}: not measured");
+            continue;
+        }
+        let mut v = vec![];
+        for _ in 0..100 {
+            let t = Instant::now();
+            run(&hub, op, p.clone()).await;
+            v.push(t.elapsed());
+        }
+        println!("{op}: median {:.1} ms, P95 {:.1} ms", at(&mut v, 0.5), at(&mut v, 0.95));
+    }
+    let t = Instant::now();
+    futures::future::join_all((0..16).map(|_| sh(&hub, &id, "sleep 0.2"))).await;
+    println!("16 commands of 200 ms at once, 4 at a time: {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+
+    let one = cost(pid).0;
+    let mut t = sshd.target("ssh", "x");
+    let all: Vec<String> = futures::future::join_all((0..20).map(|i| {
+        t["name"] = json!(format!("machine {i}"));
+        add(&hub, t.clone(), json!({}))
+    }))
+    .await;
+    futures::future::join_all(all.iter().map(|id| sh(&hub, id, "true"))).await;
+    println!("memory: {one:.1} MB with 1 connection, {:.1} MB with 21", cost(pid).0);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let before = cost(pid).1;
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    println!("processor while 21 connections are idle: {:.2} % of one core", (cost(pid).1 - before) / 20.0 * 100.0);
+}
