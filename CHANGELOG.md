@@ -1,5 +1,11 @@
 # Changes
 
+## Next
+
+- When Google refuses an account, the hub says so in a short message, with a link that turns on the missing services in your own Google project. Before, it showed Google's whole answer, hundreds of kilobytes long
+- Errors that several services of one entry share are shown once
+- Fixed: a server that let the hub connect but refused its tool list showed as online, without tools and without a reason
+
 ## 0.3.1
 
 - Fixed: services that use your own client ID and secret, such as Google, showed "relative URL without a base" after the sign-in and offered no tools. An existing sign-in works again without a new one

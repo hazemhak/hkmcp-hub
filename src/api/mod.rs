@@ -4,7 +4,7 @@
 //! and `openapi.json` cannot drift apart from the routes.
 mod account;
 mod groups;
-mod library;
+pub(crate) mod library;
 mod market;
 mod servers;
 mod system;

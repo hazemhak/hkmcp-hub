@@ -184,6 +184,24 @@ async fn own_client_works_after_the_login() {
     }
 }
 
+/// Google sends its public list of tools even when it refuses the account.
+#[tokio::test]
+async fn a_refused_account_is_explained_briefly() {
+    let hub = TestHub::new().await;
+    let (_mock, port) = mock_http("--login", &[("MOCK_CLOSED", "1")]);
+    let at = format!("http://127.0.0.1:{port}/mcp");
+    let suite = json!({"name": "Suite", "kind": "http", "config": {"url": at, "services": {"mail": at, "files": at}, "oauth": true, "allow_lan": true}});
+    let id = hub.admin.post("/servers", suite).await["id"].as_str().unwrap().to_string();
+    let url = hub.admin.post(&format!("/servers/{id}/oauth"), json!({})).await;
+    hub.admin.http.get(agree(url["url"].as_str().unwrap()).await).send().await.unwrap();
+    let (status, v) = hub.admin.call(Method::POST, &format!("/servers/{id}/refresh"), Some(json!({}))).await;
+    assert_eq!(status, 502, "{v}");
+    assert!(v.to_string().len() < 400, "{v}");
+    let s = hub.admin.get(&format!("/servers/{id}")).await;
+    let error = "files, mail: the server refused this account (403 Forbidden)";
+    assert_eq!((&s["status"]["state"], &s["status"]["error"]), (&json!("error"), &json!(error)), "{s}");
+}
+
 /// Goes as far as the login page of real providers, with a client that does not exist.
 #[tokio::test]
 #[ignore = "needs internet"]

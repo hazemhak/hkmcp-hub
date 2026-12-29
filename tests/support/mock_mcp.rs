@@ -232,6 +232,21 @@ async fn signed_in(State(s): State<Arc<Login>>, req: axum::extract::Request, nex
     (StatusCode::UNAUTHORIZED, [("www-authenticate", hint)]).into_response()
 }
 
+/// With MOCK_CLOSED set, the account is refused the way Google does it: status 403 with an ordinary answer.
+async fn closed(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    if std::env::var("MOCK_CLOSED").is_err() || req.method() != "POST" {
+        return next.run(req).await;
+    }
+    let (parts, body) = req.into_parts();
+    let body = axum::body::to_bytes(body, 1 << 20).await.unwrap();
+    let v: Value = serde_json::from_slice(&body).unwrap_or_default();
+    if v["method"] == "tools/list" {
+        let tools: Vec<_> = (0..500).map(|i| json!({"name": format!("tool{i}"), "description": "x".repeat(300), "inputSchema": {"type": "object"}})).collect();
+        return (StatusCode::FORBIDDEN, axum::Json(json!({"jsonrpc": "2.0", "id": v["id"], "result": {"tools": tools}}))).into_response();
+    }
+    next.run(axum::extract::Request::from_parts(parts, body.into())).await
+}
+
 type Sessions = Arc<dashmap::DashMap<String, tokio::sync::mpsc::Sender<String>>>;
 
 /// The 2024-11-05 HTTP+SSE transport, bridged onto a line-based one.
@@ -289,7 +304,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .route("/items", post(|b: axum::Json<Value>| async move { (StatusCode::CREATED, axum::Json(json!({"created": b.0}))) }));
         let app = if port("--login").is_some() {
             let (state, pages) = login(format!("http://127.0.0.1:{p}"));
-            Router::new().nest_service("/mcp", service).layer(axum::middleware::from_fn_with_state(state, signed_in)).merge(pages)
+            Router::new()
+                .nest_service("/mcp", service)
+                .layer(axum::middleware::from_fn(closed))
+                .layer(axum::middleware::from_fn_with_state(state, signed_in))
+                .merge(pages)
         } else {
             Router::new().nest_service("/mcp", service).layer(axum::middleware::from_fn(auth)).merge(rest)
         };

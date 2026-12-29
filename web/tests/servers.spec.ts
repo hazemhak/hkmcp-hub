@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import { addMock, allowMock, expect, mock, pick, signIn, test } from "./hub";
+import { addMock, allowMock, call, expect, mock, pick, signIn, test } from "./hub";
 
 test("a local server: test, add, change, tools, restart, go back, remove", async ({ page, hub }) => {
   await signIn(page, hub);
@@ -134,4 +134,19 @@ test("playground shows results, failures and cancels", async ({ page, hub }) => 
   await pick(page, "Server", "Play");
   await page.getByPlaceholder("Find a tool").fill("adds two");
   await expect(page.getByText("1 tool", { exact: true })).toBeVisible();
+});
+
+test("the address in an error can be opened", async ({ page, hub }) => {
+  await signIn(page, hub);
+  const link = "https://console.cloud.google.com/flows/enableapi?apiid=gmailmcp.googleapis.com,gmail.googleapis.com,docsmcp.googleapis.com,docs.googleapis.com&project=123456";
+  const error = `docs, gmail: Google refused (403 Forbidden). Turn the service on in your Google Cloud project: ${link} If it is on already, sign in again and allow every permission.`;
+  const { id } = await call(page, "POST", "/servers", { name: "Refused", kind: "http", enabled: false, config: { url: "https://example.com/mcp" } });
+  await page.route(`**/api/v1/servers/${id}`, async (r) => {
+    const s = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...s, enabled: true, status: { ...s.status, state: "error", error } } });
+  });
+  await page.goto(`${hub.url}/servers/${id}`);
+  await expect(page.getByRole("link", { name: link })).toHaveAttribute("href", link);
+  await expect(page.getByText("If it is on already")).toBeVisible();
+  await call(page, "DELETE", `/servers/${id}`);
 });
