@@ -1,0 +1,27 @@
+[Unit]
+Description=Install a signed update of HKMCP Hub
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/hkmcp-hub --data-dir /var/lib/hkmcp-hub update --requested
+RuntimeDirectory=hkmcp-hub-update
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=10min
+UMask=0022
+
+# Root, but only for replacing the program and restarting the hub. It checks the signature itself.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/usr/bin -/usr/local/bin -/var/lib/hkmcp-hub
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID

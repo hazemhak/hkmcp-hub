@@ -1,5 +1,12 @@
 # Changes
 
+## Next
+
+- **System Updates** takes new versions from the latest GitHub release, also from a private repository with a read-only token
+- **Update now** works for the installed Ubuntu package: a separate system service checks the signature again, installs, and goes back if the new version does not start
+- Copies without a signing key now tell you about new versions too
+- Fixed: after a broken update systemd could refuse to start the restored version
+
 ## 0.3.0
 
 - One Google account for Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts and Chat. Set Google up once, tick the services, sign in once. The choice can change later. Google accounts from 0.2.0 keep working

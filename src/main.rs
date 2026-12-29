@@ -6,6 +6,7 @@ use hkmcp_hub::{
     db,
     error::anyhow_lite::{Context, Error, Result},
     logs::LogHub,
+    net::health,
     service,
     settings::Settings,
     update,
@@ -66,6 +67,12 @@ enum Cmd {
         /// Only report whether an update exists
         #[arg(long)]
         check: bool,
+        /// Install what the hub asked for. Used by the update service
+        #[arg(long, hide = true)]
+        requested: bool,
+        /// Put back the database copy from before a migration since this time. Used by the update service
+        #[arg(long, hide = true)]
+        undo_database: Option<i64>,
     },
     /// Write an encrypted backup
     Backup {
@@ -229,20 +236,7 @@ async fn open_existing(data_dir: &Path) -> Result<(sqlx::SqlitePool, MasterKey)>
 /// The local address of the dashboard, read from the settings.
 async fn local_url(data_dir: &Path) -> Result<String> {
     let s = if data_dir.join(db::FILE).exists() { Settings::load(&db::open(data_dir).await?).await? } else { Settings::default() };
-    let n = s.network;
-    let host = match n.bind.as_str() {
-        "0.0.0.0" => "127.0.0.1".to_string(),
-        "::" => "[::1]".into(),
-        b if b.contains(':') => format!("[{b}]"),
-        b => b.into(),
-    };
-    Ok(format!("{}://{host}:{}", if n.tls == hkmcp_hub::settings::Tls::Off { "http" } else { "https" }, n.port))
-}
-
-async fn health(url: &str) -> Result<serde_json::Value> {
-    // This machine's own certificate may be self-signed; only a version number is read here.
-    let c = reqwest::Client::builder().no_proxy().tls_danger_accept_invalid_certs(true).timeout(Duration::from_secs(4)).build()?;
-    Ok(c.get(format!("{url}/health")).send().await?.error_for_status()?.json().await?)
+    Ok(s.network.local_url())
 }
 
 async fn do_update(data_dir: &Path, check: bool) -> Result<ExitCode> {
@@ -250,7 +244,8 @@ async fn do_update(data_dir: &Path, check: bool) -> Result<ExitCode> {
         bail!("in Docker, update with: docker compose pull && docker compose up -d");
     }
     let (pool, key) = open_existing(data_dir).await?;
-    let rel = update::fetch(&Settings::load(&pool).await?.updates.feed_url).await?;
+    let source = update::Source::load(&Settings::load(&pool).await?.updates.feed_url, &pool, &key).await?;
+    let rel = source.fetch().await?;
     let current = env!("CARGO_PKG_VERSION");
     if semver::Version::parse(&rel.version)? <= semver::Version::parse(current)? {
         println!("Version {current} is up to date.");
@@ -262,7 +257,7 @@ async fn do_update(data_dir: &Path, check: bool) -> Result<ExitCode> {
     }
     let url = local_url(data_dir).await?;
     let running = service::installed() && health(&url).await.is_ok();
-    update::install(data_dir, &pool, &key, &rel).await?;
+    update::install(data_dir, &pool, &key, &source, &rel).await?;
     pool.close().await;
     service::own_data_dir(data_dir);
     if !running {
@@ -352,7 +347,14 @@ fn real_main() -> Result<ExitCode> {
                 println!("Open this address in your browser.");
             }
         }
-        Cmd::Update { check } => return rt.block_on(do_update(&dir, check)),
+        Cmd::Update { undo_database: Some(since), .. } => update::restore_database(&dir, since)?,
+        Cmd::Update { requested: true, .. } => {
+            #[cfg(target_os = "linux")]
+            rt.block_on(update::helper::run(&dir))?;
+            #[cfg(not(target_os = "linux"))]
+            bail!("the update service exists on Linux only");
+        }
+        Cmd::Update { check, .. } => return rt.block_on(do_update(&dir, check)),
         Cmd::Backup { output, passphrase_file } => {
             let given = passphrase(passphrase_file.as_deref())?;
             let info = rt.block_on(async {

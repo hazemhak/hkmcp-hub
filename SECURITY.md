@@ -19,6 +19,7 @@ Tell the person who runs this hub, or open a private security advisory in the re
 | Logs | Credentials are removed before a line is written |
 | Requests to other addresses | Private, loopback and cloud-metadata addresses are refused unless the server has *Allow private network addresses* and the network is on the list. The address is checked after the name is looked up and after every redirect |
 | Attempts and load | Limits on sign-ins, requests, waiting requests and request size |
+| Updates | Installed only with the signature of the key built into the program. On Linux a small root service replaces the program. It trusts nothing in the hub's data folder and checks the signature and version itself |
 
 ## Programs the hub starts
 

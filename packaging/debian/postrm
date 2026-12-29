@@ -3,6 +3,10 @@ set -e
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload || true
 fi
+if [ "$1" = remove ]; then
+  # Left by an update from the dashboard.
+  rm -f /usr/bin/hkmcp-hub.old
+fi
 if [ "$1" = purge ]; then
   rm -rf /var/lib/hkmcp-hub /etc/hkmcp-hub.env
   if getent passwd hkmcp >/dev/null; then

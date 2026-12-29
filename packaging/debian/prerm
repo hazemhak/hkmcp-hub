@@ -2,4 +2,5 @@
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   systemctl disable --now hkmcp-hub.service || true
+  systemctl stop hkmcp-hub-update.path || true
 fi

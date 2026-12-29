@@ -35,7 +35,7 @@ No AI model and no workflow takes part.
 | `src/api/` | The management API |
 | `src/library.json` | The Services Library. Edit it to add a service; a test checks that entries are complete |
 | `src/settings.rs` | All settings with checks and history |
-| `src/backup.rs`, `src/update.rs` | Encrypted backups, restore, signed updates |
+| `src/backup.rs`, `src/update.rs` | Encrypted backups, restore, signed updates. On Linux the root half of an update is `update::helper` |
 | `src/service/` | systemd and Windows Service |
 | `migrations/` | Database changes, applied at start after a copy is saved |
 | `web/` | Dashboard: React, TypeScript, Tailwind, shadcn/ui parts |

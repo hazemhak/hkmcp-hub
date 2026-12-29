@@ -58,7 +58,7 @@ The browser tests need Google Chrome and `cargo build --features test-tools --bi
 |---|---|
 | `cargo test --features test-tools -- --ignored` | Real npm and PyPI packages, and the whole public catalog. Needs internet, Node.js and uv |
 | `cargo test --release --features test-tools --test bench -- --ignored --nocapture` | Speed and memory. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
-| `tests/update.sh` | Signed updates with a throwaway key. Needs minisign, curl and jq |
+| `tests/update.sh` | Signed updates with a throwaway key. Needs minisign, curl and jq. With `--service` also as an installed package in a container, which needs Docker |
 | `packaging/test-install.sh dist AMD64` | Installs and removes the package. Only on a throwaway machine |
 | `packaging/windows/test-install.ps1` | The same on Windows |
 
@@ -66,10 +66,18 @@ The browser tests need Google Chrome and `cargo build --features test-tools --bi
 
 A hub only updates itself to files signed with your key. Without a key, that feature is off and everything else works.
 
-1. Once: `minisign -G -p hkmcp.pub -s hkmcp.key`. Keep `hkmcp.key` and its password secret, and keep a copy offline.
-2. Build with the public key, which is the second line of `hkmcp.pub`: set `HKMCP_UPDATE_PUBKEY=RW...` before every `build.sh`, on Windows too
-3. Sign: `scripts/sign-release.sh hkmcp.key https://example.com/hub notes.txt`
-4. Upload everything in `dist/` to that address, then set it in the dashboard as the update address, ending in `/latest.json`.
+Once:
+
+1. On your own computer: `minisign -G -p hkmcp.pub -s hkmcp.key`, and choose a password. Keep a copy of `hkmcp.key`
+   and the password offline. Without them no installed hub can be updated from the dashboard again.
+2. On GitHub, open the repository's **Settings, Secrets and variables, Actions**.
+   - Tab **Variables**: `HKMCP_UPDATE_PUBKEY`, the second line of `hkmcp.pub`. It starts with `RW`.
+   - Tab **Secrets**: `MINISIGN_KEY`, the whole text of `hkmcp.key`, and `MINISIGN_PASSWORD`.
+3. Make a release with the workflow below and install that one by hand. Hubs from then on update from the dashboard.
+
+By hand, without GitHub: set `HKMCP_UPDATE_PUBKEY=RW...` before every `build.sh`, on Windows too, then run
+`scripts/sign-release.sh hkmcp.key https://example.com/hub notes.txt`, upload everything in `dist/` to that address and
+enter it in the dashboard as the update address, ending in `/latest.json`.
 
 ## GitHub Actions
 
@@ -77,4 +85,5 @@ A hub only updates itself to files signed with your key. Without a key, that fea
 - `release.yml` is started by hand. It builds everything and tests the installers on real Linux and Windows
   machines. With *draft_release* it then makes a **draft** release with the Windows and Ubuntu installers for the version in
   `Cargo.toml`. Publishing the draft on GitHub creates the version tag. The Docker image is only pushed when you choose
-  *publish_image*. Set the variable `HKMCP_UPDATE_PUBKEY` and the secrets `MINISIGN_KEY` and `MINISIGN_PASSWORD` to sign.
+  *publish_image*. With a signing key the release also
+  holds `latest.json` and the programs that hubs download to update themselves.

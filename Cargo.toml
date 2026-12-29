@@ -5,6 +5,8 @@ edition = "2024"
 rust-version = "1.94"
 description = "HKMCP Hub: self-hosted MCP gateway and management platform"
 license = "MIT"
+# Hubs look for new versions in the releases of this repository.
+repository = "https://github.com/hazemhak/hkmcp-hub"
 default-run = "hkmcp-hub"
 
 [lib]
