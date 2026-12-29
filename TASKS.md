@@ -39,8 +39,8 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 - **A real Raspberry Pi.** Tested on another ARM64 machine
 - **Running the ARM64 Docker image.** It was only built
 - **Real clients** such as ChatGPT, Claude and Cursor. The tests use the official MCP library, and the client configurations follow each product's documents
-- **A complete login at a real provider.** The library entries follow the providers' documents. No account was connected to any of the 99 entries
-- **One Google login for several Google services.** Google's documents list the permissions of each service, and the hub asks for all of them at once. Google's login page accepted eight services at once, and its MCP servers then refused seven of them with status 403, probably because they were off in the Google Cloud project. That they answer once turned on is not confirmed. If not, connect the services one by one
+- **A complete login at a real provider.** The library entries follow the providers' documents. Only the Google entry was used with a real account, by the owner
+- **One Google login for several Google services.** Google's documents list the permissions of each service, and the hub asks for all of them at once. Google's login page accepted eight services at once, and its MCP servers then refused seven of them with status 403 until they were turned on in the Google Cloud project. The owner then reported on 2026-12-29 that it works. Which services and tools were tried is not recorded. If not, connect the services one by one
 
 ## Open
 
