@@ -155,6 +155,35 @@ async fn combined_services_share_one_login() {
     assert_eq!(refresh().await["tools"], 13);
 }
 
+/// A client ID and secret of one's own, as Google wants them: signing in, using the tools, and renewing the access.
+#[tokio::test]
+async fn own_client_works_after_the_login() {
+    let hub = TestHub::new().await;
+    let (_mock, port) = mock_http("--login", &[("MOCK_SECRET", "s3cret"), ("MOCK_TOKEN_SECS", "2")]);
+    let client = json!({"client_id": "own-app", "client_secret": "s3cret"});
+    let one = hub.admin.post("/library/gitlab/connect", gitlab(port, client)).await;
+    let at = format!("http://127.0.0.1:{port}/mcp");
+    let config = json!({"url": at, "services": {"mail": at, "files": at}, "oauth": true, "oauth_client_id": "own-app", "allow_lan": true});
+    let suite = json!({"name": "Suite", "kind": "http", "config": config, "secrets": {"oauth_client_secret": "s3cret"}});
+    let id = hub.admin.post("/servers", suite).await["id"].as_str().unwrap().to_string();
+    let two = hub.admin.post(&format!("/servers/{id}/oauth"), json!({})).await;
+    for (id, url) in [(one["id"].as_str().unwrap(), &one["url"]), (&id, &two["url"])] {
+        hub.admin.http.get(agree(url.as_str().unwrap()).await).send().await.unwrap();
+        let (status, v) = hub.admin.call(Method::POST, &format!("/servers/{id}/refresh"), Some(json!({}))).await;
+        assert_eq!(status, 200, "{v}");
+        let s = hub.admin.get(&format!("/servers/{id}")).await;
+        assert_eq!((&s["status"]["state"], &s["status"]["error"]), (&json!("online"), &Value::Null), "{s}");
+    }
+    let key = hub.key(json!({"name": "k"})).await;
+    let c = hub.mcp("", &key).await;
+    for i in 0..3 {
+        for tool in ["work__echo", "suite__mail_echo", "suite__files_echo"] {
+            assert_eq!(say(&c, tool, json!({"text": format!("{i}")})).await, format!("{i}"), "{tool}");
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(2200)).await;
+    }
+}
+
 /// Goes as far as the login page of real providers, with a client that does not exist.
 #[tokio::test]
 #[ignore = "needs internet"]

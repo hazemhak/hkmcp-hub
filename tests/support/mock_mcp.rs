@@ -136,6 +136,7 @@ async fn auth(h: HeaderMap, req: axum::extract::Request, next: axum::middleware:
 
 /// A provider with a login page that agrees at once. Like the real ones it refuses return addresses that are
 /// neither https nor localhost, and like Google it sends the refresh token only once.
+/// With MOCK_SECRET set, apps need the client `own-app` with that secret, as at Google.
 #[derive(Default)]
 struct Login {
     base: String,
@@ -146,6 +147,13 @@ struct Login {
 }
 fn refuse(code: &str) -> Response {
     (StatusCode::BAD_REQUEST, axum::Json(json!({"error": code}))).into_response()
+}
+fn own_app(h: &HeaderMap) -> bool {
+    use base64::Engine;
+    std::env::var("MOCK_SECRET").map_or(true, |s| {
+        let basic = base64::engine::general_purpose::STANDARD.encode(format!("own-app:{s}"));
+        h.get("authorization").is_some_and(|v| v == format!("Basic {basic}").as_str())
+    })
 }
 fn acceptable(uri: &str) -> bool {
     uri.starts_with("https://") || uri.starts_with("http://localhost:") || uri.starts_with("http://127.0.0.1:")
@@ -163,14 +171,14 @@ fn login(base: String) -> (Arc<Login>, Router) {
             get(|State(s): State<Arc<Login>>| async move {
                 axum::Json(json!({"issuer": s.base, "authorization_endpoint": format!("{}/authorize", s.base), "token_endpoint": format!("{}/token", s.base),
                     "registration_endpoint": format!("{}/register", s.base), "response_types_supported": ["code"],
-                    "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none"]}))
+                    "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": [if std::env::var("MOCK_SECRET").is_ok() { "client_secret_basic" } else { "none" }]}))
             }),
         )
         .route(
             "/register",
             post(|b: axum::Json<Value>| async move {
                 let uri = b["redirect_uris"][0].as_str().unwrap_or("").to_string();
-                if std::env::var("MOCK_REFUSE").is_ok() || !acceptable(&uri) {
+                if std::env::var("MOCK_REFUSE").is_ok() || std::env::var("MOCK_SECRET").is_ok() || !acceptable(&uri) {
                     return refuse("invalid_redirect_uri");
                 }
                 (StatusCode::CREATED, axum::Json(json!({"client_id": "app-1", "redirect_uris": [uri], "token_endpoint_auth_method": "none"}))).into_response()
@@ -186,7 +194,10 @@ fn login(base: String) -> (Arc<Login>, Router) {
         )
         .route(
             "/token",
-            post(|State(s): State<Arc<Login>>, axum::Form(f): axum::Form<HashMap<String, String>>| async move {
+            post(|State(s): State<Arc<Login>>, h: HeaderMap, axum::Form(f): axum::Form<HashMap<String, String>>| async move {
+                if !own_app(&h) {
+                    return refuse("invalid_client");
+                }
                 let first = f["grant_type"] == "authorization_code";
                 let good = if first {
                     use base64::Engine;
