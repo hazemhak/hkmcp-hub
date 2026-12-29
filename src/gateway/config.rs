@@ -56,6 +56,10 @@ pub struct ServerConfig {
     pub oauth: bool,
     pub oauth_client_id: String,
     pub oauth_scopes: Vec<String>,
+    /// Several MCP servers behind one sign-in, by short name. The hub offers their tools as one server, with the
+    /// short name in front of each. `url` is then only the address the sign-in is for.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub services: BTreeMap<String, String>,
     /// Address of the OpenAPI document this server was made from.
     pub openapi_url: String,
     pub operations: Vec<RestOperation>,
@@ -527,6 +531,15 @@ pub fn validate(kind: Kind, cfg: &ServerConfig, secrets: &Secrets, s: &Settings)
             super::policy(cfg, s).check_url(&u)?;
             if !u.username().is_empty() || u.password().is_some() {
                 bail!("put credentials in a header, not in the address");
+            }
+            if !cfg.services.is_empty() && kind != Kind::Http {
+                bail!("only Streamable HTTP servers can be combined");
+            }
+            for (name, address) in &cfg.services {
+                if name.is_empty() || name.len() > 16 || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) {
+                    bail!("short names of services use 1 to 16 small letters or digits: \"{name}\"");
+                }
+                super::policy(cfg, s).check_url(&url::Url::parse(address).context("Address")?)?;
             }
             for (k, v) in cfg.headers.iter().chain(&secrets.headers) {
                 if http::HeaderValue::from_str(&expand(v, cfg, secrets)?).is_err() {

@@ -441,7 +441,8 @@ impl Gateway {
         Ok(out)
     }
 
-    fn notify_clients(&self) {
+    /// Tells open clients to read the lists again.
+    pub fn notify_clients(&self) {
         self.changed.send_modify(|v| *v += 1);
         let peers: Vec<_> = self.sessions.iter().filter_map(|s| s.peer.clone()).collect();
         tokio::spawn(async move {
@@ -510,7 +511,9 @@ impl Gateway {
             }
             changed = true;
         }
-        for gone in known.keys().filter(|k| !seen.contains(*k)) {
+        // A service that did not answer keeps its tools, and with them what an administrator decided about them.
+        let kept = |k: &str| d.missing.iter().any(|m| k.strip_prefix(m.as_str()).is_some_and(|r| r.starts_with('_')));
+        for gone in known.keys().filter(|k| !seen.contains(*k) && !kept(k)) {
             sqlx::query("DELETE FROM tools WHERE server_id=? AND name=?").bind(id).bind(gone).execute(&mut *tx).await?;
             changed = true;
         }
@@ -631,6 +634,11 @@ impl Gateway {
     pub fn list_tools(&self, a: &Access) -> Vec<Tool> {
         a.view.tools.iter().filter(|t| a.allows(&t.server.up.def.id, &t.original, t.read_only)).map(|t| t.tool.clone()).collect()
     }
+    /// How many tools this access offers, and how many it would offer with read-only access.
+    pub fn count_tools(&self, a: &Access) -> (usize, usize) {
+        let own = a.view.tools.iter().filter(|t| a.allows(&t.server.up.def.id, &t.original, t.read_only));
+        own.fold((0, 0), |(all, safe), t| (all + 1, safe + usize::from(t.read_only)))
+    }
     pub fn list_prompts(&self, a: &Access) -> Vec<Prompt> {
         a.view.prompts.iter().map(|p| p.0.clone()).collect()
     }
@@ -711,6 +719,8 @@ impl Gateway {
         let mut upstream_us = 0;
         let outcome: Result<CallToolResponse, CallError> = async {
             let _permits = self.admit(view, up, &ctx.ct).await.map_err(CallError::Unavailable)?;
+            let (up, tool) = up.route(&name).ok_or_else(|| CallError::Server(ErrorData::invalid_params(format!("unknown tool: {name}"), None)))?;
+            p.name = tool.into();
             let conn = tokio::select! {
                 c = up.conn(ctx.session.as_deref()) => c?,
                 () = ctx.ct.cancelled() => return Err(CallError::Cancelled),
@@ -738,6 +748,7 @@ impl Gateway {
             r
         }
         .await;
+        up.sum_up();
         let error = match &outcome {
             Ok(CallToolResponse::Complete(r)) if r.is_error == Some(true) => Some(
                 r.content

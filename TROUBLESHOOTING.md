@@ -43,6 +43,7 @@ Start with these two. Most problems say what is wrong there.
 | "the hub is busy" | More requests at once than allowed. See **Settings**, **Performance** |
 
 - **ChatGPT and Claude on the web** need a public https address with a trusted certificate. An address such as `192.168.1.21` cannot work there.
+- **Claude or another app connects but sees no tools:** it was approved as *Read-only*, and no tool is confirmed as read-only yet. Open **Connections** and press **Allow all tools** at the app, then start a new chat. In version 0.2.0, disconnect the app and connect it again with *Read-only* off.
 - **A tool is missing:** check that it is on in **Tools Explorer** and part of the endpoint. A read-only endpoint only shows confirmed tools.
 - **Answers arrive all at once behind a proxy:** turn off its buffering. See [CONFIGURATION.md](CONFIGURATION.md#https).
 
@@ -54,6 +55,7 @@ Start with these two. Most problems say what is wrong there.
 | `redirect_uri_mismatch` or a similar message | Register exactly the return address that the hub shows for this service |
 | The provider refuses the hub's address | In **Connect**, open **More options** and turn on *Return to localhost and paste the address* |
 | Google asks again after 7 days | The consent screen is *External* and in *Testing*. Publish the app in Google Cloud |
+| One Google service fails and others work | Turn that service on in your Google Cloud project. **Choose services** has a link for it |
 | The sign-in expired | Finish it within ten minutes, as the same administrator who started it |
 
 ## The marketplace is empty

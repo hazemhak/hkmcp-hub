@@ -96,6 +96,9 @@ async fn refusals_leave_nothing_behind() {
         ("figma", json!({"name": "a"}), "does not let"),
         ("vercel", json!({"name": "a"}), "https"),
         ("gmail", json!({"name": "a"}), "client ID"),
+        ("google", json!({"name": "a"}), "at least one"),
+        ("google", json!({"name": "a", "services": ["notion"]}), "no service"),
+        ("google", json!({"name": "a", "services": ["gmail"]}), "client ID"),
         ("home-assistant", json!({"name": "a"}), "address"),
         ("other", json!({"name": "a"}), "address"),
         // Only services that people run themselves take another address.
@@ -112,6 +115,46 @@ async fn refusals_leave_nothing_behind() {
     assert_eq!(client().get(format!("{}/oauth/client.json", hub.base())).send().await.unwrap().status(), 404);
 }
 
+/// Several servers behind one sign-in, as the Google entry uses them.
+#[tokio::test]
+async fn combined_services_share_one_login() {
+    let hub = TestHub::new().await;
+    let (_mock, port) = mock_http("--login", &[]);
+    let (other, open) = mock_http("--http", &[]);
+    let (mail, plain) = (format!("http://127.0.0.1:{port}/mcp"), format!("http://127.0.0.1:{open}/mcp"));
+    let config = |services: Value| json!({"name": "Suite", "kind": "http", "config": {"url": mail, "services": services, "oauth": true, "allow_lan": true}});
+    let (status, v) = hub.admin.call(Method::POST, "/servers", Some(config(json!({"Bad_name": mail})))).await;
+    assert_eq!(status, 400, "{v}");
+    let id = hub.admin.post("/servers", config(json!({"mail": mail, "files": mail, "plain": plain}))).await["id"].as_str().unwrap().to_string();
+    let url = hub.admin.post(&format!("/servers/{id}/oauth"), json!({})).await;
+    hub.admin.http.get(agree(url["url"].as_str().unwrap()).await).send().await.unwrap();
+    let refresh = async || hub.admin.call(Method::POST, &format!("/servers/{id}/refresh"), Some(json!({}))).await.1;
+    assert_eq!(refresh().await["tools"], 39);
+
+    let key = hub.key(json!({"name": "k"})).await;
+    let c = hub.mcp("", &key).await;
+    for part in ["mail", "files", "plain"] {
+        assert_eq!(say(&c, &format!("suite__{part}_echo"), json!({"text": part})).await, part);
+    }
+    let file = hub.admin.get("/servers/export").await["file"]["mcpServers"].clone();
+    assert_eq!((&file["suite-mail"]["url"], &file["suite-plain"]["url"]), (&json!(mail), &json!(plain)));
+
+    // One that stops does not take the others along, and its tools stay known.
+    drop(other);
+    assert!(say(&c, "suite__plain_echo", json!({"text": "x"})).await != "x");
+    refresh().await;
+    let s = hub.admin.get(&format!("/servers/{id}")).await;
+    assert_eq!((&s["status"]["state"], &s["tools"]), (&json!("online"), &json!(39)), "{}", s["status"]);
+    assert!(s["status"]["error"].as_str().unwrap().starts_with("plain: "), "{}", s["status"]);
+    assert_eq!(say(&c, "suite__mail_echo", json!({"text": "still"})).await, "still");
+    // Taken out, its tools go.
+    let mut less = config(json!({"mail": mail}));
+    less["slug"] = json!("suite");
+    let (status, v) = hub.admin.call(Method::PUT, &format!("/servers/{id}"), Some(less)).await;
+    assert_eq!(status, 200, "{v}");
+    assert_eq!(refresh().await["tools"], 13);
+}
+
 /// Goes as far as the login page of real providers, with a client that does not exist.
 #[tokio::test]
 #[ignore = "needs internet"]
@@ -125,6 +168,16 @@ async fn live_google_login_page() {
     // The second Google service uses the client that is already there.
     let r = hub.admin.post("/library/google-calendar/connect", json!({"name": "Calendar", "paste": true})).await;
     assert!(r["url"].as_str().unwrap().contains("client_id=test.apps"));
+
+    // One sign-in for several services asks for what all of them need.
+    let r = hub.admin.post("/library/google/connect", json!({"name": "Google", "services": ["google-drive", "google-calendar"], "paste": true})).await;
+    let (id, url) = (r["id"].as_str().unwrap(), r["url"].as_str().unwrap());
+    assert!(url.contains("client_id=test.apps") && url.contains("drive.readonly") && url.contains("calendar.events") && !url.contains("gmail"), "{url}");
+    let (status, r) = hub.admin.call(Method::PUT, &format!("/library/accounts/{id}"), Some(json!({"services": ["google-drive", "gmail"]}))).await;
+    assert_eq!(status, 200, "{r}");
+    assert!(r["url"].as_str().unwrap().contains("gmail.readonly"), "{r}");
+    let services = hub.admin.get(&format!("/servers/{id}")).await["config"]["services"].clone();
+    assert_eq!(services.as_object().unwrap().keys().collect::<Vec<_>>(), ["drive", "gmail"]);
 }
 
 /// Registers the hub at real providers and opens their login page, for both return addresses.

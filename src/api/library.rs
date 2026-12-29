@@ -6,7 +6,10 @@ use crate::gateway::{
 };
 use axum::extract::Path;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
 
 /// Marks servers that came from the library in `servers.registry_id`.
 pub(super) const SOURCE: &str = "library";
@@ -15,6 +18,7 @@ pub(super) fn routes(a: &mut Api) {
     a.tag = "library";
     a.get("/library", VIEWER, "Services that connect by signing in", list);
     a.post::<Connect, _, _>("/library/{id}/connect", ADMIN, "library.connect", "Add a service, or `other` for any address, and start its sign-in", connect);
+    a.write::<Choice, _, _>(Method::PUT, "/library/accounts/{id}", ADMIN, "library.services", "Change the services of a combined account", choose);
 }
 
 #[derive(Serialize, Deserialize)]
@@ -57,6 +61,17 @@ struct Variant {
     label: String,
     url: String,
 }
+/// One of the services that a combined entry offers behind a single sign-in.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Part {
+    /// Another entry of the library, whose address and permissions are used.
+    id: String,
+    /// Stands in front of its tools.
+    short: String,
+    /// What Google Cloud calls the APIs that must be on.
+    apis: Vec<String>,
+}
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Service {
@@ -72,6 +87,9 @@ struct Service {
     setup: Option<String>,
     #[serde(default)]
     scopes: Vec<String>,
+    /// Services that this entry combines. It has no address of its own then.
+    #[serde(default)]
+    combines: Vec<Part>,
     /// Regions, or a read-only address. The first one is the default.
     #[serde(default)]
     variants: Vec<Variant>,
@@ -110,6 +128,7 @@ static OTHER: LazyLock<Service> = LazyLock::new(|| Service {
     registration: Registration::Auto,
     setup: None,
     scopes: vec![],
+    combines: vec![],
     variants: vec![],
     own_address: Some(String::new()),
     lan: false,
@@ -157,6 +176,9 @@ struct Connect {
     name: String,
     /// One of the service's addresses, or your own for services you run yourself.
     url: Option<String>,
+    /// For an entry that combines services: the ones to use, by id.
+    #[serde(default)]
+    services: Vec<String>,
     /// Your own address is on the local network.
     #[serde(default)]
     allow_lan: bool,
@@ -169,15 +191,58 @@ struct Connect {
     paste: Option<bool>,
 }
 
+/// The addresses by short name and the permissions of the chosen services.
+fn combine(s: &Service, chosen: &[String]) -> ApiResult<(BTreeMap<String, String>, Vec<String>)> {
+    let (mut services, mut scopes) = (BTreeMap::new(), BTreeSet::new());
+    for id in chosen {
+        let part = s.combines.iter().find(|p| p.id == *id).ok_or_else(|| ApiError::bad(format!("{} has no service \"{id}\"", s.name)))?;
+        let x = LIBRARY.services.iter().find(|x| x.id == *id).ok_or_else(|| ApiError::not_found("Service"))?;
+        services.insert(part.short.clone(), x.url.clone());
+        scopes.extend(x.scopes.iter().cloned());
+    }
+    if services.is_empty() {
+        return Err(ApiError::bad("Choose at least one service"));
+    }
+    Ok((services, scopes.into_iter().collect()))
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Choice {
+    /// The services to use, by id. It replaces the earlier choice.
+    services: Vec<String>,
+}
+/// Changes what a combined account offers. Services that need more permissions than were given start a new sign-in.
+async fn choose(c: Ctx, Path(id): Path<String>, Body(b): Body<Choice>) -> ApiResult<Response> {
+    let e = c.hub.gateway.server(&id).ok_or_else(|| ApiError::not_found("Server"))?;
+    let (source, name, signed_in): (Option<String>, Option<String>, bool) =
+        sqlx::query_as("SELECT registry_id,registry_name,oauth IS NOT NULL FROM servers WHERE id=?").bind(&id).fetch_one(&c.hub.db).await?;
+    let s = LIBRARY.services.iter().find(|s| source.as_deref() == Some(SOURCE) && name.as_ref() == Some(&s.id) && !s.combines.is_empty());
+    let s = s.ok_or_else(|| ApiError::bad("This server does not combine services"))?;
+    let d = &e.up.def;
+    let (services, scopes) = combine(s, &b.services)?;
+    // What was given before stays noted, so taking a service away and adding it back needs no new sign-in.
+    let mut all: BTreeSet<String> = d.config.oauth_scopes.iter().cloned().collect();
+    let more = scopes.iter().any(|x| !all.contains(x));
+    all.extend(scopes);
+    let config = ServerConfig { services, oauth_scopes: all.into_iter().collect(), ..d.config.clone() };
+    let label = format!("{}: {}", d.name, config.services.keys().cloned().collect::<Vec<_>>().join(", "));
+    store::update(&c.hub, &id, d.kind, &config, &d.secrets, None, &c.user.username).await?;
+    c.hub.gateway.reload().await?;
+    let v = if more || !signed_in { servers::begin(&c, &id, None, true).await? } else { json!({"url": null, "paste": false}) };
+    Ok(audited(label, v))
+}
+
 async fn connect(c: Ctx, Path(id): Path<String>, Body(b): Body<Connect>) -> ApiResult<Response> {
     let s = LIBRARY.services.iter().chain([&*OTHER]).find(|s| s.id == id).ok_or_else(|| ApiError::not_found("Service"))?;
     if s.registration == Registration::Closed {
         return Err(ApiError::bad(format!("{} does not let this hub sign in", s.name)));
     }
+    let (services, combined) = if s.combines.is_empty() { Default::default() } else { combine(s, &b.services)? };
     let asked = b.url.as_deref().map(str::trim).filter(|u| !u.is_empty());
     let first = s.variants.first().map_or(s.url.as_str(), |v| v.url.as_str());
-    let url = asked.unwrap_or(first).to_string();
-    let known = url == s.url || s.variants.iter().any(|v| v.url == url);
+    // A combined account signs in for the first of its services, and the permissions of all of them.
+    let url = services.values().next().map_or(asked.unwrap_or(first), String::as_str).to_string();
+    let known = !services.is_empty() || url == s.url || s.variants.iter().any(|v| v.url == url);
     if url.is_empty() || !(known || s.own_address.is_some()) {
         return Err(ApiError::bad(format!("Enter the address of {}", s.name)));
     }
@@ -208,7 +273,8 @@ async fn connect(c: Ctx, Path(id): Path<String>, Body(b): Body<Connect>) -> ApiR
             url,
             oauth: true,
             oauth_client_id: client_id,
-            oauth_scopes: s.scopes.clone(),
+            oauth_scopes: if services.is_empty() { s.scopes.clone() } else { combined },
+            services,
             allow_lan: b.allow_lan && !known,
             ..Default::default()
         },
@@ -237,7 +303,6 @@ async fn connect(c: Ctx, Path(id): Path<String>, Body(b): Body<Connect>) -> ApiR
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
 
     #[test]
     fn entries_are_complete() {
@@ -250,7 +315,12 @@ mod tests {
             assert!(l.categories.contains(&s.category), "{id}");
             assert_eq!(s.registration == Registration::OwnApp, s.setup.is_some(), "{id}");
             assert!(s.setup.as_ref().is_none_or(|k| l.setups.contains_key(k)), "{id}");
-            assert!(!s.url.is_empty() || s.own_address.is_some(), "{id}");
+            assert!(!s.url.is_empty() || s.own_address.is_some() || !s.combines.is_empty(), "{id}");
+            for p in &s.combines {
+                let x = l.services.iter().find(|x| x.id == p.id).unwrap();
+                assert_eq!((x.registration, &x.setup), (s.registration, &s.setup), "{id}: {}", p.id);
+                assert!(x.combines.is_empty() && p.short.chars().all(|c| c.is_ascii_lowercase()) && !p.apis.is_empty(), "{id}: {}", p.id);
+            }
             for u in s.variants.iter().map(|v| &v.url).chain([&s.url, &s.docs]).filter(|u| !u.is_empty()) {
                 assert!(u.starts_with("https://") && url::Url::parse(u).is_ok(), "{id}: {u}");
             }

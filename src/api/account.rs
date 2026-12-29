@@ -33,6 +33,7 @@ pub(super) fn routes(a: &mut Api) {
     a.post::<NewKey, _, _>("/keys", OPERATOR, "key.create", "Create an API key. The key is shown once", create_key);
     a.delete("/keys/{id}", VIEWER, "key.revoke", "Revoke an API key", revoke_key);
     a.get("/grants", VIEWER, "Apps connected through OAuth", grants);
+    a.write::<EditGrant, _, _>(Method::PATCH, "/grants/{id}", VIEWER, "grant.update", "Change whether an app of yours may only read", edit_grant);
     a.delete("/grants/{id}", VIEWER, "grant.revoke", "Disconnect an app", revoke_grant);
     a.get("/oauth/pending/{id}", VIEWER, "An app waiting for approval", pending);
     a.post::<Decide, _, _>("/oauth/decide", VIEWER, "oauth.decide", "Approve or refuse an app", decide);
@@ -490,11 +491,33 @@ async fn grants(c: Ctx) -> ApiResult<Json<Value>> {
     .bind(&c.user.user_id)
     .fetch_all(&c.hub.db)
     .await?;
-    let v: Vec<Value> = rows
-        .into_iter()
-        .map(|r| json!({"id": r.0, "client": r.1, "username": r.2, "group": r.3, "read_only": r.4, "created_at": r.5, "last_used_at": r.6, "expires_at": r.7}))
-        .collect();
+    let mut v = Vec::with_capacity(rows.len());
+    for r in rows {
+        // None when its user may not use the endpoint any more.
+        let access = c.hub.auth.grant_principal(&r.0).await?.and_then(|p| c.hub.gateway.access(p, &r.3).ok());
+        let tools = access.map(|a| c.hub.gateway.count_tools(&a).0);
+        v.push(json!({"id": r.0, "client": r.1, "mine": r.2 == c.user.username, "username": r.2, "group": r.3, "read_only": r.4, "tools": tools,
+            "created_at": r.5, "last_used_at": r.6, "expires_at": r.7}));
+    }
     Ok(Json(json!(v)))
+}
+#[derive(Deserialize, JsonSchema)]
+struct EditGrant {
+    /// Only tools that an administrator confirmed as read-only.
+    read_only: bool,
+}
+/// Only for the person who approved the app: nobody widens what someone else allowed.
+async fn edit_grant(c: Ctx, Path(id): Path<String>, Body(b): Body<EditGrant>) -> ApiResult<Response> {
+    let name: Option<String> = sqlx::query_scalar("UPDATE oauth_grants SET read_only=? WHERE id=? AND user_id=? AND revoked_at IS NULL RETURNING client_name")
+        .bind(b.read_only)
+        .bind(&id)
+        .bind(&c.user.user_id)
+        .fetch_optional(&c.hub.db)
+        .await?;
+    let name = name.ok_or_else(|| ApiError::not_found("Connected app"))?;
+    c.hub.auth.invalidate();
+    c.hub.gateway.notify_clients();
+    Ok(audited(format!("{name}: {}", if b.read_only { "read-only" } else { "all tools" }), json!({"ok": true})))
 }
 async fn revoke_grant(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let r = sqlx::query("UPDATE oauth_grants SET revoked_at=? WHERE id=? AND (? OR user_id=?) AND revoked_at IS NULL")
@@ -525,7 +548,10 @@ async fn pending(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
         Ok(a) => {
             v["group_name"] = json!(a.view.group.name);
             v["read_only"] = json!(a.read_only);
-            v["tools"] = json!(c.hub.gateway.list_tools(&a).len());
+            (v["tools"], v["read_only_tools"]) = {
+                let (all, safe) = c.hub.gateway.count_tools(&a);
+                (json!(all), json!(safe))
+            };
         }
         Err(e) => v["denied"] = json!(e),
     }

@@ -292,6 +292,20 @@ impl Auth {
         Ok(None)
     }
 
+    /// What an app that signed in may do, whether or not its access token is still valid.
+    pub async fn grant_principal(&self, id: &str) -> Result<Option<Arc<Principal>>> {
+        let row: Option<(String, String, String, String, String, bool)> = sqlx::query_as(
+            "SELECT g.client_name,g.group_id,u.id,u.username,u.role,g.read_only FROM oauth_grants g JOIN users u ON u.id=g.user_id
+             WHERE g.id=? AND g.revoked_at IS NULL",
+        )
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await?;
+        let Some((client, group, uid, username, role, read_only)) = row else { return Ok(None) };
+        let p = self.build_principal(uid, username, &role, format!("grant:{id}"), client, read_only, Some([group].into()), 0, None).await?;
+        Ok(Some(Arc::new(p)))
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn build_principal(
         &self,

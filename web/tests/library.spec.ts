@@ -39,12 +39,54 @@ test("services are in sections and can be searched and filtered", async ({ page,
   await page.getByPlaceholder("Search services").fill("no such service");
   await page.getByRole("button", { name: "Show all services" }).click();
 
-  // Gmail needs its setup first, so the steps and the address to register are shown.
+  // Gmail is one of the services of a Google account, which needs its setup first, so the steps and the address to register are shown.
   await page.getByRole("button", { name: "Connect Gmail", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("One-time setup at Google")).toBeVisible();
   await expect(dialog.getByText(`${hub.url}/api/v1/oauth/callback`)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Go to sign-in" })).toBeDisabled();
+});
+
+/** Google itself cannot be reached in a test, so its answers stand in here. The hub's part is in tests/library.rs. */
+test("one Google account covers the chosen services, and the choice can change", async ({ page, hub }) => {
+  await signIn(page, hub);
+  const sent: any[] = [];
+  const answer = { id: "g1", url: `${hub.url}/library?at=google`, paste: false };
+  await page.route("**/api/v1/library/google/connect", (r) => (sent.push(r.request().postDataJSON()), r.fulfill({ json: answer })));
+  await page.goto(`${hub.url}/library`);
+  await page.getByRole("button", { name: "Connect Gmail", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect Google" });
+  await expect(dialog.getByLabel("Gmail", { exact: true })).toBeChecked();
+  await expect(dialog.getByLabel("Google Calendar", { exact: true })).not.toBeChecked();
+  await dialog.getByLabel("Google Calendar", { exact: true }).click();
+  const on = await dialog.getByRole("link", { name: "Turn on the chosen services" }).getAttribute("href");
+  expect(on).toContain("gmailmcp.googleapis.com");
+  expect(on).toContain("calendarmcp.googleapis.com");
+  expect(on).not.toContain("drivemcp");
+  await dialog.getByLabel("Client ID").fill("id-1");
+  await dialog.getByLabel("Client secret").fill("secret-1");
+  await dialog.getByRole("button", { name: "Go to sign-in" }).click();
+  await expect(page).toHaveURL(/at=google/);
+  expect(sent[0]).toMatchObject({ services: ["gmail", "google-calendar"], client_id: "id-1" });
+
+  // With an account, another service is added to it. Its setup is saved, so no client is asked for again.
+  const account = { id: "g1", slug: "google", name: "Google", description: "", kind: "http", enabled: true, registry_id: "library", registry_name: "google", signed_in: true, tools: 12, tools_enabled: 12, connections: 0, status: { state: "online" }, config: { services: { gmail: "x", calendar: "y" } } };
+  await page.route("**/api/v1/servers", (r) => r.fulfill({ json: [account] }));
+  await page.route("**/api/v1/library", async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), saved_clients: ["google"] } }));
+  await page.route("**/api/v1/library/accounts/g1", (r) => (sent.push(r.request().postDataJSON()), r.fulfill({ json: { url: `${hub.url}/library?at=again`, paste: false } })));
+  await page.goto(`${hub.url}/library`);
+  await expect(page.getByRole("region", { name: /^Your accounts/ }).getByText("Gmail, Google Calendar · 12 tools")).toBeVisible();
+  await page.getByRole("button", { name: "Connect Google Drive", exact: true }).click();
+  const choose = page.getByRole("dialog", { name: "Services of Google" });
+  await expect(choose.getByLabel("Google Drive", { exact: true })).toBeChecked();
+  await choose.getByLabel("Gmail", { exact: true }).click();
+  await choose.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/at=again/);
+  expect(sent[1].services.sort()).toEqual(["google-calendar", "google-drive"]);
+
+  await page.getByRole("button", { name: "Add another Google account" }).click();
+  await expect(page.getByRole("dialog").getByText("Your Google setup is saved")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Go to sign-in" })).toBeEnabled();
 });
 
 test("a login that returns to the hub connects the service", async ({ page, hub }) => {

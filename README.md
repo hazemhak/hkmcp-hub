@@ -8,7 +8,7 @@ You manage it in a web dashboard, in English or Arabic.
 
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
 - **Marketplace.** The official MCP Registry, kept up to date and searchable without internet. Optional npm, GitHub, Docker and private registries. Nothing runs before an administrator approves the exact command.
-- **Services Library.** Gmail, Notion, GitHub and other services with an official MCP server, in categories. You sign in on their own login page. Some, such as Google and Slack, need a one-time setup first.
+- **Services Library.** Gmail, Notion, GitHub and other services with an official MCP server, in categories. You sign in on their own login page. Some, such as Google and Slack, need a one-time setup first. One Google sign-in covers all the Google services you tick.
 - **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/readonly`, each with its own tools, users and limits.
 - **Security.** Accounts and roles, two-factor sign-in, API keys, OAuth, encrypted credentials, an audit log, and read-only access that only includes tools an administrator confirmed.
 - **Operation.** One file to install. Runs as a Linux or Windows service or in Docker. Encrypted backups, network changes that undo themselves, and signed updates.

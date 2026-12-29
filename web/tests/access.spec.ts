@@ -144,11 +144,22 @@ test("an app signs in with OAuth and is approved here", async ({ page, hub }) =>
   await page.route(`${back}*`, (r) => ((landed = r.request().url()), r.fulfill({ body: "ok" })));
   await page.goto(`${hub.url}/oauth/authorize?${query}`);
   await expect(page.getByRole("heading", { name: "Connect Test app?" })).toBeVisible();
+  // No tool is confirmed as read-only yet, so read-only access would show the app nothing.
+  await expect(page.getByText(/It will be able to use 0 tools/)).toBeVisible();
+  await expect(page.getByText(/would connect but see no tools/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
+  await page.getByLabel("Read-only").click();
+  await expect(page.getByText(/It will be able to use [1-9]\d* tools/)).toBeVisible();
   await page.getByRole("button", { name: "Approve" }).click();
   await expect.poll(() => landed).toContain("code=");
   const token = await (await fetch(`${hub.url}/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: new URL(landed).searchParams.get("code")!, redirect_uri: back, client_id: client.client_id, code_verifier: verifier, resource: `${hub.url}/mcp` }) })).json();
   expect((await mcp(hub, "", token.access_token, "tools/list")).status).toBe(200);
   await page.goto(`${hub.url}/connections`);
+  await page.getByRole("button", { name: "Limit to read-only" }).click();
+  await expect(page.getByText("It sees no tools, because none is confirmed as read-only.")).toBeVisible();
+  await page.getByRole("button", { name: "Allow all tools" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Allow all tools" }).click();
+  await expect(page.getByRole("button", { name: "Limit to read-only" })).toBeVisible();
   await page.getByRole("button", { name: /Disconnect/ }).click();
   await page.getByRole("button", { name: "Disconnect", exact: true }).last().click();
   await expect(page.getByText("No app has signed in yet")).toBeVisible();

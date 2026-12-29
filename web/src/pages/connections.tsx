@@ -17,6 +17,11 @@ export function Connections() {
   const q = useApi<any>("/connections", { every: 5000 });
   const grants = useApi<any[]>("/grants");
   const { run, busy } = useAction();
+  const limit = async (g: any) => {
+    const wider = g.read_only;
+    if (wider && !(await confirm({ title: t("Allow all tools for {name}?", { name: g.client }), text: t("It can then also use tools that change or delete things."), action: t("Allow all tools") }))) return;
+    await run(() => api("PATCH", `/grants/${g.id}`, { read_only: !wider }), t("Changed. If the app still shows the old tools, open a new chat or connect it again."));
+  };
   return (
     <>
       <PageHeader title={t("Connections")} hint={t("MCP clients that are using the hub now, and apps that signed in.")} />
@@ -97,9 +102,19 @@ export function Connections() {
                           {g.client} {g.read_only && <Badge>{t("Read-only")}</Badge>}
                         </p>
                         <p className="text-[13px] text-muted-foreground">
-                          {g.username} · <span className="ltr font-mono">/{g.group}</span> · {t("last used")} <Time at={g.last_used_at} />
+                          {g.username} · <span className="ltr font-mono">/{g.group}</span> · {t("{n} tools", { n: g.tools ?? 0 })} · {t("last used")} <Time at={g.last_used_at} />
                         </p>
+                        {g.tools === 0 && (
+                          <p className="mt-1 text-[13px] text-warning">
+                            {g.read_only ? t("It sees no tools, because none is confirmed as read-only.") : t("It sees no tools, because its endpoint has none for this user.")}
+                          </p>
+                        )}
                       </div>
+                      {g.mine && (
+                        <Button size="sm" variant={g.read_only && g.tools === 0 ? "default" : "outline"} disabled={busy} onClick={() => limit(g)}>
+                          {g.read_only ? t("Allow all tools") : t("Limit to read-only")}
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="outline"

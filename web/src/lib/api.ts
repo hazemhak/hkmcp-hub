@@ -181,6 +181,8 @@ export type ServerConfig = {
   oauth_scopes: string[];
   openapi_url: string;
   operations: RestOperation[];
+  /** Several addresses behind one sign-in, by the short name in front of their tools. */
+  services?: Record<string, string>;
   allow_lan: boolean;
   lazy: boolean;
   isolation: "shared" | "session";

@@ -341,6 +341,7 @@ async fn oauth_flow_end_to_end() {
         assert!(to.starts_with(&format!("{base}/consent")));
         let p = hub.admin.get(&format!("/oauth/pending/{id}")).await;
         assert_eq!((p["client_name"].as_str(), p["group_name"].as_str()), (Some("Chat App"), Some("Chat")));
+        assert!(p["tools"].as_u64().unwrap() > 5 && p["read_only_tools"] == 0, "{p}");
         let back = hub.admin.post("/oauth/decide", json!({"id": id, "approve": true})).await["redirect"].as_str().unwrap().to_string();
         let q: HashMap<String, String> = url::Url::parse(&back).unwrap().query_pairs().into_owned().collect();
         assert_eq!((q["state"].as_str(), q["iss"].as_str()), ("st", base));
@@ -373,6 +374,18 @@ async fn oauth_flow_end_to_end() {
     let c = hub.mcp("chat", access).await;
     assert_eq!(say(&c, "mock__echo", json!({"text": "oauth"})).await, "oauth");
     assert!(hub.try_mcp("", access).await.is_err(), "the token is for one endpoint");
+
+    // The person who approved the app can limit it to confirmed tools, and allow everything again.
+    let grant = hub.admin.get("/grants").await[0].clone();
+    let count = async || (c.list_all_tools().await.unwrap().len(), hub.admin.get("/grants").await[0]["tools"].as_u64().unwrap() as usize);
+    let path = format!("/grants/{}", grant["id"].as_str().unwrap());
+    let set = async |u: &User, read: bool| u.call(Method::PATCH, &path, Some(json!({"read_only": read}))).await.0.as_u16();
+    let (_, other) = hub.user("second", "admin").await;
+    let all = count().await;
+    assert!(all.0 > 5 && all.0 == all.1, "{all:?}");
+    assert_eq!((set(&hub.admin, true).await, count().await), (200, (0, 0)));
+    assert_eq!((set(&other, false).await, count().await), (404, (0, 0)), "only the person who approved it");
+    assert_eq!((set(&hub.admin, false).await, count().await), (200, all));
 
     let refresh = async |r: &str| token(&[("grant_type", "refresh_token"), ("refresh_token", r), ("client_id", &client_id)]).await;
     let old = t["refresh_token"].as_str().unwrap();
