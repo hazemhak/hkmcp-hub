@@ -3,7 +3,8 @@
 #   ./build.sh linux     program and .deb for 64-bit Intel and AMD
 #   ./build.sh arm64     program and .deb for 64-bit ARM, such as a Raspberry Pi
 #   ./build.sh windows   program and .msi for 64-bit Windows
-#   ./build.sh all       everything
+#   ./build.sh macos     program for Macs with Apple and Intel chips. Only on a Mac
+#   ./build.sh all       everything. HKMCP_MACOS_PROGRAM adds the Mac program
 set -euo pipefail
 cd "$(dirname "$0")"
 target="${1:-linux}"
@@ -78,7 +79,23 @@ windows() {
     -q "INSERT INTO \`InstallExecuteSequence\` (\`Action\`, \`Sequence\`) VALUES ('WriteEnvironmentStrings', 5200)"
 }
 
-case "$target" in linux | arm64 | windows | all) ;; *) sed -n '2,7p' "$0" >&2; exit 2 ;; esac
+macos() {
+  say "macOS"
+  if [ -n "${HKMCP_MACOS_PROGRAM:-}" ]; then
+    cp "$HKMCP_MACOS_PROGRAM" dist/HKMCP-Hub-macOS
+    chmod 755 dist/HKMCP-Hub-macOS
+    return
+  fi
+  need lipo "Build this on a Mac with the Xcode command line tools."
+  rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
+  export MACOSX_DEPLOYMENT_TARGET=12.0
+  cargo build --release --locked --bin hkmcp-hub --target aarch64-apple-darwin --target x86_64-apple-darwin
+  lipo -create -output dist/HKMCP-Hub-macOS target/{aarch64,x86_64}-apple-darwin/release/hkmcp-hub
+  # Macs with Apple chips only start signed programs. This signature names no publisher.
+  codesign --force --sign - dist/HKMCP-Hub-macOS
+}
+
+case "$target" in linux | arm64 | windows | macos | all) ;; *) sed -n '2,8p' "$0" >&2; exit 2 ;; esac
 # Programs for Windows that Ubuntu's MinGW links crash at start, so the program itself is built on Windows.
 if [[ "$target" =~ ^(windows|all)$ && -z "${HKMCP_WINDOWS_EXE:-}" && "$(uname -s)" = Linux ]]; then
   echo "Build the Windows program on Windows first, then set HKMCP_WINDOWS_EXE to its path. See BUILD.md." >&2
@@ -89,8 +106,15 @@ case "$target" in
   linux) linux x86_64 amd64 ;;
   arm64) linux aarch64 arm64 ;;
   windows) windows ;;
-  all) linux x86_64 amd64; linux aarch64 arm64; windows ;;
+  macos) macos ;;
+  all)
+    linux x86_64 amd64
+    linux aarch64 arm64
+    windows
+    if [ -n "${HKMCP_MACOS_PROGRAM:-}" ]; then macos; fi
+    ;;
 esac
 cp packaging/install.sh packaging/uninstall.sh packaging/install.ps1 packaging/uninstall.ps1 docker-compose.yml dist/
 say "Checksums"
+if ! command -v sha256sum >/dev/null; then sha256sum() { shasum -a 256 "$@"; }; fi
 (cd dist && sha256sum HKMCP-Hub-* install.* uninstall.* | tee SHA256SUMS)

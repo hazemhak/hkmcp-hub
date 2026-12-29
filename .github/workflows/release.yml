@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       draft_release:
-        description: Make a draft release with the Windows and Ubuntu installers
+        description: Make a draft release with the files for every system
         type: boolean
         default: false
       publish_image:
@@ -37,13 +37,28 @@ jobs:
           cargo build --release --locked --bin hkmcp-hub
       - uses: actions/upload-artifact@v4
         with: { name: windows-program, path: target/release/hkmcp-hub.exe }
+  macos-program:
+    # Builds for both chips. GitHub often has no free Mac with an Apple chip.
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: |
+          [ -n "$HKMCP_UPDATE_PUBKEY" ] || unset HKMCP_UPDATE_PUBKEY
+          rustup toolchain install stable --profile minimal && rustup default stable
+          ./build.sh macos
+      - uses: actions/upload-artifact@v4
+        with: { name: macos-program, path: dist/HKMCP-Hub-macOS }
   build:
-    needs: windows-program
+    needs: [windows-program, macos-program]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: windows-program, path: windows-program }
+      - uses: actions/download-artifact@v5
+        with: { name: macos-program, path: macos-program }
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: |
@@ -55,7 +70,7 @@ jobs:
       # An empty setting must not count as a key.
       - run: |
           [ -n "$HKMCP_UPDATE_PUBKEY" ] || unset HKMCP_UPDATE_PUBKEY
-          HKMCP_WINDOWS_EXE=windows-program/hkmcp-hub.exe ./build.sh all
+          HKMCP_WINDOWS_EXE=windows-program/hkmcp-hub.exe HKMCP_MACOS_PROGRAM=macos-program/HKMCP-Hub-macOS ./build.sh all
       - uses: actions/upload-artifact@v4
         with: { name: files, path: dist }
   windows:
@@ -83,9 +98,23 @@ jobs:
         with: { name: files, path: dist }
       # Passing files between jobs drops the permission to run them.
       - run: chmod +x dist/*.sh && sudo ./packaging/test-install.sh dist ${{ matrix.name }}
+  macos:
+    needs: build
+    runs-on: macos-15-intel
+    steps: &macos-test
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: files, path: dist }
+      - run: chmod +x dist/*.sh && sudo ./packaging/test-install-macos.sh dist
+  # GitHub often has no free Mac with an Apple chip, so the release does not wait for this one.
+  # Look at its result before you publish. Without one, the Apple chip version is untested.
+  macos-apple-chip:
+    needs: build
+    runs-on: macos-26
+    steps: *macos-test
   draft:
     if: inputs.draft_release
-    needs: [windows, linux]
+    needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -101,8 +130,6 @@ jobs:
           ! gh release view "v$version" >/dev/null 2>&1 || { echo "Release v$version exists. Raise the version first." >&2; exit 1; }
       - uses: actions/download-artifact@v5
         with: { name: files, path: dist }
-      # Releases are for Windows and Ubuntu on Intel and AMD.
-      - run: rm -f dist/HKMCP-Hub-Linux-ARM64*
       # Hubs built with a key would refuse a release that is not signed with it.
       - if: env.HKMCP_UPDATE_PUBKEY != '' && env.MINISIGN_KEY == ''
         run: echo "HKMCP_UPDATE_PUBKEY is set, but the secret MINISIGN_KEY is missing." >&2; exit 1
@@ -114,18 +141,15 @@ jobs:
           scripts/sign-release.sh "$RUNNER_TEMP/key" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version"
           rm "$RUNNER_TEMP/key"
           for f in dist/*.minisig; do minisign -V -P "$HKMCP_UPDATE_PUBKEY" -m "${f%.minisig}"; done
-      # Only the Windows and Ubuntu installers. The other files stay with the workflow run.
       - run: |
           awk -v v="## $version" '/^## /{on=($0==v); next} on' CHANGELOG.md >notes.md
           cd dist
-          files=(HKMCP-Hub-Windows-x64.msi HKMCP-Hub-Linux-AMD64.deb)
-          # A signed release also needs what hubs download to update themselves.
-          [ ! -f latest.json ] || files+=(latest.json HKMCP-Hub-Windows-x64.exe HKMCP-Hub-Linux-AMD64)
-          sha256sum "${files[@]}" >SHA256SUMS
-          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "HKMCP Hub $version" --notes-file ../notes.md "${files[@]}" SHA256SUMS
+          rm -f SHA256SUMS ./*.minisig
+          sha256sum * >SHA256SUMS
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "HKMCP Hub $version" --notes-file ../notes.md *
   image:
-    if: ${{ !inputs.draft_release }}
-    needs: build
+    if: ${{ !inputs.draft_release || inputs.publish_image }}
+    needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -136,10 +160,22 @@ jobs:
       - if: inputs.publish_image
         uses: docker/login-action@v3
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
-      # A branch name may hold a slash, which an image tag cannot.
       - run: |
           echo "NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >>"$GITHUB_ENV"
-          echo "TAG=${GITHUB_REF_NAME//\//-}" >>"$GITHUB_ENV"
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >>"$GITHUB_ENV"
+      - uses: docker/build-push-action@v6
+        with:
+          load: true
+          build-args: HKMCP_UPDATE_PUBKEY=${{ vars.HKMCP_UPDATE_PUBKEY }}
+          tags: ${{ env.NAME }}:latest
+      # The compose file of the release, with the image built above.
+      - name: Start the image and wait until it is healthy
+        run: |
+          mkdir "$RUNNER_TEMP/hub" && cp docker-compose.yml "$RUNNER_TEMP/hub/" && cd "$RUNNER_TEMP/hub"
+          docker compose up -d --pull never --wait --wait-timeout 90 || { docker compose logs; exit 1; }
+          docker compose logs | grep '/setup?token=' >/dev/null
+          docker compose exec -T hkmcp-hub hkmcp-hub --version | grep -F "$VERSION"
+          docker compose down --volumes
       - uses: docker/build-push-action@v6
         with:
           platforms: linux/amd64,linux/arm64
@@ -147,4 +183,4 @@ jobs:
           build-args: HKMCP_UPDATE_PUBKEY=${{ vars.HKMCP_UPDATE_PUBKEY }}
           tags: |
             ${{ env.NAME }}:latest
-            ${{ env.NAME }}:${{ env.TAG }}
+            ${{ env.NAME }}:${{ env.VERSION }}

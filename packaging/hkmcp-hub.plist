@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>hkmcp-hub</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/hkmcp-hub</string>
+    <string>run</string>
+    <string>--data-dir</string>
+    <string>/usr/local/var/hkmcp-hub</string>
+  </array>
+  <key>UserName</key><string>_hkmcp</string>
+  <key>GroupName</key><string>_hkmcp</string>
+  <key>WorkingDirectory</key><string>/usr/local/var/hkmcp-hub</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key><string>/usr/local/var/hkmcp-hub</string>
+    <!-- Homebrew puts Node.js and uv in the first two. -->
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>3</integer>
+  <key>ExitTimeOut</key><integer>30</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <!-- 077: only the service reads its files. -->
+  <key>Umask</key><integer>63</integer>
+  <key>SoftResourceLimits</key>
+  <dict><key>NumberOfFiles</key><integer>65536</integer></dict>
+  <key>HardResourceLimits</key>
+  <dict><key>NumberOfFiles</key><integer>65536</integer></dict>
+</dict>
+</plist>

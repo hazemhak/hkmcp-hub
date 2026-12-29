@@ -28,7 +28,7 @@ Tell the person who runs this hub, or open a private security advisory in the re
 - Each program gets a clean environment with only its own variables. The hub's key and other servers' credentials are not in it.
 - `docker run` accepts a short list of options. Privileged mode, the host network, system folders and the Docker socket are refused.
 - On Linux (kernel 5.13 or newer) programs cannot open the hub's data folder, so the master key, the database, backups and other servers' folders stay out of reach. This uses Landlock.
-- On Linux the service runs as the user `hkmcp` without extra rights, and the system is read-only to it. On Windows it uses a virtual service account.
+- On Linux the service runs as the user `hkmcp` without extra rights, and the system is read-only to it. On Windows it uses a virtual service account, and on macOS the hidden account `_hkmcp`.
 
 ## Read-only access
 
@@ -40,7 +40,7 @@ What a tool says about itself does not matter, and a changed tool loses its conf
 Please read this part.
 
 - **An MCP server you install is software you trust.** It runs with the rights of the `hkmcp` user. It cannot change the system, but
-  it can use the network and read other files that this user can read. **On Windows and on Linux before 5.13 that includes the hub's own data
+  it can use the network and read other files that this user can read. **On Windows, macOS and Linux before 5.13 that includes the hub's own data
   folder.** Run software you do not trust with Docker, or on another machine.
 - **An administrator controls the machine's `hkmcp` account**, because they choose what runs. Give that role to few people.
   The rules for programs prevent mistakes and simple attacks, not a determined administrator.

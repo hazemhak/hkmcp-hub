@@ -26,6 +26,8 @@ cargo install --locked cargo-zigbuild
 
 The files are in `dist/`, with `SHA256SUMS`. The Linux programs need glibc 2.31 or newer.
 
+The Mac program is built on a Mac with the Xcode command line tools: `./build.sh macos` makes one file for Apple and Intel chips.
+
 The Windows program is built on Windows, because one linked with Ubuntu's MinGW crashes at start. The easy way is the
 GitHub workflow below, which builds and tests everything. By hand:
 
@@ -61,6 +63,7 @@ The browser tests need Google Chrome and `cargo build --features test-tools --bi
 | `tests/update.sh` | Signed updates with a throwaway key. Needs minisign, curl and jq. With `--service` also as an installed package in a container, which needs Docker |
 | `packaging/test-install.sh dist AMD64` | Installs and removes the package. Only on a throwaway machine |
 | `packaging/windows/test-install.ps1` | The same on Windows |
+| `packaging/test-install-macos.sh dist` | The same on a Mac |
 
 ## Sign a release
 
@@ -81,9 +84,9 @@ enter it in the dashboard as the update address, ending in `/latest.json`.
 
 ## GitHub Actions
 
-- `ci.yml` runs all checks on Linux, Linux ARM and Windows.
-- `release.yml` is started by hand. It builds everything and tests the installers on real Linux and Windows
-  machines. With *draft_release* it then makes a **draft** release with the Windows and Ubuntu installers for the version in
+- `ci.yml` runs all checks on Linux, Linux ARM, Windows and macOS.
+- `release.yml` is started by hand. It builds everything and tests the installers on real Linux, Windows
+  and macOS machines. With *draft_release* it then makes a **draft** release with the files for every system, for the version in
   `Cargo.toml`. Publishing the draft on GitHub creates the version tag. The Docker image is only pushed when you choose
   *publish_image*. With a signing key the release also
   holds `latest.json` and the programs that hubs download to update themselves.

@@ -1,8 +1,9 @@
 # Start with: docker compose up -d
+# To build it from the source instead: docker compose up -d --build
 # The first setup address is in: docker compose logs hkmcp-hub
 services:
   hkmcp-hub:
-    image: ${HKMCP_IMAGE:-hkmcp-hub:latest}
+    image: ${HKMCP_IMAGE:-ghcr.io/hazemhak/hkmcp-hub:latest}
     build: .
     container_name: hkmcp-hub
     restart: unless-stopped

@@ -115,7 +115,7 @@ export function System() {
                     [t("System"), s.os_version ?? s.os],
                     [t("Processor type"), s.arch],
                     [t("Computer"), s.host],
-                    [t("Runs as"), s.docker ? "Docker" : s.service ? (s.os === "windows" ? t("Windows service") : t("systemd service")) : t("Program started by hand")],
+                    [t("Runs as"), s.docker ? "Docker" : s.service ? (s.os === "windows" ? t("Windows service") : s.os === "macos" ? t("macOS service") : t("systemd service")) : t("Program started by hand")],
                     [t("Running for"), duration(s.uptime_ms)],
                     [t("Data folder"), s.data_dir && <span className="ltr font-mono text-[13px] break-all">{s.data_dir}</span>],
                   ]

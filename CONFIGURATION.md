@@ -150,7 +150,8 @@ Only needed in special cases.
 | `HKMCP_MASTER_KEY` | The encryption key as 64 hex characters, instead of the file `master.key` |
 | `HKMCP_BACKUP_PASSPHRASE` | Passphrase for the `backup` and `restore` commands |
 
-On Linux, put them in `/etc/hkmcp-hub.env`.
+On Linux, put them in `/etc/hkmcp-hub.env`. On macOS, add them to `EnvironmentVariables` in `/Library/LaunchDaemons/hkmcp-hub.plist`,
+then run `sudo hkmcp-hub restart`. Installing again resets that file.
 
 ## Signed updates
 
@@ -172,6 +173,7 @@ How it installs:
 |---|---|
 | Linux service | The hub may not replace its own program. It hands the file to `hkmcp-hub-update.service`, which runs as root only for this and checks the signature again. To forbid it: `sudo systemctl mask --now hkmcp-hub-update.path`. The page then shows the command `sudo hkmcp-hub update` |
 | Windows service | Run `hkmcp-hub update` in an administrator terminal |
+| macOS service | Run `sudo hkmcp-hub update` |
 | Docker | Update the container |
 
 An update replaces the program, not the package around it. `apt` and Windows therefore keep showing the version you last

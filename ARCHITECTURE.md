@@ -36,7 +36,7 @@ No AI model and no workflow takes part.
 | `src/library.json` | The Services Library. Edit it to add a service; a test checks that entries are complete |
 | `src/settings.rs` | All settings with checks and history |
 | `src/backup.rs`, `src/update.rs` | Encrypted backups, restore, signed updates. On Linux the root half of an update is `update::helper` |
-| `src/service/` | systemd and Windows Service |
+| `src/service/` | systemd, launchd and Windows Service |
 | `migrations/` | Database changes, applied at start after a copy is saved |
 | `web/` | Dashboard: React, TypeScript, Tailwind, shadcn/ui parts |
 | `tests/`, `web/tests/` | Tests against the real program, with a mock MCP server in `tests/support` |

@@ -3,7 +3,7 @@
 Start with these two. Most problems say what is wrong there.
 
 - In the dashboard: **Logs**, and the message on the server's own page.
-- On the machine: `sudo hkmcp-hub status`, then `sudo journalctl -u hkmcp-hub -n 50` on Linux, the `logs` folder in
+- On the machine: `sudo hkmcp-hub status`, then `sudo journalctl -u hkmcp-hub -n 50` on Linux, the `logs` folder in `/usr/local/var/hkmcp-hub` on macOS, the `logs` folder in
   `C:\ProgramData\HKMCP-Hub` on Windows, or `docker compose logs hkmcp-hub`.
 
 ## The dashboard does not open
