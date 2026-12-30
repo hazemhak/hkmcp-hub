@@ -45,10 +45,21 @@ docker buildx build --platform linux/amd64,linux/arm64 -t hkmcp-hub .
 The second one builds both architectures. Building ARM on Intel needs emulation for the last stage only:
 `docker run --privileged --rm tonistiigi/binfmt --install arm64`.
 
+## The computer use agent
+
+The hub contains the files of the agent for Windows, so that computers get the one that fits. Without them everything else works, and the
+page *Agent Downloads* points to the releases.
+
+1. On Windows: `RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked -p hkcua`. This makes `target/release/HKCUA.exe`.
+2. On Ubuntu with `nsis` and `zip`: `packaging/agent.sh HKCUA.exe`. This makes the setup, the portable version and the checksums in `agent-dist/`.
+3. Build the hub.
+
+From Linux, `cargo clippy -p hkcua --target x86_64-pc-windows-msvc` checks the code without linking it.
+
 ## Tests
 
 ```
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy --all-targets --features test-tools -- -D warnings
 cargo test --features test-tools
 cd web && npm run lint && npm test
@@ -61,6 +72,8 @@ The browser tests need Google Chrome and `cargo build --features test-tools --bi
 | `cargo test --features test-tools -- --ignored` | Real npm and PyPI packages, and the whole public catalog. Needs internet, Node.js and uv |
 | `cargo test --release --features test-tools --test bench -- --ignored --nocapture` | Speed and memory. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 | `tests/update.sh` | Signed updates with a throwaway key. Needs minisign, curl and jq. With `--service` also as an installed package in a container, which needs Docker |
+| `cargo test --features test-tools --test agent -- --ignored --test-threads 1` | The agent on a real Windows desktop, with `HKCUA_EXE` and `HKCUA_LAB` as the top of `tests/agent.rs` says. It moves the mouse, so nobody can use the computer in the meantime |
+| `agent/installer/test-install.ps1 agent-dist` | Installs and removes the agent. Only on a throwaway machine |
 | `packaging/test-install.sh dist AMD64` | Installs and removes the package. Only on a throwaway machine |
 | `packaging/windows/test-install.ps1` | The same on Windows |
 | `packaging/test-install-macos.sh dist` | The same on a Mac |
@@ -85,6 +98,7 @@ enter it in the dashboard as the update address, ending in `/latest.json`.
 ## GitHub Actions
 
 - `ci.yml` runs all checks on Linux, Linux ARM, Windows and macOS.
+- `agent.yml` builds the agent, makes its files, and tests both on Windows Server 2022 and 2025 and on Windows 11 for ARM, where the program runs in emulation. `release.yml` starts it first.
 - `release.yml` with *systems* set to `ubuntu` builds, tests and releases only the two `.deb` packages. The links for other systems in README.md
   and INSTALLATION.md must then name the last release that has their files, because `releases/latest` no longer does. The next release for
   every system needs them back at `releases/latest`.

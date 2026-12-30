@@ -47,6 +47,22 @@ Tell the person who runs this hub, or open a private security advisory in the re
 Not protected: a machine you allow an *Administrator* profile on is as open to the app as the account you gave the hub.
 The limit for an *app* goes by its own name; give apps you do not trust their own key. Whoever controls the hub's computer can use its stored credentials.
 
+## Computer Use Manager
+
+- **Pairing** needs a code that an administrator makes. It works once, for 10 minutes, and guesses are limited. The computer then gets a token of its own.
+  The hub keeps only its hash, and Windows encrypts it on the computer for the signed-in person. *Take access away* ends it at once.
+- **Encrypted only.** Agents and hub refuse each other without `https`, except on the hub's own computer. A certificate of the hub's own is accepted only by its fingerprint, which a person compares.
+- **The computer connects to the hub**, never the other way round. The agent opens no port.
+- **Two sets of switches**, in the dashboard and at the computer. Both have to allow an action. The agent checks again which program is in front before every click and key.
+- **No command windows.** Command Prompt, PowerShell, script hosts, Registry Editor, Task Manager and their shortcuts are blocked unless an administrator allows them for that computer. There is no tool that runs a command.
+- **A person comes first.** Ctrl+Alt+F12, the icon next to the clock and the dashboard stop everything. No app can undo a stop. A frame on the screen shows that an app works, and the agent waits while somebody uses the mouse or keyboard.
+- **Windows' own borders stay.** No access to the locked screen, administrator prompts and programs with administrator rights.
+- **Nothing happens twice.** Work ends when the connection breaks. The hub never sends a request again, and the agent refuses one it has already seen.
+- **Passwords** in fields that Windows or the page marks as such are never read. They can still be seen in pictures if the program shows them.
+- **The history** has the actions, but only the length of typed text. Pictures are never stored.
+- **Live view and manual control** are for operators and administrators, from the hub's own page only. Each start is in the history.
+- **Updates of the agent** are installed only with the right signature and a newer version.
+
 ## Tailscale and Cloudflare Tunnel
 
 - **The hub itself has no root rights.** A small root service, `hkmcp-hub-access`, carries out a fixed list of actions, such as *install Tailscale* or *stop the tunnel*. It never takes a command, a file name or another program, checks every value again, and uses no shell. It starts when it is needed and ends after two minutes.
@@ -63,6 +79,8 @@ What a tool says about itself does not matter, and a changed tool loses its conf
 
 ## What is not protected
 
+- **An AI app on a computer can do harm** within what you allow: send a mail, delete a file, buy something. Text in a web page or a mail can mislead it. Allow only the programs it needs, and let it ask you for what matters.
+- **An allowed program can start other programs**, for example the address bar of File Explorer. The agent does not control what comes up when it is a blocked one, but it cannot prevent the start.
 Please read this part.
 
 - **An MCP server you install is software you trust.** It runs with the rights of the `hkmcp` user. It cannot change the system, but

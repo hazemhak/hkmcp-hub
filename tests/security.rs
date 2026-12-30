@@ -51,7 +51,8 @@ async fn every_route_enforces_its_role_and_csrf() {
     }
     assert!(checked > 80, "only {checked} routes were checked");
     open.sort();
-    assert_eq!(open, ["get /auth/state", "get /openapi.json", "post /auth/login", "post /auth/setup"]);
+    // Agents have no session. tests/computer.rs checks that they need a token or a pairing code of their own.
+    assert_eq!(open, ["get /auth/state", "get /computers/agent", "get /openapi.json", "post /auth/login", "post /auth/setup"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

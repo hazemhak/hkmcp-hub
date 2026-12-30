@@ -37,7 +37,7 @@ Then set *Public address* to `https://hub.example.com` and *Reverse proxies to t
 With nginx, add `proxy_buffering off;` and `proxy_read_timeout 1h;` so that live answers are not held back,
 and pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
 
-Terminals use WebSockets. Without them they work too, a little slower. To pass them on, nginx needs `proxy_http_version 1.1;`,
+Terminals use WebSockets. Without them they work too, a little slower. The Computer Use Manager works only with them. To pass them on, nginx needs `proxy_http_version 1.1;`,
 `proxy_set_header Upgrade $http_upgrade;` and `proxy_set_header Connection "upgrade";`. On Synology: the rule's *Custom Header*, *Create*, *WebSocket*.
 
 ChatGPT and Claude (web, desktop, phone) connect from the internet. They need a public https address with a trusted certificate.
@@ -93,6 +93,21 @@ In the manager's own page, tab **Settings**. How they work: [docs/MANAGERS.md](d
 | Keep the history | 90 days |
 
 The values from *Connection timeout* on are shared by both managers. Timeouts, keep-alive, idle time and the number of operations can also be set per machine.
+
+## Computer Use Manager
+
+In its own page, tab **Settings**. What apps may do is set for each computer, in the tab **Permissions**. How it works: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
+
+| Setting | Default |
+|---|---|
+| Advanced Mode: also a tool for each common action | Off |
+| Time limit of one request | 120 s |
+| Wait for a busy computer | 30 s |
+| Longest side of a screenshot | 1280 pixels |
+| Quality of a screenshot | 70 % |
+| A code to add a computer is valid | 10 min |
+
+How long approvals and the history are kept is shared with the two managers above. On the computer itself, `HKCUA_DIR` names another folder for the agent's settings.
 
 ## Marketplace, logs, backups
 

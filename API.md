@@ -44,13 +44,15 @@ API keys work only on the MCP addresses, not here. A leaked client key can there
 | `/library` | Viewer | Administrator |
 | `/native`: SSH and Windows Manager | Viewer. Connections, files, approvals and history: operator. Credentials and apps: administrator | Administrator. `/native/run` follows the permissions of the machine |
 | `/native/terminals`, `/native/targets/<id>/terminals` | Administrator: own terminals | Administrator |
+| `/computers`: Computer Use Manager | Viewer. Live view and workflows: operator | Administrator. Operators pause, resume and stop |
 | `/access`: Tailscale and Cloudflare Tunnel | Administrator | Administrator |
 | `/overview`, `/analytics`, `/requests`, `/connections` | Viewer: own requests | |
 | `/audit`, `/settings`, `/network`, `/tls`, `/backups`, `/config` | Administrator | Administrator |
 | `/system` | Viewer | Administrator |
 
 `/events` and `/logs/stream` are live streams (server-sent events). A terminal is a WebSocket at `/native/terminals/<id>/socket`,
-or a stream at `/native/terminals/<id>/stream` where WebSockets do not work.
+or a stream at `/native/terminals/<id>/stream` where WebSockets do not work. The live view of a computer is a WebSocket at
+`/computers/<id>/screen`. Agents connect at `/computers/agent` with a token of their own.
 
 ## Errors
 

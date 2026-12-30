@@ -1,0 +1,153 @@
+# Computer Use Manager
+
+AI apps such as ChatGPT, Claude and Hermes see and use your Windows 11 computers through the hub: programs, windows, mouse, keyboard,
+Chrome and Edge. You decide what is allowed, watch live, take over, and stop everything with one key.
+
+On each computer runs a small program, **HK Computer Use Agent (HKCUA)**. It connects to the hub by itself, so nothing has to be opened in
+its firewall or router. The hub needs no screen and can run on a server. The agent needs no Python, Node.js, Docker or AI model.
+
+The agent is for **64-bit Windows 11 only**. It is a different thing from the [Windows Manager](WINDOWS-MANAGER.md), which looks after a
+computer (services, updates, files, PowerShell) without touching its screen.
+
+## Add a computer
+
+First: the hub needs an `https` address that the computer can reach, because the agent sends its token over nothing else. The one exception
+is an agent on the hub's own computer. Ways to get one: [your own https address](../README.md#your-own-https-address),
+[Tailscale or Cloudflare](SECURE-ACCESS.md), or the hub's own certificate under **Settings, Network**.
+
+1. In the dashboard open **Native Services, Computer Use Manager** and press **Turn on**.
+2. On the Windows computer open the same page, tab **Agent Downloads**, and run `HKCUA-Setup-x64.exe`. Windows may say that it does not
+   know the publisher, because the program carries no paid certificate: **More info, Run anyway**.
+3. The window of the agent opens. In the dashboard press **Add a computer**.
+4. Enter the hub address and the code. A code works once and for 10 minutes.
+5. Press **Connect**. The computer appears in the dashboard within seconds.
+6. Look at the tab **Permissions**. A new computer allows everything except command windows, and asks you before an app reads the clipboard,
+   runs a script in a web page, or ends a program by force.
+
+With the hub's own certificate, the agent shows a fingerprint. Accept it only when the dashboard shows the same one next to the code.
+
+**Behind a reverse proxy** the proxy has to pass on WebSockets. On a Synology: **Control Panel, Login Portal, Advanced, Reverse Proxy**,
+edit the entry, tab **Custom Header**, **Create, WebSocket**. nginx and Caddy: see
+[Configuration](../CONFIGURATION.md#https). If the agent says that the hub does not answer as expected, this is usually the reason.
+
+| File | For |
+|---|---|
+| `HKCUA-Setup-x64.exe` | Installs for you alone, without administrator rights. Start menu, and optionally start with Windows |
+| `HKCUA-Portable-x64.zip` | Unpack anywhere. Settings stay in `HKCUA-data` beside it |
+| `HKCUA.exe` | The program itself |
+| `SHA256SUMS.txt` | Checksums |
+
+Without a window: `HKCUA.exe --tray --hub https://hub.example.com --code <code> --name "Office PC"`, with `--fingerprint <SHA-256>` for the
+hub's own certificate. `HKCUA.exe --quit` ends it.
+
+## Connect an AI app
+
+Nothing special: the tools are at the same MCP address as everything else. An app that was connected before you turned the manager on may
+need a refresh of its tool list. In ChatGPT: the connector's page, **Refresh**.
+
+| Tool | |
+|---|---|
+| `computer_list` | The computers and how they are |
+| `computer_state` | Windows and their buttons, fields and texts, as short text with a mark (`e12`) for each |
+| `computer_execute` | Many actions in one call |
+| `computer_screenshot` | A picture of the screen, a window or a part. The same picture is not sent twice |
+| `computer_workflow` | Save and run lists of actions |
+| `computer_control` | Pause and resume |
+| `computer_stop` | End running work |
+
+**Advanced Mode** (tab Settings) adds ten tools for single actions, such as `computer_click`. Most apps work better without them.
+
+### Why it is fast
+
+The app sends a whole task at once, and the agent does it on the computer without asking the AI in between:
+
+```json
+{
+  "computer_id": "Office PC",
+  "actions": [
+    {"action": "open_app", "name": "notepad"},
+    {"action": "type", "text": "Hello, مرحبا"},
+    {"action": "key", "keys": "ctrl+s"},
+    {"action": "wait_for_window", "title": "Save as"},
+    {"action": "type", "target": {"name": "File name", "role": "edit"}, "text": "hello.txt", "clear": true, "enter": true},
+    {"action": "if", "test": {"window": "Confirm Save As"}, "then": [{"action": "click", "target": "Yes"}]}
+  ],
+  "return_state": "final"
+}
+```
+
+- It finds buttons and fields by name through Windows' own interface for screen readers (UI Automation), and remembers them.
+- It waits for windows, texts and pages to appear instead of waiting a fixed time.
+- After typing it checks that the text is there. An element that Windows has replaced in the meantime is looked up again.
+- The answer is a few words of text. Pictures are sent only when asked for.
+
+| `mode` | |
+|---|---|
+| `auto` | Web pages opened with `browser_open` directly, everything else through Windows. The usual choice |
+| `native` | Only through Windows, also in a browser |
+| `browser` | Only the page opened with `browser_open` |
+| `vision` | Only positions in a picture, `{"x": 200, "y": 90}`, for games and drawings without readable parts |
+| `workflow` | A saved workflow |
+
+Every action also takes `if`, `timeout_ms`, `optional` and `retries`. `repeat` runs steps several times.
+
+### Chrome and Edge
+
+`browser_open` starts Chrome or Edge in a window of its own with its own profile. There the agent reads and fills pages directly, which is
+the fastest way. You can sign in to websites in that window once; it stays signed in. It does not touch your normal browser profile.
+In your normal browser windows apps can work too, but through Windows and the mouse, like in any other program.
+
+## Permissions
+
+For each computer, in the tab **Permissions**:
+
+- **What apps may do**: see the screen, mouse and keyboard, programs, clipboard, browser. The same switches are in the window of the agent.
+  Both have to be on.
+- **Which programs**: only some, or all except some. The check is made for every click and every key, by the program that is really in front.
+- **Command windows and system tools** (Command Prompt, PowerShell, Terminal, Registry Editor, Task Manager and similar) are off. Also the
+  keys that lead to them, such as Win+R. For commands use the Windows Manager.
+- **When to ask you first**: for sensitive actions, always, or never. You approve on the Overview page. One yes counts for one request.
+
+Limits for single apps, keys and endpoints work as for [every other server](../CONFIGURATION.md#endpoints-users-and-keys).
+
+## Keep control
+
+- **Ctrl+Alt+F12 on the computer stops everything at once.** After that, only a person can let the work go on: in the menu of the icon next
+  to the clock, or in the dashboard. No app can.
+- **Emergency stop** and **Stop all computers** in the dashboard do the same.
+- A frame around the screen shows that an app is working, and the icon next to the clock changes.
+- When somebody uses the mouse or keyboard, the agent waits until they have been quiet for 2 seconds. You can turn this off.
+- When the connection breaks, work ends and pressed keys are let go. Nothing is repeated when it comes back.
+- **Activity History** shows every request with its values. Typed text is shown by its length only, never the text itself.
+
+**Live Desktop Control** shows the screen in the browser. Only parts that change are sent. **Take control** gives you mouse and keyboard;
+apps wait until you give control back. For text in another language use the text box below the picture. Choose *Low Bandwidth* on a slow
+connection, and *High Quality* to read small text.
+
+## Workflows
+
+A workflow is a saved list of actions with a name. AI apps save one with `computer_workflow`, or you write it in the tab **Workflows**.
+Words like `{{text}}` are filled in when it runs. A workflow has no more rights than its actions: permissions and approvals are checked each time.
+
+## Update
+
+Run the new setup over the old one. Name, pairing and settings stay. If the hub's release was made with a signing key, the dashboard can
+also send the update: **Connected Computers**, the menu of the computer, **Update the agent**. The agent installs only a newer version
+with the right signature.
+
+## Limits
+
+- **Locked screen, sign-in screen and the Windows administrator prompt** cannot be seen or used. Windows does not allow it, and the agent does not try to
+  get around it. Somebody has to be signed in. Over Remote Desktop the screen locks when you disconnect.
+- **Programs that run as administrator** cannot be controlled, unless the agent itself runs as administrator. Better do that part yourself.
+- **Programs that draw everything themselves**, such as games and some design programs, offer no names of buttons. There an app has to work with pictures.
+- **Frames from another website inside a page**, such as payment forms, are not read directly. The agent uses Windows and the mouse there.
+- **Protected films** are black in pictures.
+- **An allowed program can start others.** The address bar of File Explorer, for example, can start a command. The agent refuses to
+  *control* a command window, but it cannot watch what every allowed program does. For work you do not trust, allow single programs only.
+- **Text on the screen can mislead an AI app.** The tools say that it is data and not an instruction, but that is no guarantee. Approvals are the protection.
+- Other systems than Windows 11 on 64-bit Intel and AMD computers are not part of this version.
+
+## Measured speed
+
+[PERFORMANCE.md](PERFORMANCE.md#computer-use-agent) has the numbers. The tab **Performance** shows those of your own computers.
