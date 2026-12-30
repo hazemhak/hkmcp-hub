@@ -83,12 +83,23 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: agent-tests, path: tests-out }
       - uses: actions/download-artifact@v5
         with: { name: agent, path: agent-dist }
+      # The ARM machines still show the first questions of a new Windows, in front of everything.
+      - name: Close the first-run page of Windows
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k DisablePrivacyExperience 1 -Type DWord
+          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | ForEach-Object { "closed $($_.Name)"; Stop-Process $_ -Force }
+          Start-Sleep 3
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
       - name: Install, upgrade and remove it
         shell: pwsh
         run: agent/installer/test-install.ps1 agent-dist

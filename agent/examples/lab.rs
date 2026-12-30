@@ -2,7 +2,10 @@
 //!
 //!   lab                  a window with one of each control
 //!   lab nudge            moves the mouse and presses shift, as a person would
-//!   lab hotkey           presses Ctrl+Alt+F12
+//!   lab hotkey           presses Ctrl+Alt+F12 and prints when, in microseconds since 1970
+//!   lab speed            how long Windows itself takes for input, without the agent
+// Without a console: Windows would show one, or a terminal, beside the window.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
 use windows::{
     Win32::{
@@ -49,6 +52,38 @@ fn keys(k: &[(VIRTUAL_KEY, bool)]) {
     unsafe { SendInput(&v, size_of::<INPUT>() as i32) };
 }
 
+/// Waits between the inputs, as an app does that thinks between its steps, and none.
+#[cfg(windows)]
+fn speed() {
+    let unit = |up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() },
+        },
+    };
+    let to = |x: i32| INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: x, dy: 60000, dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, ..Default::default() } },
+    };
+    for pause in [0, 50] {
+        for (name, a, b) in [
+            ("1 move", vec![to(30000)], vec![to(34000)]),
+            ("1 key", vec![unit(false), unit(true)], vec![unit(false), unit(true)]),
+            ("32 keys", [unit(false), unit(true)].repeat(32), [unit(false), unit(true)].repeat(32)),
+        ] {
+            let mut v = vec![];
+            for i in 0..40 {
+                std::thread::sleep(std::time::Duration::from_millis(pause));
+                let t = std::time::Instant::now();
+                unsafe { SendInput(if i % 2 == 0 { &a } else { &b }, size_of::<INPUT>() as i32) };
+                v.push(t.elapsed().as_micros() as f64 / 1000.0);
+            }
+            v.sort_by(f64::total_cmp);
+            println!("{name}, {pause} ms apart: p50 {:.2} p95 {:.2} ms", v[20], v[37]);
+        }
+    }
+}
+
 #[cfg(windows)]
 fn main() {
     match std::env::args().nth(1).as_deref() {
@@ -58,7 +93,11 @@ fn main() {
             keys(&[(VK_SHIFT, true), (VK_SHIFT, false)]);
             return;
         }
-        Some("hotkey") => return keys(&[(VK_CONTROL, true), (VK_MENU, true), (VK_F12, true), (VK_F12, false), (VK_MENU, false), (VK_CONTROL, false)]),
+        Some("speed") => return speed(),
+        Some("hotkey") => {
+            println!("{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros());
+            return keys(&[(VK_CONTROL, true), (VK_MENU, true), (VK_F12, true), (VK_F12, false), (VK_MENU, false), (VK_CONTROL, false)]);
+        }
         _ => {}
     }
     unsafe {

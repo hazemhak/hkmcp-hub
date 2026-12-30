@@ -46,6 +46,8 @@ enum Found {
 }
 
 const FIND: u64 = 5000;
+/// Letters of a long text that are sent before the agent looks whether they arrived.
+const BLOCK: usize = 256;
 
 struct Run<'a> {
     uia: &'a Uia,
@@ -533,11 +535,27 @@ impl Run<'_> {
             self.send(&v)?;
         }
         let all = input::text(text);
-        for part in all.chunks(32) {
-            self.send(&part.concat())?;
-            if all.len() > 64 {
-                // So that not much is left in the program's queue when somebody presses stop.
-                std::thread::sleep(Duration::from_millis(1));
+        // A program shows keys more slowly than they are sent. A long text waits for it now and then, so that a stop
+        // does not leave thousands of letters behind that still appear.
+        let mut field = if all.len() > BLOCK { into.clone().or_else(|| self.uia.focused()).filter(|e| !e.password) } else { None };
+        let length = |e: &Element| e.text().map_or(0, |t| t.chars().count());
+        let mut before = 0;
+        if let Some(e) = &field {
+            if clear {
+                self.until(1000, |_| Ok((length(e) == 0).then_some(())))?;
+            }
+            before = length(e);
+        }
+        for (i, block) in all.chunks(BLOCK).enumerate() {
+            for part in block.chunks(32) {
+                self.send(&part.concat())?;
+            }
+            if let Some(e) = &field {
+                // Some fields count line breaks and rare letters in another way.
+                let want = before + (i * BLOCK + block.len()) * 9 / 10;
+                if self.until(1000, |_| Ok((length(e) >= want).then_some(())))?.is_none() {
+                    field = None;
+                }
             }
         }
         // Looks whether it arrived. Fields that change what is typed are only reported.
@@ -548,7 +566,7 @@ impl Run<'_> {
             let want = plain(text);
             // A long text is only compared at its end.
             let tail: String = want.chars().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect();
-            let wait = 400 + text.len() as u64 / 20;
+            let wait = 400;
             let there = self.until(wait, |_| Ok(e.text().ok().filter(|v| *v == e.name && e.value.is_none() || plain(v).contains(&tail)).map(drop)))?;
             if there.is_none() && matches!(e.role_name(), "edit" | "document" | "combobox") {
                 note = Some(json!(format!("The field shows \"{}\" now.", short(&e.text().unwrap_or_default()))));
@@ -674,17 +692,11 @@ impl Run<'_> {
                     return Ok(None);
                 }
                 let w = self.until(limit(15_000), |_| {
-                    let mut best = None;
-                    for w in win::list() {
-                        let new = !before.contains(&w);
-                        let fits =
-                            (s.pid != 0 && win::pid(w) == s.pid) || s.exe.as_ref().is_some_and(|e| win::program(w) == *e) || (new && has(&win::title(w), name));
-                        // A program that runs already may show its window again instead of a new one.
-                        if fits && (new || win::front() == Some(w)) {
-                            best = Some(w);
-                            break;
-                        }
-                    }
+                    let all = win::list();
+                    let own = |w: &HWND| (s.pid != 0 && win::pid(*w) == s.pid) || s.exe.as_ref().is_some_and(|e| win::program(*w) == *e);
+                    // A program that runs already may show its window again instead of a new one.
+                    let best = all.iter().find(|w| own(w) && (!before.contains(w) || win::front() == Some(**w)));
+                    let best = best.or_else(|| all.iter().find(|w| !before.contains(w) && has(&win::title(**w), name))).copied();
                     // Store apps and small starters have other names than their windows.
                     Ok(best.or_else(|| {
                         win::front().filter(|f| {

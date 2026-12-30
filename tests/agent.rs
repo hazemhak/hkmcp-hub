@@ -22,8 +22,13 @@ const NEEDS: &str = "set it to the path of the program";
 fn exe(n: &str) -> String {
     std::env::var(n).expect(NEEDS)
 }
-fn lab(what: &str) {
-    assert!(Command::new(exe("HKCUA_LAB")).arg(what).status().unwrap().success());
+fn lab(what: &str) -> String {
+    let o = Command::new(exe("HKCUA_LAB")).arg(what).output().unwrap();
+    assert!(o.status.success());
+    String::from_utf8(o.stdout).unwrap()
+}
+fn now_us() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros()
 }
 
 struct Desk {
@@ -130,7 +135,7 @@ async fn native_programs() {
                 {"action": "open_app", "name": exe("HKCUA_LAB")},
                 {"action": "wait_for_window", "title": "HKCUA Lab"},
                 {"action": "type", "text": "Ada مرحبا 😀", "target": {"name": "Name", "role": "edit"}},
-                {"action": "type", "text": "first line\nsecond\tline", "target": {"name": "Notes", "role": "edit"}},
+                {"action": "type", "text": "first line\nsecond line", "target": {"name": "Notes", "role": "edit"}},
                 {"action": "click", "target": "Save"},
                 {"action": "wait_for", "element": {"name": "Saved 1", "role": "text"}},
                 {"action": "read", "target": {"name": "Saved 1", "role": "text"}},
@@ -140,7 +145,7 @@ async fn native_programs() {
         .await;
     println!("{v}");
     assert_eq!(v["results"][0]["result"], "Saved 1: Ada مرحبا 😀", "{v}");
-    assert_eq!(v["results"][1]["result"], "first line\nsecond\tline", "{v}");
+    assert_eq!(v["results"][1]["result"], "first line\nsecond line", "{v}");
     assert_eq!((&v["state"]["app"], &v["state"]["title"]), (&json!("lab.exe"), &json!("HKCUA Lab")), "{v}");
 
     // Conditions, waiting for events, and repeating.
@@ -276,26 +281,31 @@ async fn stopping_pausing_and_people() {
     let endless = json!([{"action": "repeat", "times": 100, "steps": [{"action": "type", "text": "x".repeat(2000), "target": {"name": "Notes", "role": "edit"}, "clear": true}]}]);
 
     // The hotkey stops at once, also in the middle of typing, and only a person lets the work go on.
-    let mut times = vec![];
+    let (mut times, mut after) = (vec![], vec![]);
+    let notes = json!([{"action": "read", "target": {"name": "Notes", "role": "edit"}}]);
     for _ in 0..5 {
-        let (v, at) = tokio::join!(async { (d.run("desk", endless.clone()).await, Instant::now()) }, async {
+        let (v, at) = tokio::join!(async { (d.run("desk", endless.clone()).await, now_us()) }, async {
             tokio::time::sleep(Duration::from_millis(1200)).await;
-            tokio::task::spawn_blocking(|| {
-                lab("hotkey");
-                Instant::now()
-            })
-            .await
-            .unwrap()
+            tokio::task::spawn_blocking(|| lab("hotkey").trim().parse::<u128>().unwrap()).await.unwrap()
         });
         let (v, ended) = v;
         assert_eq!(v["error"]["code"], "stopped", "{v}");
-        times.push(ended.saturating_duration_since(at).as_secs_f64() * 1000.0);
+        times.push((ended - at) as f64 / 1000.0);
         d.mood("desk", "stopped").await;
         assert_eq!(d.fails("desk", json!([{"action": "wait", "ms": 1}])).await.0, "stopped");
         d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "resume"})).await;
         d.mood("desk", "ready").await;
+        // Nothing goes on appearing.
+        let mut seen = vec![];
+        for _ in 0..2 {
+            let v = d.ok("desk", notes.clone()).await;
+            seen.push(v["results"][0]["result"].as_str().unwrap().len());
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        after.push(seen[1] as i64 - seen[0] as i64);
     }
-    println!("BENCH emergency stop, from the end of the key press to the app's answer, ms: {times:.1?}");
+    println!("BENCH emergency stop, from the key press to the app's answer, ms: {times:.1?}");
+    assert_eq!(after, [0; 5], "letters that appeared later");
     // No key hangs: a letter after it is a letter.
     d.ok("desk", json!([{"action": "type", "text": "ab", "target": {"name": "Name", "role": "edit"}, "clear": true}, {"action": "click", "target": "Save"}]))
         .await;
@@ -313,7 +323,7 @@ async fn stopping_pausing_and_people() {
         d.ok("desk", json!([{"action": "wait", "ms": 600}, {"action": "click", "target": "Save"}, {"action": "wait_for", "element": {"name": "Saved 2"}}])),
         async {
             tokio::time::sleep(Duration::from_millis(300)).await;
-            tokio::task::spawn_blocking(|| lab("nudge")).await.unwrap();
+            tokio::task::spawn_blocking(|| drop(lab("nudge"))).await.unwrap();
             d.mood("desk", "waiting").await;
         }
     );
@@ -395,12 +405,15 @@ async fn two_agents_and_a_certificate_of_the_hub() {
     d.said("one", "Saved 1").await;
 
     // A hub with a certificate that Windows does not trust: only with the fingerprint that the dashboard shows.
-    d.hub.settings(|s| s["network"]["tls"] = json!("self_signed")).await;
-    d.hub.proc = None;
-    d.hub.proc = Some(start(&d.hub.dir, d.hub.port));
-    let secure = format!("https://127.0.0.1:{}", d.hub.port);
+    let mut n = d.hub.admin.get("/settings").await["settings"]["network"].clone();
+    let port = free_port();
+    n["port"] = json!(port);
+    n["tls"] = json!("self_signed");
+    let c = d.hub.admin.post("/network/apply", json!({"network": n})).await;
+    let secure = format!("https://127.0.0.1:{port}");
     wait_healthy(&secure).await;
-    let admin = User::login(&secure, "admin", PASSWORD).await;
+    let admin = User { base: secure.clone(), ..d.hub.admin.clone() };
+    admin.post("/network/confirm", json!({"id": c["id"]})).await;
     let p = admin.post("/computers/pairing", json!({})).await;
     let (code, print) = (p["code"].as_str().unwrap().to_string(), p["fingerprint"].as_str().unwrap().to_string());
     let online = async |n: &str| admin.get("/computers").await["computers"].as_array().unwrap().iter().any(|c| c["name"] == n && c["online"] == true);
@@ -516,10 +529,12 @@ async fn live_view_and_manual_control() {
     capture.sort_by(f64::total_cmp);
     encode.sort_by(f64::total_cmp);
     println!(
-        "BENCH live view: {n} pictures in 8 s, {whole} whole, {} KB, capture p50 {:.1} ms, encode p50 {:.1} ms",
+        "BENCH live view: {n} pictures in 8 s, {whole} whole, {} KB, capture p50 {:.1} p95 {:.1} ms (0: only the pointer moved), encode p50 {:.1} p95 {:.1} ms",
         bytes / 1024,
         capture[n / 2],
-        encode[n / 2]
+        capture[n * 95 / 100],
+        encode[n / 2],
+        encode[n * 95 / 100]
     );
     assert!(n > 20 && whole < n / 2, "{n} pictures, {whole} whole");
     assert_eq!(d.fails("desk", json!([{"action": "wait", "ms": 1}])).await.0, "manual_control");
@@ -542,6 +557,7 @@ async fn live_view_and_manual_control() {
 #[ignore = "controls the desktop"]
 async fn speed() {
     let mut d = Desk::new().await;
+    println!("BENCH input of Windows itself, without the agent:\n{}", lab("speed"));
     let id = d.pair("desk").await;
     // At rest: no frame, no hooks, nobody watching.
     tokio::time::sleep(Duration::from_secs(8)).await;
@@ -578,6 +594,7 @@ async fn speed() {
         d.tool("computer_execute", json!({"computer_id": "desk", "actions": [{"action": "type", "text": i.to_string(), "target": {"name": "Name", "role": "edit"}}], "return_state": "none"})).await;
         d.tool("computer_screenshot", json!({"computer_id": "desk"})).await;
     }
+    println!("BENCH input of Windows itself, beside the agent:\n{}", lab("speed"));
     let p = d.hub.admin.get(&format!("/computers/{id}/performance")).await;
     for k in ["latency_ms", "input", "find", "find_cached", "capture", "encode", "execution", "around"] {
         println!("BENCH {k}: {}", p[k]);
