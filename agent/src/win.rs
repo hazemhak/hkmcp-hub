@@ -318,6 +318,10 @@ pub fn exe_name(name: &str) -> String {
     let n = base(name.trim());
     if Path::new(&n).extension().is_some() { n } else { n + ".exe" }
 }
+/// Whether the program behind a window takes messages right now.
+pub fn answers(w: HWND) -> bool {
+    unsafe { SendMessageTimeoutW(w, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 50, None).0 != 0 }
+}
 pub fn kill(pid: u32) -> Res {
     unsafe {
         let h = OpenProcess(PROCESS_TERMINATE, false, pid)

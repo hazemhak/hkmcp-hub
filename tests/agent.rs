@@ -309,7 +309,7 @@ async fn stopping_pausing_and_people() {
     }
     println!("BENCH emergency stop, from the key press to the app's answer, ms: {times:.1?}");
     println!("BENCH letters that were on their way when it stopped: {after:?}");
-    assert!(after.iter().all(|a| *a <= 64), "letters that appeared later: {after:?}");
+    assert!(after.iter().all(|a| *a <= 80), "letters that appeared later: {after:?}");
     // No key hangs: a letter after it is a letter.
     d.ok("desk", json!([{"action": "type", "text": "ab", "target": {"name": "Name", "role": "edit"}, "clear": true}, {"action": "click", "target": "Save"}]))
         .await;

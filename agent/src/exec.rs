@@ -549,7 +549,9 @@ impl Run<'_> {
         // A program shows keys more slowly than they are sent. A long text waits for it now and then, so that a stop
         // does not leave thousands of letters behind that still appear.
         let mut field = if all.len() > BLOCK { into.clone().or_else(|| self.uia.focused()).filter(|e| !e.password) } else { None };
-        let length = |e: &Element| e.text().map_or(0, |t| t.chars().count());
+        // Fields differ in how they count line breaks and spaces at the end.
+        let count = |t: &str| t.chars().filter(|c| !c.is_whitespace()).count();
+        let length = |e: &Element| e.text().map_or(0, |t| count(&t));
         let mut before = 0;
         if let Some(e) = &field {
             if clear {
@@ -557,13 +559,15 @@ impl Run<'_> {
             }
             before = length(e);
         }
-        for (i, block) in all.chunks(BLOCK).enumerate() {
+        let lines = text.replace("\r\n", "\n");
+        let mut sent = lines.chars();
+        for block in all.chunks(BLOCK) {
             for part in block.chunks(32) {
                 self.send(&part.concat())?;
             }
             if let Some(e) = &field {
-                // Some fields count line breaks and rare letters in another way.
-                let want = before + (i * BLOCK + block.len()) * 9 / 10;
+                before += count(&sent.by_ref().take(block.len()).collect::<String>());
+                let want = before.saturating_sub(4);
                 if self.until(1000, |_| Ok((length(e) >= want).then_some(())))?.is_none() {
                     field = None;
                 }
@@ -581,6 +585,8 @@ impl Run<'_> {
             let there = self.until(wait, |_| Ok(e.text().ok().filter(|v| *v == e.name && e.value.is_none() || plain(v).contains(&tail)).map(drop)))?;
             if there.is_none() && matches!(e.role_name(), "edit" | "document" | "combobox") {
                 note = Some(json!(format!("The field shows \"{}\" now.", short(&e.text().unwrap_or_default()))));
+            } else if there.is_none() {
+                note = Some(json!(format!("Typed while {} \"{}\" had the focus, which shows no text.", e.role_name(), short(&e.name))));
             }
         }
         if enter {
@@ -722,6 +728,15 @@ impl Run<'_> {
                 let Some(w) = w else { return fail("timeout", format!("{name} was started, but it shows no window.")) };
                 win::focus(w)?;
                 self.front = Some(w);
+                // A window may be there before the part that takes the keys. Text typed too early would be lost.
+                let since = Instant::now();
+                self.until(limit(5000).min(5000), |x| {
+                    let ready = x.uia.focused().is_some_and(|e| win::root(e.window) == win::root(w) && !matches!(e.role_name(), "window" | "pane"));
+                    let still = since.elapsed().as_millis() > 500
+                        && crate::shared::now_us().saturating_sub(SHARED.changed_at.load(std::sync::atomic::Ordering::SeqCst)) > 500_000
+                        && win::answers(w);
+                    Ok((ready || still).then_some(()))
+                })?;
                 Ok(None)
             }
             Action::CloseApp { name, force } => {
