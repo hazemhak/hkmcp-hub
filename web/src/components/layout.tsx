@@ -1,5 +1,5 @@
 import {
-  Activity, AppWindow, Archive, Blocks, Cable, ChartNoAxesCombined, ChevronDown, CircleArrowUp, Cloud, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, Network, PanelLeft,
+  Activity, AppWindow, Archive, Blocks, Cable, ChartNoAxesCombined, ChevronDown, CircleArrowUp, Cloud, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, MousePointerClick, Network, PanelLeft,
   Route as RouteIcon, ScrollText, Search, ServerCog, Settings, SquareTerminal, Store, Sun, SunMoon, UserRound, Users, Wrench,
 } from "lucide-react";
 import { Dialog as D } from "radix-ui";
@@ -44,6 +44,7 @@ export const pages: { title: string | null; folds?: boolean; items: Item[] }[] =
     items: [
       { to: "/ssh", label: mark("SSH Manager"), icon: SquareTerminal },
       { to: "/windows", label: mark("Windows Manager"), icon: AppWindow },
+      { to: "/computers", label: mark("Computer Use Manager"), icon: MousePointerClick },
     ],
   },
   {
@@ -84,7 +85,7 @@ function Nav({ narrow, onPick }: { narrow?: boolean; onPick?: () => void }) {
   const { can } = useSession();
   const updates = useApi<any[]>("/updates").data?.length ?? 0;
   const waiting = useApi<Approval[]>(can("operator") ? "/native/approvals?pending=true" : null).data ?? [];
-  const counts: Record<string, number> = { "/updates": updates, "/ssh": waiting.filter((a) => a.manager === "ssh").length, "/windows": waiting.filter((a) => a.manager === "windows").length };
+  const counts: Record<string, number> = { "/updates": updates, "/ssh": waiting.filter((a) => a.manager === "ssh").length, "/windows": waiting.filter((a) => a.manager === "windows").length, "/computers": waiting.filter((a) => a.manager === "computer").length };
   const at = useLocation().pathname;
   const [folded, setFolded] = useState(() => stored("folded") === "yes");
   const fold = () => {

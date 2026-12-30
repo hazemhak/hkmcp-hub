@@ -10,7 +10,7 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useApi } from "@/lib/api";
 import { dateTime, ms } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import type { Entry, Manager } from "@/lib/native";
+import type { Entry, Owner } from "@/lib/native";
 import { CodeBlock } from "@/components/common";
 import { Facts, FromServer, TargetLink } from "./shared";
 
@@ -31,7 +31,7 @@ function brief(params: string) {
   }
 }
 
-export function EntryRows({ entries, manager, noTarget }: { entries: Entry[]; manager: Manager; noTarget?: boolean }) {
+export function EntryRows({ entries, manager, noTarget }: { entries: Entry[]; manager: Owner; noTarget?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState<Entry | null>(null);
   return (
@@ -104,7 +104,7 @@ export function EntryRows({ entries, manager, noTarget }: { entries: Entry[]; ma
   );
 }
 
-export function Activity({ manager, target }: { manager: Manager; target?: string }) {
+export function Activity({ manager, target }: { manager: Owner; target?: string }) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [result, setResult] = useState("");

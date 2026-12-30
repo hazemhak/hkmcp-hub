@@ -9,7 +9,7 @@ import { Select, Tip } from "@/components/ui/controls";
 import type { ApiError } from "@/lib/api";
 import { bytes, number } from "@/lib/format";
 import { mark, useI18n } from "@/lib/i18n";
-import { base, type Link, type LinkState, type Manager, problemText, type Profile, profiles, type Target } from "@/lib/native";
+import { base, type Link, type LinkState, type Manager, type Owner, problemText, type Profile, profiles, type Target } from "@/lib/native";
 import { cn } from "@/lib/utils";
 
 const states: Record<LinkState | "off", { label: string; tone: "good" | "neutral" | "warning" | "bad"; dot: string }> = {
@@ -117,7 +117,7 @@ export function NoTargets({ manager, children }: { manager: Manager; children?: 
   );
 }
 
-export function TargetLink({ manager, id, name }: { manager: Manager; id: string | null; name: string }) {
+export function TargetLink({ manager, id, name }: { manager: Owner; id: string | null; name: string }) {
   if (!id) return <span dir="auto">{name || "–"}</span>;
   return (
     <RouteLink to={`${base[manager]}/${id}`} className="font-medium underline-offset-4 outline-none hover:underline focus-visible:underline" dir="auto">

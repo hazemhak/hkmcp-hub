@@ -1,0 +1,122 @@
+# The computer use agent: builds it, tests it on real Windows desktops, and makes its files.
+# "Release files" uses it too, because the hub contains those files.
+name: Computer use agent
+on:
+  push:
+    branches-ignore: [main]
+    paths: [agent/**, protocol/**, src/computer/**, tests/agent.rs, .github/workflows/agent.yml]
+  pull_request:
+    branches: [main]
+    paths: [agent/**, protocol/**, src/computer/**, tests/agent.rs, .github/workflows/agent.yml]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      sign:
+        description: Sign the program when the repository has a key
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: agent-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+        shell: bash
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: agent-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: agent-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt -p hkcua -p hkcua-protocol --check && cargo clippy --locked -p hkcua --all-targets -- -D warnings
+        shell: bash
+      - run: cargo test --locked -p hkcua -p hkcua-protocol -- --nocapture
+      - name: The program, as it is released
+        run: cargo build --release --locked -p hkcua --bins --example lab
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+          HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
+      # The dashboard is not part of this test.
+      - name: The hub and the test
+        run: |
+          mkdir -p web/dist agent-dist tests-out
+          cargo build --locked --features test-tools --bins
+          cargo test --locked --features test-tools --test agent --no-run --message-format=json | grep '"name":"agent"' | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | sed 's/\\\\/\//g' >path.txt
+          cat path.txt
+          cp "$(cat path.txt)" tests-out/agent-test.exe
+          cp target/debug/hkmcp-hub.exe target/debug/mock-mcp.exe target/release/HKCUA.exe target/release/examples/lab.exe tests-out/
+          pwd -W >tests-out/where.txt
+          ls -l tests-out
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with: { name: agent-tests, path: tests-out, retention-days: 3 }
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent-tests, path: tests-out }
+      - run: sudo apt-get update && sudo apt-get install -y nsis zip minisign
+      - env:
+          MINISIGN_KEY: ${{ inputs.sign && secrets.MINISIGN_KEY || '' }}
+          MINISIGN_PASSWORD: ${{ inputs.sign && secrets.MINISIGN_PASSWORD || '' }}
+        run: |
+          if [ -n "$MINISIGN_KEY" ]; then
+            umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key" && umask 022
+            export MINISIGN_KEY_FILE="$RUNNER_TEMP/key"
+          fi
+          packaging/agent.sh tests-out/HKCUA.exe agent-dist
+          rm -f "$RUNNER_TEMP/key"
+      - uses: actions/upload-artifact@v4
+        with: { name: agent, path: agent-dist }
+  desktop:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent-tests, path: tests-out }
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: agent-dist }
+      # The ARM machines still show the first questions of a new Windows, in front of everything.
+      - name: Close the first-run page of Windows
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k DisablePrivacyExperience 1 -Type DWord
+          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | ForEach-Object { "closed $($_.Name)"; Stop-Process $_ -Force }
+          Start-Sleep 3
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
+      - name: Install, upgrade and remove it
+        shell: pwsh
+        run: agent/installer/test-install.ps1 agent-dist
+      - name: Test on this desktop
+        if: always()
+        shell: pwsh
+        run: |
+          # The test looks for the hub where it was built.
+          $where = Get-Content tests-out/where.txt
+          if (-not (Test-Path 'D:\')) { subst D: C:\ }
+          New-Item -ItemType Directory -Force "$where/target/debug" | Out-Null
+          Copy-Item tests-out/hkmcp-hub.exe, tests-out/mock-mcp.exe "$where/target/debug/"
+          $env:HKCUA_EXE = "$PWD\tests-out\HKCUA.exe"
+          $env:HKCUA_LAB = "$PWD\tests-out\lab.exe"
+          $env:HKCUA_PICTURES = "$PWD\pictures"
+          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture
+          exit $LASTEXITCODE
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ matrix.os }}", path: pictures, retention-days: 3, if-no-files-found: ignore }

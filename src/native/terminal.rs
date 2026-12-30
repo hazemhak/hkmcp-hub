@@ -291,7 +291,7 @@ impl Terminal {
         };
         link.close().await;
         let line = super::Line {
-            manager: Manager::Ssh,
+            manager: Manager::Ssh.as_str(),
             target_id: Some(&self.target.id),
             target: &self.target.name,
             user: &self.user,

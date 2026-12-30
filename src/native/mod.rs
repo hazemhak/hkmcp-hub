@@ -2,7 +2,7 @@
 //!
 //! Both share connections, credentials, permissions, approvals and history. They appear to the gateway as two built-in
 //! servers, so endpoints, tool switches and user limits apply to them as to any other.
-mod approvals;
+pub mod approvals;
 pub mod conn;
 pub mod files;
 pub mod jobs;
@@ -67,6 +67,10 @@ impl Manager {
     }
     pub fn of_server(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|m| m.server_id() == id)
+    }
+    /// Whether a row in `servers` is part of the hub itself.
+    pub fn built_in(id: &str) -> bool {
+        Self::of_server(id).is_some() || id == crate::computer::SERVER_ID
     }
 }
 
@@ -484,7 +488,7 @@ impl Native {
             let own = r.as_ref().ok().and_then(|v| v["results"].as_array()).and_then(|l| l.iter().find(|x| Some(x["id"].as_str()) == Some(id.as_deref())));
             let failed = own.and_then(|o| o["error"]["message"].as_str());
             let line = Line {
-                manager: op.manager,
+                manager: op.manager.as_str(),
                 target_id: id.as_deref(),
                 target: name,
                 user: &caller.user,
@@ -502,10 +506,10 @@ impl Native {
         self.changed();
     }
 
-    async fn write_line(&self, l: Line<'_>) {
+    pub async fn write_line(&self, l: Line<'_>) {
         let r = sqlx::query("INSERT INTO native_activity(ts,manager,target_id,target,user,client,op,params,duration_ms,exit_code,approval,ok,error) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
             .bind(now_ms())
-            .bind(l.manager.as_str())
+            .bind(l.manager)
             .bind(l.target_id)
             .bind(l.target)
             .bind(l.user)
@@ -902,19 +906,20 @@ pub struct Note {
 }
 
 /// One line of the history.
-struct Line<'a> {
-    manager: Manager,
-    target_id: Option<&'a str>,
-    target: &'a str,
-    user: &'a str,
-    client: &'a str,
-    op: &'a str,
-    params: String,
-    took: Duration,
-    exit: Option<i64>,
-    approval: &'a str,
-    ok: bool,
-    error: Option<&'a str>,
+/// One line of the history, which the Computer Use Manager shares.
+pub struct Line<'a> {
+    pub manager: &'a str,
+    pub target_id: Option<&'a str>,
+    pub target: &'a str,
+    pub user: &'a str,
+    pub client: &'a str,
+    pub op: &'a str,
+    pub params: String,
+    pub took: Duration,
+    pub exit: Option<i64>,
+    pub approval: &'a str,
+    pub ok: bool,
+    pub error: Option<&'a str>,
 }
 
 #[cfg(test)]

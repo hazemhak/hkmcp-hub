@@ -13,6 +13,7 @@ before anyone signs in, and starts again by itself after a failure.
 | `HKMCP-Hub-macOS` | macOS 12 or newer, Apple and Intel chips |
 | `HKMCP-Hub-Windows-x64.msi` | Windows 10, 11, Server 2016 or newer |
 | `HKMCP-Hub-Windows-x64.exe` | The same program without an installer |
+| `HKCUA-Setup-x64.exe`, `HKCUA-Portable-x64.zip`, `HKCUA.exe` | Not the hub: the agent for Windows 11 computers that AI apps may use. See [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md) |
 
 The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest) holds all of
 them, with `SHA256SUMS`, the install scripts and `docker-compose.yml`.

@@ -1,0 +1,607 @@
+//! The real agent on a real Windows desktop: an MCP client, the hub, the agent, and programs that it controls.
+//!
+//!   HKCUA_EXE=…\HKCUA.exe HKCUA_LAB=…\lab.exe cargo test --features test-tools --test agent -- --ignored --test-threads 1 --nocapture
+//!
+//! It moves the mouse and types, so nobody should use the computer in the meantime.
+#![cfg(windows)]
+mod common;
+use common::*;
+use futures::{SinkExt, StreamExt};
+use reqwest::Method;
+use serde_json::{Value, json};
+use std::{
+    path::PathBuf,
+    process::Command,
+    time::{Duration, Instant},
+};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
+
+type Client = rmcp::service::RunningService<rmcp::RoleClient, rmcp::model::ClientConfig>;
+const NEEDS: &str = "set it to the path of the program";
+
+fn exe(n: &str) -> String {
+    std::env::var(n).expect(NEEDS)
+}
+fn lab(what: &str) -> String {
+    let o = Command::new(exe("HKCUA_LAB")).arg(what).output().unwrap();
+    assert!(o.status.success());
+    String::from_utf8(o.stdout).unwrap()
+}
+fn now_us() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros()
+}
+
+struct Desk {
+    hub: TestHub,
+    tmp: tempfile::TempDir,
+    c: Client,
+    agents: Vec<(String, Proc)>,
+}
+impl Drop for Desk {
+    fn drop(&mut self) {
+        for (n, _) in &self.agents {
+            let _ = Command::new(exe("HKCUA_EXE")).arg("--quit").env("HKCUA_DIR", self.tmp.path().join(n)).status();
+        }
+        let _ = Command::new("taskkill").args(["/f", "/im", "lab.exe"]).output();
+    }
+}
+impl Desk {
+    async fn new() -> Self {
+        let _ = Command::new("taskkill").args(["/f", "/im", "lab.exe"]).output();
+        let hub = TestHub::new().await;
+        hub.admin.post("/servers/native-computer/enabled", json!({"enabled": true})).await;
+        hub.settings(|s| s["native"]["approval_wait_secs"] = json!(0)).await;
+        let key = hub.key(json!({"name": "assistant"})).await;
+        let c = hub.mcp("", &key).await;
+        Self { hub, tmp: tempfile::tempdir().unwrap(), c, agents: vec![] }
+    }
+    fn start(&mut self, name: &str, args: &[&str]) {
+        let p = Command::new(exe("HKCUA_EXE")).args(args).env("HKCUA_DIR", self.tmp.path().join(name)).spawn().unwrap();
+        self.agents.push((name.into(), Proc(p)));
+    }
+    async fn pair(&mut self, name: &str) -> String {
+        let code = self.hub.admin.post("/computers/pairing", json!({})).await["code"].as_str().unwrap().to_string();
+        let url = self.hub.base().to_string();
+        self.start(name, &["--tray", "--hub", &url, "--code", &code, "--name", name]);
+        eventually("the agent to connect", async || self.one(name).await["online"] == true).await;
+        let id = self.one(name).await["id"].as_str().unwrap().to_string();
+        // Nobody uses this computer, but the runner's own programs may.
+        self.rules(&id, |r| {
+            r["pause_on_user"] = json!(false);
+            r["approval"] = json!("never");
+        })
+        .await;
+        id
+    }
+    async fn one(&self, name: &str) -> Value {
+        self.hub.admin.get("/computers").await["computers"].as_array().unwrap().iter().find(|c| c["name"] == name).cloned().unwrap_or_default()
+    }
+    async fn rules(&self, id: &str, f: impl FnOnce(&mut Value)) {
+        let all = self.hub.admin.get("/computers").await;
+        let mut r = all["computers"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()["rules"].clone();
+        f(&mut r);
+        let (s, v) = self.hub.admin.call(Method::PATCH, &format!("/computers/{id}"), Some(json!({"rules": r}))).await;
+        assert_eq!(s, 200, "{v}");
+    }
+    async fn tool(&self, name: &str, a: Value) -> Value {
+        let r = say(&self.c, name, a).await;
+        // A picture has no text, so this is only the text before it.
+        serde_json::from_str(&r).unwrap_or_else(|_| panic!("{name}: {r}"))
+    }
+    async fn run(&self, computer: &str, actions: Value) -> Value {
+        self.tool("computer_execute", json!({"computer_id": computer, "actions": actions})).await
+    }
+    async fn ok(&self, computer: &str, actions: Value) -> Value {
+        let v = self.run(computer, actions).await;
+        if v["ok"] != true {
+            // What was on the screen helps to understand it.
+            let s = self.tool("computer_state", json!({"computer_id": computer})).await;
+            panic!("{v:#}\n{s:#}");
+        }
+        v
+    }
+    async fn fails(&self, computer: &str, actions: Value) -> (String, String) {
+        let v = self.run(computer, actions).await;
+        assert!(v["error"].is_object(), "should fail: {v}");
+        (v["error"]["code"].as_str().unwrap().into(), v["error"]["message"].as_str().unwrap().into())
+    }
+    async fn open_lab(&self, computer: &str) {
+        self.ok(computer, json!([{"action": "open_app", "name": exe("HKCUA_LAB")}, {"action": "wait_for_window", "title": "HKCUA Lab"}])).await;
+    }
+    /// The first line of the test program, which says what happened.
+    async fn said(&self, computer: &str, want: &str) {
+        self.ok(computer, json!([{"action": "wait_for", "element": {"name": want, "role": "text", "window": "HKCUA Lab"}, "timeout_ms": 3000}])).await;
+    }
+    async fn mood(&self, name: &str, want: &str) {
+        eventually(want, async || self.one(name).await["status"]["mood"] == want).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn native_programs() {
+    let mut d = Desk::new().await;
+    let id = d.pair("desk").await;
+    let info = d.one("desk").await["info"].clone();
+    println!("{info:#}");
+    assert!(info["os"].as_str().unwrap().contains("Windows") && info["monitors"][0]["width"].as_u64().unwrap() >= 800 && info["hotkey"] == true, "{info}");
+    assert_eq!(d.fails("desk", json!([{"action": "open_app", "name": "no-such-program-xyz"}])).await.0, "not_found");
+
+    // One call for a whole task, in two scripts.
+    let v = d
+        .ok(
+            "desk",
+            json!([
+                {"action": "open_app", "name": exe("HKCUA_LAB")},
+                {"action": "wait_for_window", "title": "HKCUA Lab"},
+                {"action": "type", "text": "Ada مرحبا 😀", "target": {"name": "Name", "role": "edit"}},
+                {"action": "type", "text": "first line\nsecond line", "target": {"name": "Notes", "role": "edit"}},
+                {"action": "click", "target": "Save"},
+                {"action": "wait_for", "element": {"name": "Saved 1", "role": "text"}},
+                {"action": "read", "target": {"name": "Saved 1", "role": "text"}},
+                {"action": "read", "target": {"name": "Notes", "role": "edit"}}
+            ]),
+        )
+        .await;
+    println!("{v}");
+    assert_eq!(v["results"][0]["result"], "Saved 1: Ada مرحبا 😀", "{v}");
+    assert_eq!(v["results"][1]["result"], "first line\nsecond line", "{v}");
+    assert_eq!((&v["state"]["app"], &v["state"]["title"]), (&json!("lab.exe"), &json!("HKCUA Lab")), "{v}");
+
+    // Conditions, waiting for events, and repeating.
+    let v = d
+        .ok(
+            "desk",
+            json!([
+                {"action": "click", "target": "Later"},
+                {"action": "click", "target": "Ready"},
+                {"action": "wait_for", "element": {"name": "Ready was pressed"}},
+                {"action": "if", "test": {"element": {"name": "Ready was pressed"}}, "then": [{"action": "click", "target": "Save as"}], "else": [{"action": "click", "target": "Ask"}]},
+                {"action": "wait_for", "element": {"name": "Saved as", "role": "text"}},
+                {"action": "repeat", "times": 3, "steps": [{"action": "click", "target": "Save"}]},
+                {"action": "wait_for", "element": {"name": "Saved 4", "role": "text"}},
+                {"action": "click", "target": "Ask", "if": {"window": "Not there"}},
+                {"action": "click", "target": "Nothing like this", "timeout_ms": 100, "optional": true},
+                {"action": "wait_for", "last_ok": false}
+            ]),
+        )
+        .await;
+    println!("{v}");
+    assert!(v["results"].as_array().unwrap().iter().any(|n| n["skipped"] == true) && v["results"].to_string().contains("Nothing like this"), "{v}");
+
+    // Every kind of control.
+    d.ok("desk", json!([{"action": "toggle", "target": "Agree", "on": true}])).await;
+    d.ok("desk", json!([{"action": "toggle", "target": "Agree", "on": true}, {"action": "verify", "element": {"name": "Agree", "role": "checkbox"}}])).await;
+    d.ok("desk", json!([{"action": "set_value", "target": {"name": "Color", "role": "combobox"}, "value": "Green"}])).await;
+    d.said("desk", "Green").await;
+    d.ok("desk", json!([{"action": "click", "target": {"name": "Entry 150", "role": "listitem"}}])).await;
+    d.said("desk", "Picked 150").await;
+    d.ok("desk", json!([{"action": "set_value", "target": {"name": "Name", "role": "edit"}, "value": "سلام"}, {"action": "click", "target": "Save"}])).await;
+    d.said("desk", "Saved 5: سلام").await;
+    d.ok("desk", json!([{"action": "type", "text": "new", "clear": true, "enter": false, "target": {"name": "Name", "role": "edit"}}, {"action": "key", "keys": "ctrl+a ctrl+c"}, {"action": "clipboard_get"}])).await;
+    let v = d.ok("desk", json!([{"action": "clipboard_set", "text": "نص from the clipboard\nline 2"}, {"action": "click", "target": {"name": "Notes", "role": "edit"}}, {"action": "key", "keys": "ctrl+a ctrl+v"}, {"action": "wait_for", "element": {"name": "Notes", "role": "edit"}, "text": "line 2"}, {"action": "read", "target": {"name": "Notes", "role": "edit"}}, {"action": "clipboard_get"}])).await;
+    assert_eq!(
+        (&v["results"][0]["result"], &v["results"][1]["result"]),
+        (&json!("نص from the clipboard\nline 2"), &json!("نص from the clipboard\nline 2")),
+        "{v}"
+    );
+
+    // A window that asks something, and passwords that are never read.
+    d.ok("desk", json!([{"action": "click", "target": "Ask"}, {"action": "wait_for_window", "title": "Lab question"}, {"action": "click", "target": {"name": "Yes", "role": "button"}}, {"action": "wait_for_window", "title": "Lab question", "gone": true}])).await;
+    d.said("desk", "Answer: yes").await;
+    d.ok("desk", json!([{"action": "type", "text": "hunter2", "target": {"name": "Secret", "role": "edit"}}])).await;
+    assert_eq!(d.fails("desk", json!([{"action": "read", "target": {"name": "Secret", "role": "edit"}}])).await.0, "not_allowed");
+    let s = d.tool("computer_state", json!({"computer_id": "desk", "include": ["windows", "elements", "monitors"]})).await;
+    println!("{s:#}");
+    assert!(!s.to_string().contains("hunter2") && s["elements"].as_str().unwrap().contains("button \"Save\""), "{s}");
+    let e = s["elements"].as_str().unwrap().lines().find(|l| l.ends_with("button \"Save as\"")).unwrap().split(' ').next().unwrap().to_string();
+    d.ok("desk", json!([{"action": "click", "target": e}])).await;
+    d.said("desk", "Saved as").await;
+    let (code, _) = d.fails("desk", json!([{"action": "click", "target": "e999999"}])).await;
+    assert_eq!(code, "stale");
+
+    // The mouse, in screen pixels.
+    d.ok("desk", json!([{"action": "window", "op": "move", "title": "HKCUA Lab", "x": 30, "y": 20, "width": 780, "height": 600}, {"action": "wait_idle"}]))
+        .await;
+    let s = d.tool("computer_state", json!({"computer_id": "desk", "include": ["windows"]})).await;
+    let a = s["windows"].as_array().unwrap().iter().find(|w| w["title"] == "HKCUA Lab").unwrap()["area"].clone();
+    assert_eq!((a[0].as_i64().unwrap(), a[1].as_i64().unwrap(), a[2].as_i64().unwrap()), (30, 20, 780), "{a}");
+    let (x, y) = (500, 450);
+    d.ok("desk", json!([{"action": "drag", "from": {"x": x, "y": y}, "to": {"x": x + 90, "y": y + 30}}])).await;
+    d.said("desk", "Dragged 90 30").await;
+    d.ok("desk", json!([{"action": "click", "target": {"x": x, "y": y}, "button": "right"}])).await;
+    d.said("desk", "Right").await;
+    d.ok("desk", json!([{"action": "click", "target": {"x": x, "y": y}}, {"action": "scroll", "dy": 2, "target": {"x": x, "y": y}}])).await;
+    d.said("desk", "Wheel -").await;
+
+    // Pictures.
+    let r = call(&d.c, "computer_screenshot", json!({"computer_id": "desk"})).await.unwrap();
+    let head: Value = serde_json::from_str(&text(&r)).unwrap();
+    println!("{head}");
+    use base64::Engine;
+    let img = base64::engine::general_purpose::STANDARD.decode(&r.content.iter().find_map(|c| c.as_image()).unwrap().data).unwrap();
+    assert!(img.starts_with(&[0xFF, 0xD8]) && img.len() > 5000, "{} bytes", img.len());
+    if let Ok(dir) = std::env::var("HKCUA_PICTURES") {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(PathBuf::from(dir).join("desktop.jpg"), &img).unwrap();
+    }
+    let v = d.tool("computer_screenshot", json!({"computer_id": "desk", "window": "HKCUA Lab"})).await;
+    assert_eq!(v["size"][0], 780, "{v}");
+    let again = d.tool("computer_screenshot", json!({"computer_id": "desk", "window": "HKCUA Lab", "unless": v["hash"]})).await;
+    assert_eq!(again["same"], true, "{again}");
+    let v = d.tool("computer_screenshot", json!({"computer_id": "desk", "region": [10, 10, 100, 50]})).await;
+    assert_eq!(v["area"], json!([10, 10, 100, 50]));
+
+    // Rules about programs.
+    for n in ["cmd", "powershell", "regedit"] {
+        assert_eq!(d.fails("desk", json!([{"action": "open_app", "name": n}])).await.0, "blocked_app");
+    }
+    assert_eq!(d.fails("desk", json!([{"action": "key", "keys": "win+r"}])).await.0, "blocked_app");
+    d.rules(&id, |r| r["blocked_apps"] = json!(["lab.exe"])).await;
+    for a in [
+        json!({"action": "type", "text": "x"}),
+        json!({"action": "click", "target": "Save"}),
+        json!({"action": "click", "target": {"x": x, "y": y}}),
+        json!({"action": "read", "target": "Save"}),
+    ] {
+        assert_eq!(d.fails("desk", json!([a])).await.0, "blocked_app", "{a}");
+    }
+    d.rules(&id, |r| r["blocked_apps"] = json!([])).await;
+    // A command window that somebody else opened is out of reach too.
+    let mut shell = Command::new("cmd").args(["/c", "start", "HKCUA shell", "cmd", "/k", "title HKCUA shell"]).spawn().unwrap();
+    let _ = shell.wait();
+    d.ok("desk", json!([{"action": "wait_for_window", "title": "HKCUA shell", "timeout_ms": 10000}])).await;
+    let (code, why) = d.fails("desk", json!([{"action": "focus_window", "title": "HKCUA shell"}, {"action": "type", "text": "exit"}])).await;
+    assert!(code == "blocked_app", "{code}: {why}");
+    let _ = Command::new("taskkill").args(["/f", "/fi", "WINDOWTITLE eq HKCUA shell*"]).output();
+
+    d.ok("desk", json!([{"action": "close_app", "name": "lab"}])).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn notepad() {
+    let mut d = Desk::new().await;
+    d.pair("desk").await;
+    let v = d
+        .ok("desk", json!([{"action": "open_app", "name": "notepad"}, {"action": "type", "text": "Hello from HKCUA, مرحبا بكم"}, {"action": "wait_for", "element": {"role": "edit"}, "text": "مرحبا بكم"}, {"action": "read", "target": {"role": "edit"}}]))
+        .await;
+    println!("{v}");
+    assert_eq!(v["results"].as_array().unwrap().iter().rev().find(|r| r["action"] == "read").unwrap()["result"], "Hello from HKCUA, مرحبا بكم");
+    assert_eq!(v["state"]["app"], "notepad.exe");
+    d.ok("desk", json!([{"action": "close_app", "name": "notepad", "force": true}])).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn stopping_pausing_and_people() {
+    let mut d = Desk::new().await;
+    let id = d.pair("desk").await;
+    d.open_lab("desk").await;
+    let endless = json!([{"action": "repeat", "times": 100, "steps": [{"action": "type", "text": "x".repeat(2000), "target": {"name": "Notes", "role": "edit"}, "clear": true}]}]);
+
+    // The hotkey stops at once, also in the middle of typing, and only a person lets the work go on.
+    let (mut times, mut after) = (vec![], vec![]);
+    let notes = json!([{"action": "read", "target": {"name": "Notes", "role": "edit"}}]);
+    for _ in 0..5 {
+        let (v, at) = tokio::join!(async { (d.run("desk", endless.clone()).await, now_us()) }, async {
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            tokio::task::spawn_blocking(|| lab("hotkey").trim().parse::<u128>().unwrap()).await.unwrap()
+        });
+        let (v, ended) = v;
+        assert_eq!(v["error"]["code"], "stopped", "{v}");
+        times.push((ended - at) as f64 / 1000.0);
+        d.mood("desk", "stopped").await;
+        assert_eq!(d.fails("desk", json!([{"action": "wait", "ms": 1}])).await.0, "stopped");
+        d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "resume"})).await;
+        d.mood("desk", "ready").await;
+        // Nothing goes on appearing.
+        let mut seen = vec![];
+        for _ in 0..2 {
+            let v = d.ok("desk", notes.clone()).await;
+            seen.push(v["results"][0]["result"].as_str().unwrap().len());
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        after.push(seen[1] as i64 - seen[0] as i64);
+    }
+    println!("BENCH emergency stop, from the key press to the app's answer, ms: {times:.1?}");
+    assert_eq!(after, [0; 5], "letters that appeared later");
+    // No key hangs: a letter after it is a letter.
+    d.ok("desk", json!([{"action": "type", "text": "ab", "target": {"name": "Name", "role": "edit"}, "clear": true}, {"action": "click", "target": "Save"}]))
+        .await;
+    d.said("desk", ": ab").await;
+
+    // The agent waits while a person uses the computer.
+    d.rules(&id, |r| {
+        r["pause_on_user"] = json!(true);
+        r["user_quiet_ms"] = json!(1500);
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(1600)).await;
+    let t = Instant::now();
+    let (v, ()) = tokio::join!(
+        d.ok("desk", json!([{"action": "wait", "ms": 600}, {"action": "click", "target": "Save"}, {"action": "wait_for", "element": {"name": "Saved 2"}}])),
+        async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            tokio::task::spawn_blocking(|| drop(lab("nudge"))).await.unwrap();
+            d.mood("desk", "waiting").await;
+        }
+    );
+    assert!(t.elapsed() > Duration::from_millis(1700), "{:?} {v}", t.elapsed());
+    d.rules(&id, |r| r["pause_on_user"] = json!(false)).await;
+
+    // Pause holds the work, and resume lets it go on.
+    let t = Instant::now();
+    let (v, ()) = tokio::join!(d.ok("desk", json!([{"action": "wait", "ms": 500}, {"action": "click", "target": "Save"}])), async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        d.tool("computer_control", json!({"computer_id": "desk", "action": "pause"})).await;
+        d.mood("desk", "paused").await;
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        d.tool("computer_control", json!({"computer_id": "desk", "action": "resume"})).await;
+    });
+    assert!(t.elapsed() > Duration::from_millis(1000), "{v}");
+    d.said("desk", "Saved 3").await;
+
+    // An app ends its own work, and time limits hold.
+    let (v, _) = tokio::join!(d.run("desk", endless.clone()), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        d.tool("computer_stop", json!({"computer_id": "desk"})).await
+    });
+    assert_eq!(v["error"]["code"], "cancelled", "{v}");
+    let v = d.tool("computer_execute", json!({"computer_id": "desk", "actions": endless, "timeout_secs": 1})).await;
+    assert_eq!(v["error"]["code"], "timeout", "{v}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn connection_comes_back() {
+    let mut d = Desk::new().await;
+    d.pair("desk").await;
+    d.open_lab("desk").await;
+    d.ok("desk", json!([{"action": "click", "target": "Save"}])).await;
+    // The hub ends in the middle of a request.
+    let dir = d.hub.dir.clone();
+    let port = d.hub.port;
+    let hub = d.hub.proc.take();
+    let work = d.c.call_tool(
+        rmcp::model::CallToolRequestParams::new("computer_execute")
+            .with_arguments(args(json!({"computer_id": "desk", "actions": [{"action": "wait", "ms": 1500}, {"action": "click", "target": "Save"}]}))),
+    );
+    let ((), _) = tokio::join!(
+        async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            drop(hub);
+        },
+        tokio::time::timeout(Duration::from_secs(5), work)
+    );
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    d.hub.proc = Some(start(&dir, port));
+    wait_healthy(d.hub.base()).await;
+    let t = Instant::now();
+    eventually("the agent to come back", async || d.one("desk").await["online"] == true).await;
+    println!("BENCH back after a restart of the hub, ms: {}", t.elapsed().as_millis());
+    let key = d.hub.key(json!({"name": "again"})).await;
+    d.c = d.hub.mcp("", &key).await;
+    // The click after the lost connection did not happen, and is not made up for.
+    d.ok("desk", json!([{"action": "click", "target": "Save"}])).await;
+    d.said("desk", "Saved 2").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn two_agents_and_a_certificate_of_the_hub() {
+    let mut d = Desk::new().await;
+    d.pair("one").await;
+    d.pair("two").await;
+    let l = d.tool("computer_list", json!({})).await;
+    assert_eq!(l["computers"].as_array().unwrap().iter().filter(|c| c["online"] == true).count(), 2, "{l}");
+    let t = Instant::now();
+    let wait = json!([{"action": "wait", "ms": 800}]);
+    tokio::join!(d.ok("one", wait.clone()), d.ok("two", wait.clone()));
+    assert!(t.elapsed() < Duration::from_millis(1500), "they work at the same time: {:?}", t.elapsed());
+    // A screen has one mouse, so they take turns here.
+    d.open_lab("one").await;
+    d.ok("two", json!([{"action": "click", "target": "Save"}])).await;
+    d.said("one", "Saved 1").await;
+
+    // A hub with a certificate that Windows does not trust: only with the fingerprint that the dashboard shows.
+    let mut n = d.hub.admin.get("/settings").await["settings"]["network"].clone();
+    let port = free_port();
+    n["port"] = json!(port);
+    n["tls"] = json!("self_signed");
+    let c = d.hub.admin.post("/network/apply", json!({"network": n})).await;
+    let secure = format!("https://127.0.0.1:{port}");
+    wait_healthy(&secure).await;
+    let admin = User { base: secure.clone(), ..d.hub.admin.clone() };
+    admin.post("/network/confirm", json!({"id": c["id"]})).await;
+    let p = admin.post("/computers/pairing", json!({})).await;
+    let (code, print) = (p["code"].as_str().unwrap().to_string(), p["fingerprint"].as_str().unwrap().to_string());
+    let online = async |n: &str| admin.get("/computers").await["computers"].as_array().unwrap().iter().any(|c| c["name"] == n && c["online"] == true);
+    d.start("wrong", &["--tray", "--hub", &secure, "--code", &code, "--name", "wrong", "--fingerprint", &"ab".repeat(32)]);
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!online("wrong").await, "a wrong fingerprint must not connect");
+    d.start("three", &["--tray", "--hub", &secure, "--code", &code, "--name", "three", "--fingerprint", &print]);
+    eventually("the agent to connect over https", async || online("three").await).await;
+}
+
+const PAGE: &str = r#"<!doctype html><title>Shop</title><style>#far{margin-top:3000px}</style>
+<h1>Order</h1><label>Full name <input id=name></label><label>Password <input type=password></label>
+<label><input type=checkbox id=news> Newsletter</label>
+<label>Size <select id=size><option>Small<option>Large</select></label><button onclick="go()">Send order</button><p id=out role=status></p>
+<a href="/two">Second page</a><button id=far onclick="document.title='Far'">Far away</button>
+<script>function go(){out.textContent='Wait';setTimeout(()=>out.textContent=`Thanks ${name_()} ${size.value} ${news.checked}`,400)}function name_(){return document.getElementById('name').value}</script>"#;
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn browsers() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let site = format!("http://{}", l.local_addr().unwrap());
+    let app = axum::Router::new()
+        .route("/", axum::routing::get(|| async { axum::response::Html(PAGE) }))
+        .route("/two", axum::routing::get(|| async { axum::response::Html("<title>Second</title><p>The second page</p>") }));
+    tokio::spawn(async move { axum::serve(l, app).await });
+    let mut d = Desk::new().await;
+    d.pair("desk").await;
+    assert_eq!(d.fails("desk", json!([{"action": "browser_open", "url": "file:///c:/windows/win.ini"}])).await.0, "not_allowed");
+    let mut tried = 0;
+    for b in ["chrome", "edge"] {
+        let v = d.run("desk", json!([{"action": "browser_open", "url": site, "browser": b, "timeout_ms": 60000}])).await;
+        if v["error"]["message"].as_str().is_some_and(|m| m.contains("is not installed")) {
+            println!("{b} is not installed here");
+            continue;
+        }
+        assert_eq!(v["ok"], true, "{b}: {v}");
+        tried += 1;
+        let t = Instant::now();
+        let v = d
+            .ok(
+                "desk",
+                json!([
+                    {"action": "type", "text": "Ada مرحبا", "target": {"name": "Full name"}},
+                    {"action": "toggle", "target": {"name": "Newsletter", "role": "checkbox"}, "on": true},
+                    {"action": "set_value", "target": {"selector": "#size"}, "value": "Large"},
+                    {"action": "click", "target": "Send order"},
+                    {"action": "wait_for", "element": {"name": "Thanks"}},
+                    {"action": "read", "target": {"selector": "#out"}},
+                    {"action": "click", "target": "Far away"},
+                    {"action": "browser_eval", "script": "document.title + ' ' + (1 + 1)"},
+                    {"action": "click", "target": {"name": "Second page", "role": "link"}},
+                    {"action": "wait_for", "url": "/two"},
+                    {"action": "browser_back"},
+                    {"action": "browser_open", "url": format!("{site}/two"), "new_tab": true},
+                    {"action": "browser_tabs"},
+                    {"action": "browser_tab", "tab": "Second", "close": true}
+                ]),
+            )
+            .await;
+        println!("BENCH a form in {b}, 14 actions, ms: {}\n{v}", t.elapsed().as_millis());
+        assert_eq!(v["results"][0]["result"], "Thanks Ada مرحبا Large true", "{v}");
+        assert_eq!(v["results"][1]["result"], "Far 2", "{v}");
+        let s = d.tool("computer_state", json!({"computer_id": "desk", "include": ["browser"]})).await;
+        assert!(s["page"]["elements"].as_str().unwrap().contains("button \"Send order\""), "{s}");
+        // The same page without the protocol, as with a person's own browser: through UI Automation and the mouse.
+        let v = d.tool("computer_execute", json!({"computer_id": "desk", "mode": "native", "actions": [{"action": "click", "target": {"name": "Send order", "role": "button"}, "timeout_ms": 15000}, {"action": "wait_for", "element": {"name": "Thanks"}, "timeout_ms": 8000}]})).await;
+        println!("{b} natively: {v}");
+        assert_eq!(v["ok"], true, "{b}: {v}");
+    }
+    assert!(tried > 0, "no browser to test with");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn live_view_and_manual_control() {
+    let mut d = Desk::new().await;
+    let id = d.pair("desk").await;
+    d.open_lab("desk").await;
+    d.ok("desk", json!([{"action": "window", "op": "move", "title": "HKCUA Lab", "x": 30, "y": 20, "width": 780, "height": 600}])).await;
+    let r = client().post(format!("{}/api/v1/auth/login", d.hub.base())).json(&json!({"username": "admin", "password": PASSWORD})).send().await.unwrap();
+    let who = r.headers().get_all("set-cookie").iter().map(|c| c.to_str().unwrap().split(';').next().unwrap().to_string()).collect::<Vec<_>>().join("; ");
+    let csrf = r.json::<Value>().await.unwrap()["csrf"].clone();
+    let mut r = format!("{}/api/v1/computers/{id}/screen", d.hub.base().replace("http", "ws")).into_client_request().unwrap();
+    r.headers_mut().insert("cookie", who.parse().unwrap());
+    let mut s = tokio_tungstenite::connect_async(r).await.unwrap().0;
+    let order = |v: Value| Message::Text(v.to_string().into());
+    s.send(order(json!({"csrf": csrf}))).await.unwrap();
+    s.send(order(json!({"profile": "ultra_fast"}))).await.unwrap();
+    let mut n = 0usize;
+    let (mut bytes, mut whole, mut capture, mut encode) = (0, 0, vec![], vec![]);
+    let started = Instant::now();
+    let mut manual = false;
+    // Moves the pointer by hand, so that there is something to see.
+    while started.elapsed() < Duration::from_secs(8) {
+        let Ok(Some(Ok(m))) = tokio::time::timeout(Duration::from_millis(500), s.next()).await else { continue };
+        if let Message::Binary(b) = m {
+            let k = u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
+            let head: Value = serde_json::from_slice(&b[4..4 + k]).unwrap();
+            n += 1;
+            bytes += b.len();
+            whole += usize::from(head["whole"] == true);
+            capture.push(head["capture_us"].as_f64().unwrap() / 1000.0);
+            encode.push(head["encode_us"].as_f64().unwrap() / 1000.0);
+            s.send(order(json!({"shown": head["seq"]}))).await.unwrap();
+        }
+        if !manual {
+            s.send(order(json!({"manual": true}))).await.unwrap();
+            manual = true;
+        }
+        s.send(order(json!({"hands": [{"k": "move", "x": 0.2 + 0.4 * (n % 50) as f64 / 50.0, "y": 0.8}]}))).await.unwrap();
+    }
+    capture.sort_by(f64::total_cmp);
+    encode.sort_by(f64::total_cmp);
+    println!(
+        "BENCH live view: {n} pictures in 8 s, {whole} whole, {} KB, capture p50 {:.1} p95 {:.1} ms (0: only the pointer moved), encode p50 {:.1} p95 {:.1} ms",
+        bytes / 1024,
+        capture[n / 2],
+        capture[n * 95 / 100],
+        encode[n / 2],
+        encode[n * 95 / 100]
+    );
+    assert!(n > 20 && whole < n / 2, "{n} pictures, {whole} whole");
+    assert_eq!(d.fails("desk", json!([{"action": "wait", "ms": 1}])).await.0, "manual_control");
+    // A click and a key by hand.
+    let m = d.one("desk").await["info"]["monitors"][0].clone();
+    let (x, y) = ((30.0 + 280.0) / m["width"].as_f64().unwrap(), (20.0 + 82.0) / m["height"].as_f64().unwrap());
+    let b = |down| json!({"k": "button", "x": x, "y": y, "button": "left", "down": down});
+    let k = |c: &str, down| json!({"k": "key", "code": c, "down": down});
+    s.send(order(json!({"hands": [b(true), b(false), k("ShiftLeft", true), k("KeyH", true), k("KeyH", false), k("ShiftLeft", false), k("KeyI", true), k("KeyI", false), {"k": "text", "text": "é"}]}))).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    drop(s);
+    eventually("the work to go on", async || d.run("desk", json!([{"action": "wait", "ms": 1}])).await["ok"] == true).await;
+    let v = d.ok("desk", json!([{"action": "read", "target": {"name": "Name", "role": "edit"}}])).await;
+    assert_eq!(v["results"][0]["result"], "Hié", "{v}");
+}
+
+/// The targets of the specification, measured by the agent itself and by the hub. Nothing is asserted here but that
+/// the work was done: the numbers belong to the computer that they were measured on.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn speed() {
+    let mut d = Desk::new().await;
+    println!("BENCH input of Windows itself, without the agent:\n{}", lab("speed"));
+    let id = d.pair("desk").await;
+    // At rest: no frame, no hooks, nobody watching.
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    let mut rest = vec![];
+    for _ in 0..8 {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let s = d.one("desk").await["status"].clone();
+        rest.push((s["agent_cpu"].as_f64().unwrap(), s["agent_memory"].as_f64().unwrap() / 1048576.0));
+    }
+    let cpu = rest.iter().map(|r| r.0).sum::<f64>() / rest.len() as f64;
+    println!("BENCH idle: processor {cpu:.2} %, memory {:.1} MB", rest.last().unwrap().1);
+
+    d.open_lab("desk").await;
+    let t = Instant::now();
+    for _ in 0..30 {
+        d.ok("desk", json!([{"action": "click", "target": "Save"}])).await;
+    }
+    println!(
+        "BENCH one click for each call, with the network of this computer and the wait for a quiet screen, ms: {:.1}",
+        t.elapsed().as_secs_f64() * 1000.0 / 30.0
+    );
+    let t = Instant::now();
+    for _ in 0..30 {
+        let v = d.tool("computer_execute", json!({"computer_id": "desk", "actions": [{"action": "click", "target": "Save"}], "return_state": "none"})).await;
+        assert_eq!(v["ok"], true, "{v}");
+    }
+    println!("BENCH one click for each call without a state, ms: {:.1}", t.elapsed().as_secs_f64() * 1000.0 / 30.0);
+    let v = d.ok("desk", json!([{"action": "repeat", "times": 100, "steps": [{"action": "click", "target": "Save"}]}])).await;
+    println!("BENCH 100 clicks in one call, ms: {}", v["ms"]);
+    let v = d.ok("desk", json!([{"action": "type", "text": "The quick brown fox. ".repeat(50), "target": {"name": "Notes", "role": "edit"}}])).await;
+    println!("BENCH 1050 characters typed and checked, ms: {}", v["ms"]);
+    for i in 0..30 {
+        // Something changes, so that every picture is a new one.
+        d.tool("computer_execute", json!({"computer_id": "desk", "actions": [{"action": "type", "text": i.to_string(), "target": {"name": "Name", "role": "edit"}}], "return_state": "none"})).await;
+        d.tool("computer_screenshot", json!({"computer_id": "desk"})).await;
+    }
+    println!("BENCH input of Windows itself, beside the agent:\n{}", lab("speed"));
+    let p = d.hub.admin.get(&format!("/computers/{id}/performance")).await;
+    for k in ["latency_ms", "input", "find", "find_cached", "capture", "encode", "execution", "around"] {
+        println!("BENCH {k}: {}", p[k]);
+    }
+    let r = d.tool("computer_execute", json!({"computer_id": "desk", "actions": [{"action": "screenshot"}]})).await;
+    println!("BENCH picture: {}", r["picture"]);
+    let i = d.one("desk").await;
+    println!("BENCH on {} {} with {}", i["info"]["os"], i["info"]["arch"], i["info"]["monitors"][0]);
+    println!("BENCH working: memory {:.1} MB", i["status"]["agent_memory"].as_f64().unwrap() / 1048576.0);
+}

@@ -1,0 +1,74 @@
+import { useApi } from "./api";
+import { mark } from "./i18n";
+
+export type Mood = "ready" | "working" | "waiting" | "paused" | "stopped" | "manual" | "locked";
+export type Permission = "view" | "input" | "apps" | "clipboard" | "browser";
+export type PictureProfile = "ultra_fast" | "balanced" | "high_quality" | "low_bandwidth" | "custom";
+export type Picture = { max_side: number; quality: number; fps: number; adaptive: boolean };
+export type Rules = {
+  permissions: Record<Permission, boolean>;
+  allowed_apps: string[];
+  blocked_apps: string[];
+  allow_shells: boolean;
+  pause_on_user: boolean;
+  user_quiet_ms: number;
+  indicator: boolean;
+  profile: PictureProfile;
+  picture: Picture;
+  approval: "never" | "sensitive" | "always";
+  sensitive: string[];
+};
+export type Monitor = { index: number; name: string; x: number; y: number; width: number; height: number; scale: number; primary: boolean };
+export type Info = { name: string; agent_version: string; os: string; arch: string; user: string; elevated: boolean; monitors: Monitor[]; permissions: Record<Permission, boolean>; hotkey: boolean; updates: boolean };
+export type Status = { mood: Mood; app: string; title: string; cpu: number; memory_used: number; memory_total: number; agent_cpu: number; agent_memory: number; task: string | null };
+export type Computer = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  revoked: boolean;
+  rules: Rules;
+  info: Info;
+  online: boolean;
+  created_by: string;
+  created_at: number;
+  last_seen_at: number | null;
+  status?: Status;
+  latency_ms?: number | null;
+  connected_at?: number;
+  address?: string | null;
+  manual_by?: string | null;
+  newer?: string | null;
+};
+export type Computers = { enabled: boolean; computers: Computer[]; actions: string[]; agent_version: string | null; signed: boolean };
+export type Workflow = { id: string; name: string; description: string; actions: unknown[]; inputs: string[]; created_by: string; updated_at: number; runs: number; last_run_at: number | null };
+
+export const useComputers = () => useApi<Computers>("/computers", { every: 3000 });
+
+export const moods: Record<Mood | "offline" | "off" | "revoked", { label: string; tone: "good" | "neutral" | "warning" | "bad" | "accent"; dot: string }> = {
+  ready: { label: mark("Ready"), tone: "good", dot: "bg-[var(--good-mark)]" },
+  working: { label: mark("AI is working"), tone: "accent", dot: "bg-[var(--series-1)] animate-pulse" },
+  waiting: { label: mark("Somebody is using it"), tone: "warning", dot: "bg-[var(--warning-mark)]" },
+  paused: { label: mark("Paused"), tone: "warning", dot: "bg-[var(--warning-mark)]" },
+  stopped: { label: mark("Emergency stop"), tone: "bad", dot: "bg-[var(--critical-mark)]" },
+  manual: { label: mark("Manual control"), tone: "accent", dot: "bg-[var(--series-1)]" },
+  locked: { label: mark("Locked by Windows"), tone: "warning", dot: "bg-[var(--warning-mark)]" },
+  offline: { label: mark("Offline"), tone: "neutral", dot: "bg-muted-foreground/50" },
+  off: { label: mark("Off"), tone: "neutral", dot: "bg-muted-foreground/50" },
+  revoked: { label: mark("Access taken away"), tone: "bad", dot: "bg-[var(--critical-mark)]" },
+};
+export const moodOf = (c: Computer) => (c.revoked ? "revoked" : !c.enabled ? "off" : !c.online ? "offline" : (c.status?.mood ?? "ready"));
+
+export const permissions: { key: Permission; label: string; hint: string }[] = [
+  { key: "view", label: mark("Look at the screen"), hint: mark("Screenshots, live view, and reading windows and their elements.") },
+  { key: "input", label: mark("Mouse and keyboard"), hint: mark("Clicking, typing, and changing elements. Also manual control from the dashboard.") },
+  { key: "apps", label: mark("Programs"), hint: mark("Starting, closing and moving programs.") },
+  { key: "clipboard", label: mark("Clipboard"), hint: mark("Reading and changing what was copied.") },
+  { key: "browser", label: mark("Chrome and Edge"), hint: mark("Direct control of web pages in a browser window of its own.") },
+];
+export const pictureProfiles: { key: PictureProfile; label: string; hint: string }[] = [
+  { key: "ultra_fast", label: mark("Ultra Fast"), hint: mark("Up to 1280 pixels, 30 pictures a second") },
+  { key: "balanced", label: mark("Balanced"), hint: mark("Up to 1600 pixels, 15 pictures a second") },
+  { key: "high_quality", label: mark("High Quality"), hint: mark("Full size, 15 pictures a second") },
+  { key: "low_bandwidth", label: mark("Low Bandwidth"), hint: mark("Up to 960 pixels, 5 pictures a second") },
+  { key: "custom", label: mark("Custom"), hint: mark("Your own values") },
+];

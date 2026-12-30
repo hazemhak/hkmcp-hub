@@ -602,7 +602,7 @@ async fn edit_tools(c: Ctx, Body(b): Body<EditTools>) -> ApiResult<Response> {
     if b.read_only.is_some() && !c.admin() {
         return Err(ApiError::forbidden("Only administrators confirm tools as read-only"));
     }
-    if b.read_only.is_some() && b.tools.iter().any(|t| crate::native::Manager::of_server(&t.server_id).is_some()) {
+    if b.read_only.is_some() && b.tools.iter().any(|t| crate::native::Manager::built_in(&t.server_id)) {
         return Err(ApiError::bad("The hub knows itself which tools of its own managers only read"));
     }
     let mut tx = crate::db::write(&c.hub.db).await?;

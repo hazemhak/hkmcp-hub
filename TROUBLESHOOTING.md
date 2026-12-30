@@ -70,6 +70,17 @@ Messages when connecting: [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md#if-it-does-n
 | A terminal ended by itself | Turn on *Keep running in the background* before you close the browser. A restart of the hub ends every terminal |
 | A terminal is slow behind a reverse proxy | Let the proxy pass on WebSockets. See [CONFIGURATION.md](CONFIGURATION.md#https) |
 
+## Computers with the agent HKCUA
+
+| | |
+|---|---|
+| The agent does not connect | The hub address must start with `https://`, and be the one in **Add a computer**. Behind a reverse proxy, WebSockets have to be passed on: see [CONFIGURATION.md](CONFIGURATION.md#https) |
+| "The code is not valid" | Codes work once and for 10 minutes. Make a new one |
+| *Locked by Windows* | Somebody has to be signed in with the screen unlocked. Closing a Remote Desktop window locks it |
+| *Emergency stop* does not go away | On purpose: a person has to press **Resume** in the dashboard or **Continue** in the menu of the icon next to the clock |
+| Apps wait again and again | Somebody uses the mouse or keyboard. Turn the waiting off under **Permissions**, *At the computer* |
+| A program cannot be controlled | It runs as administrator, or it is on the list of blocked programs. The error in **Activity History** says which |
+
 ## Tailscale and Cloudflare Tunnel
 
 | Sign | What to do |

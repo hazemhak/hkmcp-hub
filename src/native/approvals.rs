@@ -24,8 +24,18 @@ pub fn fingerprint(op: &Op, args: &Map<String, Value>, targets: &[Arc<Target>], 
     crypto::sha256_hex(canonical(&json!([op.name, args, t, who.client_id, who.user_id, bind])))
 }
 
+/// What a person is asked about.
+pub struct Ask<'a> {
+    pub manager: &'a str,
+    pub op: &'a str,
+    pub target: String,
+    pub risk: &'a str,
+    pub params: &'a Map<String, Value>,
+    /// Covers everything that must be the same when the approval is used.
+    pub hash: String,
+}
+
 impl Native {
-    /// Waits for an administrator's decision about exactly this request. Returns who approved it.
     pub async fn approval(
         &self,
         who: &Caller,
@@ -35,8 +45,22 @@ impl Native {
         bind: &str,
         ct: &CancellationToken,
     ) -> Result<String, Fail> {
-        let s = self.settings.load().native.clone();
+        let names: Vec<&str> = targets.iter().map(|t| t.name.as_str()).collect();
+        let sudo = args.get("sudo") == Some(&Value::Bool(true));
+        let risk = if sudo { json!("high") } else { json!(op.risk) };
         let hash = fingerprint(op, args, targets, who, bind);
+        self.ask(
+            who,
+            Ask { manager: op.manager.as_str(), op: op.name, target: names.join(", "), risk: risk.as_str().unwrap_or("high"), params: args, hash },
+            ct,
+        )
+        .await
+    }
+
+    /// Waits for an administrator's decision about exactly this request. Returns who approved it.
+    pub async fn ask(&self, who: &Caller, a: Ask<'_>, ct: &CancellationToken) -> Result<String, Fail> {
+        let s = self.settings.load().native.clone();
+        let hash = a.hash;
         let db = |e: sqlx::Error| Fail::internal(e);
         let until = tokio::time::Instant::now() + Duration::from_secs(s.approval_wait_secs);
         let mut news = self.decided.subscribe();
@@ -87,27 +111,25 @@ impl Native {
                         return Err(Fail::new("too_many_approvals", "Too many requests of this client are waiting for approval already."));
                     }
                     let (i, e) = (crypto::new_id(), now + s.approval_minutes as i64 * 60_000);
-                    let sealed = self.key.seal(&format!("approval:{i}"), &serde_json::to_vec(args).unwrap_or_default()).map_err(Fail::internal)?;
-                    let names: Vec<&str> = targets.iter().map(|t| t.name.as_str()).collect();
-                    let sudo = args.get("sudo") == Some(&Value::Bool(true));
+                    let sealed = self.key.seal(&format!("approval:{i}"), &serde_json::to_vec(a.params).unwrap_or_default()).map_err(Fail::internal)?;
                     sqlx::query(
                         "INSERT INTO native_approvals(id,created_at,expires_at,manager,target,op,user,client,risk,params,hash) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                     )
                     .bind(&i)
                     .bind(now)
                     .bind(e)
-                    .bind(op.manager.as_str())
-                    .bind(names.join(", "))
-                    .bind(op.name)
+                    .bind(a.manager)
+                    .bind(&a.target)
+                    .bind(a.op)
                     .bind(&who.user)
                     .bind(&who.client)
-                    .bind(if sudo { json!("high") } else { json!(op.risk) }.as_str())
+                    .bind(a.risk)
                     .bind(sealed)
                     .bind(&hash)
                     .execute(&self.db)
                     .await
                     .map_err(db)?;
-                    tracing::info!(target: "native", "{} asks for approval: {} on {}", who.client, op.name, names.join(", "));
+                    tracing::info!(target: "native", "{} asks for approval: {} on {}", who.client, a.op, a.target);
                     self.changed();
                     id = Some((i, e));
                 }

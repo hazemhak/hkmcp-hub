@@ -86,7 +86,7 @@ async fn overview(c: Ctx) -> ApiResult<Json<Value>> {
     let t = h.gateway.table.load_full();
     let mut states = std::collections::BTreeMap::from([("online", 0), ("sleeping", 0), ("connecting", 0), ("error", 0), ("disabled", 0)]);
     let (mut tools, mut tools_on) = (0, 0);
-    let own = |e: &&std::sync::Arc<crate::gateway::ServerEntry>| crate::native::Manager::of_server(&e.up.def.id).is_none();
+    let own = |e: &&std::sync::Arc<crate::gateway::ServerEntry>| !crate::native::Manager::built_in(&e.up.def.id);
     for e in t.servers.values().filter(own) {
         let k = match e.up.status.load().state {
             Up::Online => "online",
@@ -234,7 +234,7 @@ async fn connections(c: Ctx) -> Json<Value> {
         .load()
         .servers
         .values()
-        .filter(|e| !e.up.connections().is_empty() && crate::native::Manager::of_server(&e.up.def.id).is_none())
+        .filter(|e| !e.up.connections().is_empty() && !crate::native::Manager::built_in(&e.up.def.id))
         .map(|e| json!({"server_id": e.up.def.id, "server": e.up.def.name, "connections": e.up.connections().len()}))
         .collect();
     Json(json!({"sessions": v, "listeners": listeners, "upstream": up}))
@@ -284,7 +284,7 @@ async fn search(c: Ctx, Query(Q { q }): Query<Q>) -> ApiResult<Json<Value>> {
     let has = |s: &str| s.to_lowercase().contains(&q);
     let mut out = vec![];
     let t = c.hub.gateway.table.load_full();
-    let shown = |e: &&std::sync::Arc<crate::gateway::ServerEntry>| crate::native::Manager::of_server(&e.up.def.id).is_none();
+    let shown = |e: &&std::sync::Arc<crate::gateway::ServerEntry>| !crate::native::Manager::built_in(&e.up.def.id);
     for e in t.servers.values().filter(shown).filter(|e| has(&e.up.def.name) || has(&e.up.def.slug)).take(6) {
         out.push(json!({"kind": "server", "title": e.up.def.name, "detail": e.up.def.slug, "id": e.up.def.id}));
     }
@@ -609,7 +609,7 @@ async fn export_config(c: Ctx) -> ApiResult<Json<Value>> {
     let h = &c.hub;
     let mut servers = vec![];
     // The managers' servers and credentials are not part of this file; an encrypted backup holds them.
-    for d in h.gateway.load_defs().await?.into_iter().filter(|d| crate::native::Manager::of_server(&d.id).is_none()) {
+    for d in h.gateway.load_defs().await?.into_iter().filter(|d| !crate::native::Manager::built_in(&d.id)) {
         servers.push(json!({
             "id": d.id, "slug": d.slug, "name": d.name, "kind": d.kind, "enabled": d.enabled, "config": d.config,
             "missing_secrets": {"env": d.secrets.env.keys().collect::<Vec<_>>(), "headers": d.secrets.headers.keys().collect::<Vec<_>>(), "variables": d.secrets.variables.keys().collect::<Vec<_>>()},
@@ -661,7 +661,7 @@ async fn import_config(c: Ctx, Body(b): Body<ImportConfig>) -> ApiResult<Respons
     let mut plan = vec![];
     // Endpoints may offer the hub's own managers, which every hub has under the same id.
     let mut ids: std::collections::HashMap<String, String> =
-        crate::native::Manager::ALL.iter().map(|m| (m.server_id().to_string(), m.server_id().to_string())).collect();
+        crate::native::Manager::ALL.iter().map(|m| m.server_id()).chain([crate::computer::SERVER_ID]).map(|id| (id.to_string(), id.to_string())).collect();
     for s in d["servers"].as_array().into_iter().flatten() {
         let name = s["name"].as_str().unwrap_or("").to_string();
         let slug = s["slug"].as_str().unwrap_or("").to_string();
