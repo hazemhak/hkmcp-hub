@@ -15,7 +15,7 @@ Two pages under *Secure Access* in the menu. Both give the hub a secure `https:/
 
 - **Ubuntu, with the `.deb` package:** install, control, update and uninstall both programs.
 - **Other Linux systems with the install script:** install Tailscale or cloudflared yourself. The hub controls them, but cannot update or remove what is not a package.
-- **Docker, Windows, macOS:** the pages show the maker's instructions. Nothing can be controlled from there.
+- **Docker, Windows, macOS:** the pages only explain what to do and link the maker's instructions. See [below](#docker-windows-and-macos).
 
 An update from the dashboard replaces only the hub's program. If the page says that a part of the hub is missing, install the `.deb` package of the same version once. Your data stays.
 
@@ -53,6 +53,14 @@ For the key, an [OAuth client](https://login.tailscale.com/admin/settings/oauth)
 **I already have a tunnel** takes the command that Cloudflare shows for a new connector. You then change its addresses at Cloudflare. A tunnel that you installed on the server by hand is left alone.
 
 Cloudflare ends a request after about two minutes without an answer.
+
+## Docker, Windows and macOS
+
+Here you use Tailscale or cloudflared without the hub's help, on the computer itself and not in the container:
+
+1. Install Tailscale and sign in. Then, in a terminal of that computer, `tailscale serve --bg 8030` gives the hub an `https` address for your own devices, and `tailscale funnel --bg 8030` one for everyone. With Cloudflare, let the tunnel lead to `http://localhost:8030`.
+2. In the hub, open **Settings**, **Network** and enter the address as **Public address**.
+3. Under **Reverse proxies to trust** enter `127.0.0.1/32` and `::1/128`. In Docker they usually come from the gateway of the container's network instead. `docker network inspect` shows its address. Without this step the hub cannot tell visitors apart, and its list of allowed addresses does not work for them.
 
 ## Good to know
 

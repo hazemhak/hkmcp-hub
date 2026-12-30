@@ -1,6 +1,6 @@
 [package]
 name = "hkmcp-hub"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2024"
 rust-version = "1.94"
 description = "HKMCP Hub: self-hosted MCP gateway and management platform"

@@ -66,11 +66,9 @@ The end of the output shows the address for the first setup, with a setup code i
 
 If you use the Ubuntu firewall, allow the port for your network: `sudo ufw allow 8030/tcp`.
 
-Version 0.10.0 is for these systems only. The links for the others below lead to version 0.8.0.
-
 ### Windows
 
-1. Download [HKMCP-Hub-Windows-x64.msi](https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0/HKMCP-Hub-Windows-x64.msi) and open it.
+1. Download [HKMCP-Hub-Windows-x64.msi](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it.
 2. The file is not signed with a commercial certificate, so Windows may show a SmartScreen warning. Choose **More info**, then **Run anyway**.
 3. In the Start menu, right-click **HKMCP Hub** and choose **Run as administrator**. This is only needed for the first setup, because only administrators may read the setup code.
 
@@ -85,8 +83,8 @@ New-NetFirewallRule -DisplayName "HKMCP Hub" -Direction Inbound -Protocol TCP -L
 In the Terminal app:
 
 ```
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0/install.sh
-sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
 ```
 
 The script downloads the program, checks it, and installs it as a background service that starts with the Mac. The end of
@@ -98,8 +96,8 @@ The program is not signed with an Apple developer certificate. The script takes 
 ### Other Linux systems
 
 ```
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0/install.sh
-sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
 ```
 
 It works like the package, on Intel, AMD and 64-bit ARM. Alpine Linux and systems without systemd need [Docker](#docker).
@@ -110,7 +108,7 @@ The image is for Intel, AMD and 64-bit ARM.
 
 ```
 mkdir hkmcp-hub && cd hkmcp-hub
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0/docker-compose.yml
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/docker-compose.yml
 docker compose up -d
 docker compose logs hkmcp-hub
 ```
@@ -173,7 +171,7 @@ Your data stays in every case. Before a new version changes the database, the hu
 | Installed with | How to update |
 |---|---|
 | Ubuntu, Debian, Raspberry Pi | Run the two [install commands](#ubuntu-debian-and-raspberry-pi) again. Delete the old file first, or `wget` saves the new one under another name |
-| Windows | Download the new [`.msi`](https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0/HKMCP-Hub-Windows-x64.msi) and open it |
+| Windows | Download the new [`.msi`](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it |
 | macOS, other Linux | Run the two install commands again |
 | Docker | In the `hkmcp-hub` folder: `docker compose pull`, then `docker compose up -d` |
 

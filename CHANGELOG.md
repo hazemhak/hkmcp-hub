@@ -1,8 +1,16 @@
 # Changes
 
-## Not released yet
+## 0.10.1
 
-- Turning on SSH Manager or Windows Manager: an app that connected at that very moment could see no tools
+For every system: Windows, macOS, Ubuntu, Debian, Raspberry Pi OS, other Linux systems and Docker. On Windows, macOS, other Linux and Docker this is the first version after 0.8.0, so there it also brings what is new in [0.9.0](#090) and [0.10.0](#0100):
+
+- **Terminals** on your SSH servers, on every system
+- **Tailscale and Cloudflare Tunnel** pages. They install and control the programs on Ubuntu. On other Linux systems they control what you installed yourself. On Windows, macOS and in Docker they only explain the steps, which are also in [docs/SECURE-ACCESS.md](docs/SECURE-ACCESS.md#docker-windows-and-macos)
+
+New since 0.10.0:
+
+- On Windows, macOS and in Docker the two pages say what to do there, instead of saying that the program is not installed
+- Fixed: an app that connected at the very moment you turned on SSH Manager or Windows Manager could see no tools
 
 ## 0.10.0
 

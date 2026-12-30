@@ -140,13 +140,17 @@ function UndoBar({ undo }: { undo: Undo }) {
 export function InstallCard({ d, program, guide, children }: { d: Common; program: Program; guide: string; children: ReactNode }) {
   const { run, busy } = useAction();
   const name = names[program];
+  // There the hub cannot see whether the program is installed.
+  const blind = d.unsupported === "docker" || d.unsupported === "system";
   return (
     <Card>
-      <CardHeader title={t("{name} is not installed", { name })} />
+      <CardHeader title={blind ? t("Use {name} with this hub", { name }) : t("{name} is not installed", { name })} />
       <div className="space-y-4 p-4 text-sm">
         <div className="max-w-[70ch] space-y-2 text-muted-foreground">{children}</div>
         {d.unsupported === "docker" ? (
-          <Notice>{t("The hub runs in Docker, so it cannot install programs on the server. Install {name} on the server itself.", { name })}</Notice>
+          <Notice>{t("The hub runs in Docker, so this page cannot control {name}. Install it on the server itself and use its own settings. Then enter the https address that leads to the hub under Settings, Network, as the public address.", { name })}</Notice>
+        ) : d.unsupported === "system" ? (
+          <Notice>{t("This page can control {name} on Linux only. On this computer, install it yourself and use its own settings. Then enter the https address that leads to the hub under Settings, Network, as the public address.", { name })}</Notice>
         ) : d.unsupported ? (
           <Notice>{t("The hub can install {name} on Ubuntu only. On this computer, install it yourself.", { name })}</Notice>
         ) : (
