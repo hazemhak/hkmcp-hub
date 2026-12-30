@@ -96,6 +96,9 @@ enum Cmd {
     ResetNetwork,
     /// Set a new password for a user and turn off their two-factor sign-in
     ResetPassword { username: String },
+    /// The part of Secure Access that needs system rights. Started by systemd
+    #[command(hide = true)]
+    AccessHelper,
     /// Exit successfully when the hub answers. Used by Docker
     Healthcheck,
 }
@@ -426,6 +429,12 @@ fn real_main() -> Result<ExitCode> {
             })?;
             service::own_data_dir(&dir);
             println!("Password changed. Two-factor sign-in is off for {username}.");
+        }
+        Cmd::AccessHelper => {
+            #[cfg(target_os = "linux")]
+            rt.block_on(hkmcp_hub::access::helper::run(&dir))?;
+            #[cfg(not(target_os = "linux"))]
+            bail!("this service exists on Linux only");
         }
         Cmd::Healthcheck => {
             rt.block_on(async { health(&local_url(&dir).await?).await })?;

@@ -1,0 +1,10 @@
+[Unit]
+# hkmcp-hub.service starts it.
+Description=Requests of HKMCP Hub to install and control Tailscale and Cloudflare Tunnel
+
+[Socket]
+ListenStream=/run/hkmcp-hub-access.sock
+# Only the hub's user can connect. The service also asks for a key that the MCP servers of that user cannot read.
+SocketGroup=hkmcp
+SocketMode=0660
+RemoveOnStop=yes

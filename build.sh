@@ -32,7 +32,7 @@ deb() { # deb <architecture> <program>
   local root
   root="$(mktemp -d)"
   install -Dm755 "$2" "$root/usr/bin/hkmcp-hub"
-  for f in hkmcp-hub.service hkmcp-hub-update.service hkmcp-hub-update.path; do
+  for f in hkmcp-hub.service hkmcp-hub-update.service hkmcp-hub-update.path hkmcp-hub-access.service hkmcp-hub-access.socket; do
     install -Dm644 "packaging/$f" "$root/usr/lib/systemd/system/$f"
   done
   install -Dm644 LICENSE "$root/usr/share/doc/hkmcp-hub/copyright"

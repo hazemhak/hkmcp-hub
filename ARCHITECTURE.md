@@ -36,6 +36,7 @@ No AI model and no workflow takes part.
 | `src/api/` | The management API |
 | `src/library.json` | The Services Library. Edit it to add a service; a test checks that entries are complete |
 | `src/settings.rs` | All settings with checks and history |
+| `src/access/` | Tailscale and Cloudflare Tunnel. `helper.rs` is the root half with its fixed list of actions (`Op`), started by `hkmcp-hub-access.socket`. `tailscale.rs` and `cloudflare.rs` read the state and talk to the providers |
 | `src/backup.rs`, `src/update.rs` | Encrypted backups, restore, signed updates. On Linux the root half of an update is `update::helper` |
 | `src/service/` | systemd, launchd and Windows Service |
 | `migrations/` | Database changes, applied at start after a copy is saved |

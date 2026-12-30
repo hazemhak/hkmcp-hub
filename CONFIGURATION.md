@@ -24,6 +24,7 @@ Everything is set in the dashboard under **Settings**. Changes apply at once, wi
 ### HTTPS
 
 - **At home:** choose *self-signed*. Browsers warn until you trust the certificate, and most MCP clients refuse it.
+- **Without a reverse proxy:** the pages *Tailscale* and *Cloudflare Tunnel* set up an https address for you. See [docs/SECURE-ACCESS.md](docs/SECURE-ACCESS.md).
 - **With a domain:** put a reverse proxy in front, which also gets a certificate for you. With Caddy:
 
 ```

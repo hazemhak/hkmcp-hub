@@ -22,6 +22,11 @@ name = "mock-mcp"
 path = "tests/support/mock_mcp.rs"
 required-features = ["test-tools"]
 
+[[bin]]
+name = "mock-access"
+path = "tests/support/mock_access.rs"
+required-features = ["test-tools"]
+
 [features]
 default = []
 # Builds the mock MCP server. Never shipped in releases.
@@ -135,6 +140,9 @@ name = "native"
 required-features = ["test-tools"]
 [[test]]
 name = "windows"
+required-features = ["test-tools"]
+[[test]]
+name = "access"
 required-features = ["test-tools"]
 [[test]]
 name = "bench"

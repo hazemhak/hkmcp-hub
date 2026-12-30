@@ -1,5 +1,5 @@
 import {
-  Activity, AppWindow, Archive, Blocks, Cable, ChartNoAxesCombined, ChevronDown, CircleArrowUp, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, PanelLeft,
+  Activity, AppWindow, Archive, Blocks, Cable, ChartNoAxesCombined, ChevronDown, CircleArrowUp, Cloud, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, Network, PanelLeft,
   Route as RouteIcon, ScrollText, Search, ServerCog, Settings, SquareTerminal, Store, Sun, SunMoon, UserRound, Users, Wrench,
 } from "lucide-react";
 import { Dialog as D } from "radix-ui";
@@ -21,6 +21,13 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 type Item = { to: string; label: string; icon: LucideIcon; role?: Role };
 export const pages: { title: string | null; folds?: boolean; items: Item[] }[] = [
   { title: null, items: [{ to: "/", label: mark("Overview"), icon: LayoutDashboard }] },
+  {
+    title: mark("Secure Access"),
+    items: [
+      { to: "/tailscale", label: "Tailscale", icon: Network, role: "admin" },
+      { to: "/cloudflare", label: mark("Cloudflare Tunnel"), icon: Cloud, role: "admin" },
+    ],
+  },
   {
     title: mark("Servers"),
     items: [

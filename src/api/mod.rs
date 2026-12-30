@@ -2,6 +2,7 @@
 //!
 //! Each route is registered together with the role it needs and its documentation, so the guard
 //! and `openapi.json` cannot drift apart from the routes.
+mod access;
 mod account;
 mod groups;
 pub(crate) mod library;
@@ -247,6 +248,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     library::routes(&mut a);
     native::routes(&mut a);
     terminal::routes(&mut a);
+    access::routes(&mut a);
     system::routes(&mut a);
     a.tag = "system";
     a.get("/openapi.json", OPEN, "This document", openapi);

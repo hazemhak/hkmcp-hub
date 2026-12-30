@@ -1,6 +1,6 @@
 import { allowMock, call, expect, mock, signIn, test } from "./hub";
 
-const pages = ["/", "/marketplace", "/marketplace?tab=sources", "/library", "/servers", "/installed", "/updates", "/tools", "/playground", "/endpoints", "/keys", "/users", "/connections", "/analytics", "/logs", "/logs?tab=requests", "/logs?tab=audit", "/backups", "/system", "/account",
+const pages = ["/", "/tailscale", "/cloudflare", "/marketplace", "/marketplace?tab=sources", "/library", "/servers", "/installed", "/updates", "/tools", "/playground", "/endpoints", "/keys", "/users", "/connections", "/analytics", "/logs", "/logs?tab=requests", "/logs?tab=audit", "/backups", "/system", "/account",
   ...["general", "network", "security", "gateway", "marketplace", "logs", "backup", "updates", "history"].map((t) => `/settings?tab=${t}`)];
 
 /** Opens every page in every look. Set SHOTS=folder to keep pictures. */

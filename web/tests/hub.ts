@@ -21,12 +21,12 @@ export class Hub {
   dir = mkdtempSync(join(tmpdir(), "hkmcp-ui-"));
   proc?: ChildProcess;
   csrf = "";
-  constructor(public port: number) {}
+  constructor(public port: number, public env: Record<string, string> = {}) {}
   get url() {
     return `http://127.0.0.1:${this.port}`;
   }
   async start() {
-    this.proc = spawn(join(bin, process.platform === "win32" ? "hkmcp-hub.exe" : "hkmcp-hub"), ["--data-dir", this.dir, "run"], { env: { ...process.env, HKMCP_BIND: "127.0.0.1", HKMCP_PORT: String(this.port) }, stdio: "ignore" });
+    this.proc = spawn(join(bin, process.platform === "win32" ? "hkmcp-hub.exe" : "hkmcp-hub"), ["--data-dir", this.dir, "run"], { env: { ...process.env, HKMCP_BIND: "127.0.0.1", HKMCP_PORT: String(this.port), ...this.env }, stdio: "ignore" });
     await expect.poll(() => fetch(`${this.url}/health`).then((r) => r.ok, () => false), { timeout: 15_000 }).toBe(true);
   }
   get token() {

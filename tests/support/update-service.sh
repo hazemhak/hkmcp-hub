@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 work="$1" now="$2" good="$3" bad="$4" box="$5"
 root="$work/deb"
 install -Dm755 "$work/bin/$now" "$root/usr/bin/hkmcp-hub"
-for f in hkmcp-hub.service hkmcp-hub-update.service hkmcp-hub-update.path; do install -Dm644 "packaging/$f" "$root/usr/lib/systemd/system/$f"; done
+for f in hkmcp-hub.service hkmcp-hub-update.service hkmcp-hub-update.path hkmcp-hub-access.service hkmcp-hub-access.socket; do install -Dm644 "packaging/$f" "$root/usr/lib/systemd/system/$f"; done
 mkdir -p "$root/DEBIAN" "$work/github"
 sed -e "s/@VERSION@/$now/" -e "s/@ARCH@/$(dpkg --print-architecture)/" -e "s/@SIZE@/1/" packaging/debian/control >"$root/DEBIAN/control"
 install -m755 packaging/debian/{postinst,prerm,postrm} "$root/DEBIAN/"
@@ -93,4 +93,4 @@ for _ in $(seq 90); do [[ "$(failure 2>/dev/null || true)" == *"is back"* ]] && 
 [ -z "$(in_box find /var/lib/hkmcp-hub -user root)" ] || fail "files of root in the data folder"
 echo "S5. Removing the package leaves nothing behind"
 in_box dpkg --purge hkmcp-hub >/dev/null 2>&1
-in_box sh -c '[ ! -e /usr/bin/hkmcp-hub ] && [ ! -e /usr/bin/hkmcp-hub.old ] && [ ! -e /var/lib/hkmcp-hub ] && ! systemctl is-active -q hkmcp-hub-update.path' || fail "something is left"
+in_box sh -c '[ ! -e /usr/bin/hkmcp-hub ] && [ ! -e /usr/bin/hkmcp-hub.old ] && [ ! -e /var/lib/hkmcp-hub ] && ! systemctl is-active -q hkmcp-hub-update.path && ! systemctl is-active -q hkmcp-hub-access.socket' || fail "something is left"

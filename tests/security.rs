@@ -416,7 +416,7 @@ async fn servers_cannot_read_the_hubs_files() {
     assert!(read("/etc/passwd".into()).await.starts_with("read "), "the rest of the system stays usable");
     std::fs::write(hub.dir.join("servers/other/theirs.txt"), "theirs").unwrap();
     let pid = hub.proc.as_ref().unwrap().0.id();
-    for p in ["master.key", "hub.db", "hub.db-wal", "servers/other/theirs.txt", "test-output.txt", "servers/mock/../../master.key"] {
+    for p in ["master.key", "access.key", "hub.db", "hub.db-wal", "servers/other/theirs.txt", "test-output.txt", "servers/mock/../../master.key"] {
         assert!(hub.dir.join(p).exists(), "{p}");
         let r = read(format!("{dir}/{p}")).await;
         assert!(r.starts_with("refused"), "{p}: {r}");

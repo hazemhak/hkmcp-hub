@@ -8,6 +8,9 @@ const UNIT: &str = include_str!("../../packaging/hkmcp-hub.service");
 const UPDATE_UNIT: &str = include_str!("../../packaging/hkmcp-hub-update.service");
 const UPDATE_PATH: &str = include_str!("../../packaging/hkmcp-hub-update.path");
 const UPDATE_NAME: &str = "hkmcp-hub-update.path";
+const ACCESS_UNIT: &str = include_str!("../../packaging/hkmcp-hub-access.service");
+const ACCESS_SOCKET: &str = include_str!("../../packaging/hkmcp-hub-access.socket");
+const ACCESS_NAME: &str = "hkmcp-hub-access.socket";
 const UNIT_DIR: &str = "/etc/systemd/system";
 const UNIT_PATH: &str = "/etc/systemd/system/hkmcp-hub.service";
 const PACKAGED_UNIT: &str = "/usr/lib/systemd/system/hkmcp-hub.service";
@@ -65,6 +68,8 @@ pub fn install() -> Result<()> {
     std::fs::write(UNIT_PATH, UNIT.replace("/usr/bin/hkmcp-hub", BIN))?;
     std::fs::write(format!("{UNIT_DIR}/hkmcp-hub-update.service"), UPDATE_UNIT.replace("/usr/bin/hkmcp-hub", BIN))?;
     std::fs::write(format!("{UNIT_DIR}/{UPDATE_NAME}"), UPDATE_PATH)?;
+    std::fs::write(format!("{UNIT_DIR}/hkmcp-hub-access.service"), ACCESS_UNIT.replace("/usr/bin/hkmcp-hub", BIN))?;
+    std::fs::write(format!("{UNIT_DIR}/{ACCESS_NAME}"), ACCESS_SOCKET)?;
     run("systemctl", &["daemon-reload"])?;
     run("systemctl", &["enable", NAME])?;
     run("systemctl", &["restart", NAME])?;
@@ -93,9 +98,18 @@ pub fn uninstall(purge: bool) -> Result<()> {
     }
     if Path::new(UNIT_PATH).exists() {
         let _ = run("systemctl", &["disable", "--now", NAME]);
-        let _ = run("systemctl", &["stop", UPDATE_NAME]);
+        let _ = run("systemctl", &["stop", UPDATE_NAME, ACCESS_NAME, "hkmcp-hub-access.service"]);
+        // The tunnel made in the dashboard leads to the hub. Tailscale itself stays as it is.
+        let tunnel = format!("{UNIT_DIR}/{}", crate::access::TUNNEL_UNIT);
+        if Path::new(&tunnel).exists() {
+            let _ = run("systemctl", &["disable", "--now", crate::access::TUNNEL_UNIT]);
+            if purge {
+                let _ = std::fs::remove_file(&tunnel);
+                let _ = std::fs::remove_file("/etc/hkmcp-hub-tunnel.token");
+            }
+        }
         std::fs::remove_file(UNIT_PATH)?;
-        for f in ["hkmcp-hub-update.service", UPDATE_NAME] {
+        for f in ["hkmcp-hub-update.service", UPDATE_NAME, "hkmcp-hub-access.service", ACCESS_NAME] {
             let _ = std::fs::remove_file(format!("{UNIT_DIR}/{f}"));
         }
         let _ = run("systemctl", &["daemon-reload"]);
