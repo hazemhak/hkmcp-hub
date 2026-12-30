@@ -16,6 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-pip \
 WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY src/ src/
+COPY protocol/ protocol/
+COPY agent/ agent/
+# Holds the computer use agent in releases. A plain checkout has only a note there.
+COPY agent-dist/ agent-dist/
 COPY migrations/ migrations/
 COPY packaging/ packaging/
 COPY tests/ tests/

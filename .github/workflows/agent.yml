@@ -1,4 +1,5 @@
 # The computer use agent: builds it, tests it on real Windows desktops, and makes its files.
+# "Release files" uses it too, because the hub contains those files.
 name: Computer use agent
 on:
   push:
@@ -8,10 +9,16 @@ on:
     branches: [main]
     paths: [agent/**, protocol/**, src/computer/**, tests/agent.rs, .github/workflows/agent.yml]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      sign:
+        description: Sign the program when the repository has a key
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: agent-${{ github.head_ref || github.ref_name }}
+  group: agent-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
   build:
@@ -32,7 +39,9 @@ jobs:
       - run: cargo test --locked -p hkcua -p hkcua-protocol -- --nocapture
       - name: The program, as it is released
         run: cargo build --release --locked -p hkcua --bins --example lab
-        env: { RUSTFLAGS: -C target-feature=+crt-static }
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+          HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
       # The dashboard is not part of this test.
       - name: The hub and the test
         run: |
@@ -47,8 +56,28 @@ jobs:
         shell: bash
       - uses: actions/upload-artifact@v4
         with: { name: agent-tests, path: tests-out, retention-days: 3 }
-  desktop:
+  package:
     needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent-tests, path: tests-out }
+      - run: sudo apt-get update && sudo apt-get install -y nsis zip minisign
+      - env:
+          MINISIGN_KEY: ${{ inputs.sign && secrets.MINISIGN_KEY || '' }}
+          MINISIGN_PASSWORD: ${{ inputs.sign && secrets.MINISIGN_PASSWORD || '' }}
+        run: |
+          if [ -n "$MINISIGN_KEY" ]; then
+            umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key" && umask 022
+            export MINISIGN_KEY_FILE="$RUNNER_TEMP/key"
+          fi
+          packaging/agent.sh tests-out/HKCUA.exe agent-dist
+          rm -f "$RUNNER_TEMP/key"
+      - uses: actions/upload-artifact@v4
+        with: { name: agent, path: agent-dist }
+  desktop:
+    needs: package
     strategy:
       fail-fast: false
       matrix:
@@ -58,7 +87,13 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with: { name: agent-tests, path: tests-out }
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: agent-dist }
+      - name: Install, upgrade and remove it
+        shell: pwsh
+        run: agent/installer/test-install.ps1 agent-dist
       - name: Test on this desktop
+        if: always()
         shell: pwsh
         run: |
           # The test looks for the hub where it was built.

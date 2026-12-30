@@ -23,7 +23,13 @@ env:
   # The public half of the signing key. Hubs built without it cannot update themselves.
   HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
 jobs:
+  # The hub contains the files of the computer use agent, so they come first.
+  agent:
+    uses: ./.github/workflows/agent.yml
+    with: { sign: true }
+    secrets: inherit
   windows-program:
+    needs: agent
     if: inputs.systems == 'all'
     runs-on: windows-2022
     env:
@@ -31,6 +37,8 @@ jobs:
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: agent-dist }
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: npm ci && npm run build
@@ -44,11 +52,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows-program, path: target/release/hkmcp-hub.exe }
   macos-program:
+    needs: agent
     if: inputs.systems == 'all'
     # Builds for both chips. GitHub often has no free Mac with an Apple chip.
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: agent-dist }
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: |
@@ -58,12 +69,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: macos-program, path: dist/HKMCP-Hub-macOS }
   build:
-    needs: [windows-program, macos-program]
+    needs: [agent, windows-program, macos-program]
     # Skipped jobs must not skip the ones after them.
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: agent-dist }
       - if: inputs.systems == 'all'
         uses: actions/download-artifact@v5
         with: { name: windows-program, path: windows-program }
@@ -165,7 +178,7 @@ jobs:
           cd dist
           rm -f SHA256SUMS ./*.minisig
           # Signed updates also need the plain programs. Without them the packages are enough.
-          if [ "${{ inputs.systems }}" = ubuntu ] && [ ! -e latest.json ]; then find . -type f ! -name '*.deb' -delete; fi
+          if [ "${{ inputs.systems }}" = ubuntu ] && [ ! -e latest.json ]; then find . -type f ! -name '*.deb' ! -name 'HKCUA*' ! -name SHA256SUMS.txt -delete; fi
           sha256sum * >SHA256SUMS
           gh release create "v$version" --draft --target "$GITHUB_SHA" --title "HKMCP Hub $version" --notes-file ../notes.md *
   image:
@@ -177,6 +190,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: agent-dist }
       - uses: docker/setup-buildx-action@v3
       - if: inputs.publish_image
         uses: docker/login-action@v3

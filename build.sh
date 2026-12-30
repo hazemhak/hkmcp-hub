@@ -5,6 +5,7 @@
 #   ./build.sh windows   program and .msi for 64-bit Windows
 #   ./build.sh macos     program for Macs with Apple and Intel chips. Only on a Mac
 #   ./build.sh all       everything. HKMCP_MACOS_PROGRAM adds the Mac program
+# The hub contains the computer use agent when agent-dist/ holds its files: packaging/agent.sh makes them.
 set -euo pipefail
 cd "$(dirname "$0")"
 target="${1:-linux}"
@@ -95,7 +96,7 @@ macos() {
   codesign --force --sign - dist/HKMCP-Hub-macOS
 }
 
-case "$target" in linux | arm64 | windows | macos | all) ;; *) sed -n '2,8p' "$0" >&2; exit 2 ;; esac
+case "$target" in linux | arm64 | windows | macos | all) ;; *) sed -n '2,9p' "$0" >&2; exit 2 ;; esac
 # Programs for Windows that Ubuntu's MinGW links crash at start, so the program itself is built on Windows.
 if [[ "$target" =~ ^(windows|all)$ && -z "${HKMCP_WINDOWS_EXE:-}" && "$(uname -s)" = Linux ]]; then
   echo "Build the Windows program on Windows first, then set HKMCP_WINDOWS_EXE to its path. See BUILD.md." >&2
@@ -115,6 +116,12 @@ case "$target" in
     ;;
 esac
 cp packaging/install.sh packaging/uninstall.sh packaging/install.ps1 packaging/uninstall.ps1 docker-compose.yml dist/
+# The agent for Windows computers is also there on its own.
+if [ -f agent-dist/version.txt ]; then
+  cp agent-dist/HKCUA.exe agent-dist/HKCUA-Setup-x64.exe agent-dist/HKCUA-Portable-x64.zip agent-dist/SHA256SUMS.txt dist/
+else
+  echo "Note: agent-dist/ is empty, so this hub cannot offer the computer use agent. See BUILD.md."
+fi
 say "Checksums"
 if ! command -v sha256sum >/dev/null; then sha256sum() { shasum -a 256 "$@"; }; fi
 (cd dist && sha256sum HKMCP-Hub-* install.* uninstall.* | tee SHA256SUMS)
