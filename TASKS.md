@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-29, version 0.7.0.
+Only what was really run is listed as tested. Last update: 2026-12-30, version 0.8.0.
 
 ## Done
 
@@ -22,7 +22,7 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 54 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 78 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
@@ -41,6 +41,7 @@ Only what was really run is listed as tested. Last update: 2026-12-29, version 0
 | What | How | Result |
 |---|---|---|
 | Linux servers | 8 tests against real OpenSSH servers in throwaway folders: two servers at once, own ports, RSA and Ed25519 keys with and without passphrase, wrong credentials, unknown and changed fingerprints, shared connections, a server that goes away and comes back, limits, time limits, cancelled commands and jobs, files with links that lead outside, odd names and Unicode, a small Ubuntu package installed and removed, profiles, approvals and their reuse, Compact and Full Mode, backup moved to another hub. On x64 and ARM64 | Pass |
+| Full control | Off by default. Refused without the confirmed warning, for an operator and for an API key, and not turned on by adding, editing or copying a server. When on: a command as root (stand-in for `sudo`) and a prepared command that needs approval ran without one. The server beside it still asked, and limits of an app and read-only keys still held. Off again: the old rules at once. Also in a real browser with an app's command. Restart and shutdown only as far as the decision that no approval is needed | Pass |
 | Passwords and sudo | A test SSH server that asks for a password, and a stand-in for `sudo` | Pass |
 | Windows | Windows Server 2022, as the hub's own computer and over its OpenSSH Server with a key, with PowerShell 5.1 and 7: status, processes, services, applications, event logs, scheduled tasks, files with Unicode names, a 5 MB file both ways, time limits, a small program and a task made and removed, a service stopped and set, protected processes refused. Also the pages in a real browser | Pass |
 | Dashboard | Real browser: a server added with its fingerprint check, files made, edited, sent, fetched, renamed and deleted, a command, and an app's command that ran only after approval. Every page in light, dark, English, Arabic and phone size | Pass |

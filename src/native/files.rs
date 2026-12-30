@@ -1,5 +1,5 @@
 //! Files on both kinds of targets. Contents travel over SFTP, or directly for the local computer.
-use super::{Fail, Manager, Native, conn::Host, posix::quote};
+use super::{Fail, Manager, Native, conn::Host, policy::Reach, posix::quote};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use futures::{StreamExt, future::BoxFuture};
 use russh_sftp::{
@@ -135,8 +135,7 @@ pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
 pub struct Files<'a> {
     pub n: &'a Arc<Native>,
     pub h: &'a Arc<Host>,
-    /// Without a list of allowed folders, everything the account can reach.
-    pub full: bool,
+    pub reach: Reach,
     pub ct: &'a CancellationToken,
     pub timeout: Duration,
 }
@@ -168,9 +167,12 @@ impl Files<'_> {
     async fn resolve(&self, p: &str, u: Use) -> Result<String, Fail> {
         let m = self.m();
         let mut p = parse(m, p)?;
-        let roots = self.h.target.load().config.allowed_paths.clone();
+        let mut roots = self.h.target.load().config.allowed_paths.clone();
+        if self.reach == Reach::All {
+            roots.clear();
+        }
         let outside = |p: &str| Fail::new("outside", format!("{p} is outside the folders that are allowed on this server."));
-        if roots.is_empty() && !self.full {
+        if roots.is_empty() && !self.reach.free(&roots) {
             return Err(Fail::new("outside", "No folders are allowed on this server yet. An administrator can add them to the server's settings."));
         }
         if m == Manager::Windows {
@@ -542,7 +544,7 @@ impl Files<'_> {
         let p = self.resolve(p, Use::Entry).await?;
         guard_system(self.m(), &p)?;
         let m = self.m();
-        for r in &self.h.target.load().config.allowed_paths {
+        for r in self.h.target.load().config.allowed_paths.iter().filter(|_| self.reach != Reach::All) {
             if parse(m, r)? == p {
                 return Err(Fail::new("refused_critical", format!("{p} is one of the allowed folders, so it cannot be deleted as a whole.")));
             }

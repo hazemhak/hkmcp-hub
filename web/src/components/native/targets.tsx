@@ -14,6 +14,7 @@ import { useI18n } from "@/lib/i18n";
 import { base, idName, type Link, type Manager, type Sample, type Target, useTargets } from "@/lib/native";
 import { useSession } from "@/lib/session";
 import { type Column, DataTable } from "./data-table";
+import { FullControlBadge } from "./full-control";
 import { PermissionsDialog } from "./permissions";
 import { FromServer, LinkBadge, Meter, NoTargets, TargetLink } from "./shared";
 import { TargetEditor } from "./target-editor";
@@ -173,6 +174,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
       cell: (x) => (
         <div className="min-w-32">
           <TargetLink manager={manager} id={x.id} name={x.name} />
+          <FullControlBadge target={x} className="ms-2" />
           {x.seen_fingerprint && (
             <Badge tone="warning" className="ms-2">
               {t("Check fingerprint")}

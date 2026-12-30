@@ -16,6 +16,7 @@ import { Activity } from "./activity";
 import { Commands } from "./console";
 import { EventViewer, Logs } from "./events";
 import { FileManager } from "./files";
+import { FullControl, FullControlBadge } from "./full-control";
 import { HostKey } from "./host-key";
 import { Processes, Services } from "./manage";
 import { managerNames } from "./page";
@@ -108,6 +109,11 @@ function About({ target: x }: { target: Target }) {
           ))}
         </Notice>
       )}
+      {can("admin") && x.manager === "ssh" && (
+        <Card className="px-4 py-1">
+          <FullControl key={String(x.config.full_control)} target={x} />
+        </Card>
+      )}
       <Card>
         <CardHeader title={t("Connection")} className="pb-4" />
         <div className="px-4 pb-4">
@@ -182,6 +188,7 @@ export function TargetPage({ manager }: { manager: Manager }) {
         title={
           <span className="flex flex-wrap items-center gap-3">
             <span dir="auto">{x?.name ?? (manager === "ssh" ? t("Server") : t("Computer"))}</span> {x && <LinkBadge enabled={x.enabled} link={x.connection} />}
+            {x && <FullControlBadge target={x} />}
           </span>
         }
         hint={x?.facts?.os}

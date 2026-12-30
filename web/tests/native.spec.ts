@@ -105,7 +105,42 @@ test("an administrator adds a server, checks its key and works on it", async ({ 
     await expect(page.getByText("Approved and done")).toBeVisible();
     await shot(page, "history");
 
-    await page.getByRole("tab", { name: "Servers" }).click();
+    // Full control: a warning first, then the same app is not asked any more, until it is off again.
+    const make = (file: string) => mcp(hub, "", key, "tools/call", { name: "ssh_execute", arguments: { action: "run", server_id: "Box", command: `touch ${sshd.dir}/${file}` } });
+    await page.goto(`${hub.url}/ssh/${id}`);
+    const control = page.getByRole("switch", { name: "Full control for AI apps" });
+    await expect(control).not.toBeChecked();
+    await control.click();
+    const warning = page.getByRole("dialog");
+    await expect(warning).toContainText("Nobody is asked first");
+    await expect(warning.getByRole("button", { name: "Turn on full control" })).toBeDisabled();
+    await shot(page, "full-control-warning");
+    await warning.getByRole("button", { name: "Cancel" }).click();
+    await expect(control).not.toBeChecked();
+    await control.click();
+    await warning.getByLabel("I understand the risk").check();
+    await warning.getByRole("button", { name: "Turn on full control" }).click();
+    await expect(control).toBeChecked();
+    await expect(page.getByText("Full control", { exact: true })).toBeVisible();
+    await shot(page, "full-control-on");
+    expect((await make("alone")).result.isError).not.toBe(true);
+    expect(existsSync(join(sshd.dir, "alone"))).toBe(true);
+    await page.goto(`${hub.url}/ssh?tab=servers`);
+    await expect(page.getByRole("row", { name: /Box/ }).getByText("Full control")).toBeVisible();
+    await shot(page, "full-control-list");
+    await page.getByRole("button", { name: "Actions for Box" }).click();
+    await page.getByRole("menuitem", { name: "Permissions" }).click();
+    await control.click();
+    await expect(control).not.toBeChecked();
+    await shot(page, "full-control-permissions");
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("row", { name: /Box/ }).getByText("Full control")).toHaveCount(0);
+    const { settings } = await call(page, "GET", "/settings");
+    await call(page, "PUT", "/settings", { settings: { ...settings, native: { ...settings.native, approval_wait_secs: 0 } } });
+    expect(JSON.stringify(await make("asks"))).toContain("approval_required");
+    expect(existsSync(join(sshd.dir, "asks"))).toBe(false);
+    await call(page, "PUT", "/settings", { settings });
+
     await page.getByRole("button", { name: "Actions for Box" }).click();
     await page.getByRole("menuitem", { name: "Remove" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
@@ -123,6 +158,7 @@ test("the SSH pages fit in both languages, themes and on a phone", async ({ page
     await signIn(page, hub);
     await call(page, "POST", "/servers/native-ssh/enabled", { enabled: true });
     const x = await call(page, "POST", "/native/targets", sshd.target("A server with quite a long name", { config: { allowed_paths: [sshd.dir] }, rule: { profile: "operator" }, tags: ["home", "test"] }));
+    await call(page, "POST", `/native/targets/${x.id}/full-control`, { on: true, understood: true });
     await call(page, "POST", "/native/presets", { manager: "ssh", name: "Newest log lines", description: "Reads the log of a service", command: "journalctl -u {service} -n 50 --no-pager", approval: true });
     await call(page, "POST", "/native/groups", { manager: "ssh", name: "Home", rule: { profile: "monitoring" } });
     await call(page, "POST", "/native/run", { op: "ssh_system_status", params: { server_id: x.id } });

@@ -19,7 +19,7 @@ import { SystemFacts } from "./system-facts";
 
 const blank: TargetConfig = {
   os: "", connect_timeout_secs: null, command_timeout_secs: null, keepalive_secs: null, idle_minutes: null, max_parallel: null, reconnect: true, monitor: true, default_dir: "",
-  allowed_paths: [], allowed_services: [], allowed_apps: [], allowed_tasks: [], event_logs: [], elevation: "none", shell: "auto",
+  allowed_paths: [], allowed_services: [], allowed_apps: [], allowed_tasks: [], event_logs: [], elevation: "none", shell: "auto", full_control: false,
 };
 type Step = "test" | "save" | "connect";
 type Asked = { fingerprint: string; key: string; algorithm?: string; changed: boolean; step: Step };

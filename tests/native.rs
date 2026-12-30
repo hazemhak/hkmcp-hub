@@ -553,6 +553,108 @@ async fn passwords_and_sudo() {
     assert!(!hub.log().contains("w\u{f6}rd"));
 }
 
+/// The switch that lets apps do everything on one server.
+#[tokio::test(flavor = "multi_thread")]
+async fn full_control() {
+    let hub = TestHub::new().await;
+    manager_on(&hub, "ssh").await;
+    hub.settings(|s| s["native"]["approval_wait_secs"] = json!(0)).await;
+    let s = PasswordServer::start("pass word", false).await;
+    let t = |name: &str| json!({"manager": "ssh", "name": name, "host": "127.0.0.1", "port": s.port, "username": "anna", "auth": "password", "secret": {"password": s.password}, "host_key": s.host_key});
+    // It cannot come along with something else.
+    let id = add(&hub, t("box"), json!({"config": {"full_control": true}, "rule": {"profile": "operator", "deny": ["category:files"]}})).await;
+    let url = format!("/native/targets/{id}");
+    let state = async || hub.admin.get(&url).await["config"]["full_control"].as_bool().unwrap();
+    assert!(!state().await);
+    add(&hub, t("other"), json!({"rule": {"profile": "administrator"}})).await;
+    let key = hub.key(json!({"name": "assistant"})).await;
+    let c = hub.mcp("", &key).await;
+    let on = async |server: &str, cmd: &str, sudo: bool| {
+        say(&c, "ssh_execute", json!({"action": "run", "server_id": server, "command": cmd, "sudo": sudo, "timeout_secs": 5})).await
+    };
+    assert!(on("box", "echo hi", false).await.contains("not_allowed"));
+
+    // Only a signed-in administrator who has confirmed the warning turns it on.
+    let switch = format!("{url}/full-control");
+    let yes = json!({"on": true, "understood": true, "elevation": "sudo_password"});
+    let (_, op) = hub.user("olga", "operator").await;
+    assert_eq!(op.call(Method::POST, &switch, Some(yes.clone())).await.0, 403);
+    let r = client().post(format!("{}/api/v1{switch}", hub.base())).bearer_auth(&key).json(&yes).send().await.unwrap();
+    assert_eq!(r.status(), 401);
+    assert_eq!(hub.admin.call(Method::POST, &switch, Some(json!({"on": true}))).await.0, 409);
+    assert!(!state().await);
+    hub.admin.post(&switch, yes.clone()).await;
+    assert!(state().await);
+
+    // Root, a restart of the server's own rules and prepared commands: nothing waits.
+    let v = result(&on("box", "echo \"$FAKE_ROOT\"", true).await);
+    assert_eq!((v["stdout"].as_str(), v["exit_code"].as_i64()), (Some("yes\n"), Some(0)), "{v}");
+    hub.admin.post("/native/presets", json!({"manager": "ssh", "name": "Greet", "command": "echo hello", "approval": true})).await;
+    let v = say(&c, "ssh_execute", json!({"action": "preset", "server_id": "box", "preset": "Greet"})).await;
+    assert!(v.contains("hello"), "{v}");
+    assert_eq!(hub.admin.get("/native/approvals").await, json!([]));
+    let v = result(&say(&c, "ssh_servers", json!({"action": "list"})).await);
+    let of = |n: &str| v["servers"].as_array().unwrap().iter().find(|s| s["name"] == n).unwrap()["full_control"].clone();
+    assert_eq!((of("box"), of("other")), (json!(true), json!(false)), "{v}");
+    let v = hub.admin.get("/native/activity?q=FAKE_ROOT").await;
+    assert_eq!(v["entries"][0]["approval"], "full control", "{v}");
+    // The server beside it still asks, also when both are named in one call.
+    assert!(on("other", "echo hi", false).await.contains("approval_required"));
+    let v = say(&c, "ssh_execute", json!({"action": "run_on_many", "server_ids": ["box", "other"], "commands": ["echo hi"]})).await;
+    assert!(v.contains("approval_required"), "{v}");
+    // People with the Operator role get nothing from it, and administrators still confirm.
+    assert_eq!(try_run(&op, "ssh_execute", json!({"server_id": id, "command": "id"})).await.0, 403);
+    let (_, v) = hub.admin.call(Method::POST, "/native/run", Some(json!({"op": "ssh_execute", "params": {"server_id": id, "command": "id"}}))).await;
+    assert_eq!(v["error"]["code"], "confirm_required", "{v}");
+
+    // Limits of one app stay, and so does a read-only key.
+    let me = hub.admin.get("/native/clients").await.as_array().unwrap().iter().find(|k| k["name"] == "assistant").unwrap()["id"].clone();
+    for rule in [json!({"profile": "monitoring"}), json!({"deny": ["ssh_execute"]})] {
+        hub.admin.call(Method::PUT, "/native/clients", Some(json!({"id": me, "rule": rule}))).await;
+        let v = on("box", "echo hi", false).await;
+        assert!(!v.contains("exit_code"), "{v}");
+    }
+    hub.admin.call(Method::PUT, "/native/clients", Some(json!({"id": me}))).await;
+    let ro = hub.mcp("", &hub.key(json!({"name": "reader", "read_only": true})).await).await;
+    let r = call(&ro, "ssh_execute", json!({"action": "run", "server_id": "box", "command": "echo hi"})).await;
+    assert!(r.as_ref().map_or(true, |r| r.is_error == Some(true)), "{r:?}");
+
+    // An ordinary edit keeps it, a copy does not have it, and another account behind the name loses it.
+    let mut b = t("box");
+    b.as_object_mut().unwrap().remove("secret");
+    b["credential_id"] = hub.admin.get(&url).await["credential_id"].clone();
+    b["config"] = json!({"elevation": "sudo_password"});
+    let edit = async |b: &Value| {
+        let (s, v) = hub.admin.call(Method::PUT, &url, Some(b.clone())).await;
+        assert_eq!(s, 200, "{v}");
+    };
+    edit(&b).await;
+    assert!(state().await);
+    let v = hub.admin.post(&format!("{url}/duplicate"), json!({})).await;
+    assert_eq!(v["config"]["full_control"], false, "{v}");
+    b["username"] = json!("berta");
+    edit(&b).await;
+    assert!(!state().await);
+    b["username"] = json!("anna");
+    b["config"]["full_control"] = json!(true);
+    edit(&b).await;
+    assert!(!state().await, "an ordinary edit turned it on");
+
+    // Off means the old rules again, at once.
+    hub.admin.post(&switch, yes).await;
+    assert!(on("box", "echo hi", true).await.contains("exit_code"));
+    hub.admin.post(&switch, json!({"on": false})).await;
+    assert!(on("box", "echo hi", false).await.contains("not_allowed"));
+    let v = hub.admin.get("/audit").await.to_string();
+    assert!(v.contains("native.target.full_control") && v.contains("box: off"), "{v}");
+    // Windows computers do not have it.
+    let mut w = t("pc");
+    w["manager"] = json!("windows");
+    w["enabled"] = json!(false);
+    let w = add(&hub, w, json!({})).await;
+    assert_eq!(hub.admin.call(Method::POST, &format!("/native/targets/{w}/full-control"), Some(json!({"on": true, "understood": true}))).await.0, 400);
+}
+
 /// The kept PowerShell sessions, through a "computer" whose `powershell` is PowerShell 7 on this machine. What needs Windows
 /// itself is tested in windows.rs.
 #[tokio::test(flavor = "multi_thread")]

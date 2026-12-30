@@ -710,7 +710,10 @@ pub async fn command(ctx: &Ctx<'_>, code: &str, dir: &str, sudo: bool, vars: &[(
         let stdin = guarded(&full, "\"${SHELL:-/bin/sh}\"", ctx.timeout).into_bytes();
         return Ok(Ready { command: "/bin/sh -s".into(), gate: None, stdin, hold: true });
     }
-    if ctx.h.target.load().config.elevation == Elevation::None {
+    let config = ctx.h.target.load().config.clone();
+    // An account that is root already needs no sudo.
+    let root = config.full_control && ctx.h.facts.load().as_ref().as_ref().is_some_and(|f| f["root"] == true);
+    if config.elevation == Elevation::None && !root {
         return Err(Fail::new("not_allowed", "sudo is not allowed on this server. An administrator can allow it in the server's settings."));
     }
     ctx.n.elevated(ctx.h, &full, ctx.timeout).await

@@ -65,6 +65,7 @@ const actions: Record<string, string> = {
   "native.target.import": mark("took over SSH servers as Windows computers"),
   "native.target.switch": mark("switched a server or computer"),
   "native.target.permissions": mark("changed the permissions of a server or computer"),
+  "native.target.full_control": mark("switched full control of a server"),
   "native.target.test": mark("tested a server or computer"),
   "native.host_key": mark("answered about a server's fingerprint"),
   "native.credential.add": mark("stored a credential"),

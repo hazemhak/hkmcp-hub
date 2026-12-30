@@ -5,6 +5,7 @@ import { Dialog, SheetContent } from "@/components/ui/dialog";
 import { api, useAction, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { Group, Rule, Target } from "@/lib/native";
+import { FullControl } from "./full-control";
 import { RuleEditor } from "./rule-editor";
 
 export function PermissionsDialog({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -34,6 +35,7 @@ export function PermissionsDialog({ target, onClose }: { target: Target; onClose
         }
       >
         <div className="space-y-5">
+          {target.manager === "ssh" && <FullControl target={target} />}
           <Field label={t("Allowed folders")} hint={t("The file tools stay inside these folders. With the Administrator profile an empty list means every folder; otherwise it means none.")}>
             {(id) => <ListEditor id={id} value={paths} placeholder={target.manager === "windows" ? "D:\\Shared" : "/srv/data"} addLabel={t("Add a folder")} onChange={setPaths} />}
           </Field>

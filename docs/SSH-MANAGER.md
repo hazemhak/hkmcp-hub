@@ -64,7 +64,8 @@ Under *Advanced settings, Administrator rights*:
 | sudo without a password | The account has `NOPASSWD` in sudoers |
 | sudo with the stored password | The hub gives sudo the stored password through its input, never on a command line |
 
-Services and packages need one of the last two, unless the account is root. Operations with sudo always wait for approval.
+Services and packages need one of the last two, unless the account is root. Operations with sudo always wait for approval,
+except on a server where you turned on [full control](MANAGERS.md#full-control-of-one-ssh-server). The warning there asks for this setting too.
 
 ## Using it
 

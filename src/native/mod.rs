@@ -25,7 +25,7 @@ use arc_swap::ArcSwap;
 use conn::{Host, State};
 use futures::{StreamExt, future::BoxFuture};
 use ops::{Category, On, Op};
-pub use policy::{Caller, ClientRule, From, Rule, Rules};
+pub use policy::{Caller, ClientRule, From, Reach, Rule, Rules};
 use rmcp::model::{JsonObject, Tool};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -187,8 +187,7 @@ pub struct Ctx<'a> {
     pub n: &'a Arc<Native>,
     pub h: &'a Arc<Host>,
     pub caller: &'a Caller,
-    /// See [`policy::Grant::full`].
-    pub full: bool,
+    pub reach: Reach,
     pub ct: &'a CancellationToken,
     pub timeout: Duration,
 }
@@ -198,19 +197,19 @@ impl Ctx<'_> {
     }
     /// Who a PowerShell session belongs to. Sessions are never shared between users, clients or permission levels.
     fn who(&self) -> String {
-        format!("{}|{}|{}", self.caller.user_id, self.caller.client_id, self.full)
+        format!("{}|{}|{:?}", self.caller.user_id, self.caller.client_id, self.reach)
     }
     /// A list that was made limits everyone but administrators in the dashboard. Without a list, only the Administrator
     /// profile is unlimited.
     fn listed(&self, list: &[String], item: &str, what: &str) -> Result<(), Fail> {
-        if self.admin() || (list.is_empty() && self.full) || list.iter().any(|l| l.eq_ignore_ascii_case(item)) {
+        if self.admin() || self.reach.free(list) || list.iter().any(|l| l.eq_ignore_ascii_case(item)) {
             return Ok(());
         }
         let name = self.h.target.load().name.clone();
         Err(Fail::new("outside", format!("{item} is not on the list of allowed {what} of {name}. An administrator can add it to the server's settings.")))
     }
     fn files(&self) -> files::Files<'_> {
-        files::Files { n: self.n, h: self.h, full: self.full, ct: self.ct, timeout: self.timeout }
+        files::Files { n: self.n, h: self.h, reach: self.reach, ct: self.ct, timeout: self.timeout }
     }
 }
 
@@ -545,11 +544,13 @@ impl Native {
         let targets: Vec<Arc<Target>> = hosts.iter().map(|h| h.target.load_full()).collect();
         note.targets = targets.iter().map(|t| (Some(t.id.clone()), t.name.clone())).collect();
         let mut wants = false;
-        let mut full = vec![];
+        let mut reach = vec![];
+        let mut control = true;
         for t in &targets {
             let g = self.permit(&table, caller, t, op, args)?;
             wants |= g.approval;
-            full.push(g.full);
+            reach.push(g.reach);
+            control &= g.control;
         }
         let preset = if short == "run_preset" {
             match self.preset(op.manager, text(args, "preset")).await? {
@@ -559,7 +560,8 @@ impl Native {
         } else {
             None
         };
-        wants |= preset.as_ref().is_some_and(|p| p.approval);
+        let asks = preset.as_ref().is_some_and(|p| p.approval);
+        wants |= asks && !control;
         let filled = preset.as_ref().map(|p| fill(op.manager, p, args.get("arguments").and_then(Value::as_object).unwrap_or(&Map::new()))).transpose()?;
         if wants {
             note.approval = if caller.from == From::Admin {
@@ -571,27 +573,29 @@ impl Native {
                 // An approved preset is only approved as it was then.
                 self.approval(caller, op, &targets, args, preset.as_ref().map_or("", |p| &p.command), ct).await?
             };
+        } else if control && (asks || op.wants_approval(args) || policy::always(op, args)) {
+            note.approval = "full control".into();
         }
         if op.on == On::Many {
             let mut work: Vec<BoxFuture<'_, Value>> = vec![];
-            for (h, full) in hosts.iter().zip(&full) {
-                work.push(Box::pin(self.commands(caller, h, *full, op.manager, args, ct)));
+            for (h, reach) in hosts.iter().zip(&reach) {
+                work.push(Box::pin(self.commands(caller, h, *reach, op.manager, args, ct)));
             }
             let results: Vec<Value> = futures::stream::iter(work).buffered(16).collect().await;
             return Ok(json!({"results": results}));
         }
-        self.one(caller, &hosts[0], full[0], op.manager, short, args, filled, ct).await
+        self.one(caller, &hosts[0], reach[0], op.manager, short, args, filled, ct).await
     }
 
     /// Several commands on one server, one after another. Stops at the first that could not run.
-    async fn commands(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, full: bool, m: Manager, args: &JsonObject, ct: &CancellationToken) -> Value {
+    async fn commands(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, reach: Reach, m: Manager, args: &JsonObject, ct: &CancellationToken) -> Value {
         let mut done = vec![];
         let t = h.target.load_full();
         for c in texts(args, "commands") {
             let mut one = JsonObject::new();
             one.insert("command".into(), json!(c));
             one.insert("timeout_secs".into(), args.get("timeout_secs").cloned().unwrap_or(Value::Null));
-            match self.one(caller, h, full, m, if m == Manager::Ssh { "execute" } else { "powershell" }, &one, None, ct).await {
+            match self.one(caller, h, reach, m, if m == Manager::Ssh { "execute" } else { "powershell" }, &one, None, ct).await {
                 Ok(mut v) => {
                     v["command"] = json!(c);
                     done.push(v);
@@ -607,7 +611,7 @@ impl Native {
         self: &Arc<Self>,
         caller: &Caller,
         h: &Arc<Host>,
-        full: bool,
+        reach: Reach,
         m: Manager,
         op: &str,
         a: &JsonObject,
@@ -617,7 +621,7 @@ impl Native {
         let t = h.target.load_full();
         let s = self.settings.load().native.clone();
         let timeout = a.get("timeout_secs").and_then(Value::as_u64).map_or(self.times(&t).1, |s| Duration::from_secs(s.min(3600)));
-        let ctx = Ctx { n: self, h, caller, full, ct, timeout };
+        let ctx = Ctx { n: self, h, caller, reach, ct, timeout };
         match op {
             "connection_status" => return Ok(self.connection(h)),
             "disconnect" => {
@@ -751,7 +755,7 @@ impl Native {
             return Some(v.clone());
         }
         let ct = CancellationToken::new();
-        let ctx = Ctx { n: self, h, caller, full: false, ct: &ct, timeout: Duration::from_secs(20) };
+        let ctx = Ctx { n: self, h, caller, reach: Reach::Listed, ct: &ct, timeout: Duration::from_secs(20) };
         let _slot = h.ops.clone().try_acquire_owned().ok()?;
         if !h.target.load().local {
             let l = self.link(h).await.ok()?;
@@ -787,8 +791,9 @@ impl Native {
                     t.rule.profile.or_else(|| t.group_id.as_ref().and_then(|g| table.groups.get(g)).and_then(|g| g.1.profile)).unwrap_or(Profile::Monitoring);
                 Some(json!({
                     "id": t.id, "name": t.name, "description": t.description, "os": f.as_ref().as_ref().map(|f| f["os"].clone()), "tags": t.tags,
-                    "group": t.group_id.as_ref().and_then(|g| table.groups.get(g)).map(|g| &g.0), "state": st.state, "error": st.error, "permissions": profile,
-                    "allowed_folders": t.config.allowed_paths,
+                    "group": t.group_id.as_ref().and_then(|g| table.groups.get(g)).map(|g| &g.0), "state": st.state, "error": st.error,
+                    "permissions": if t.config.full_control { Profile::Administrator } else { profile },
+                    "allowed_folders": if t.config.full_control { &[][..] } else { &t.config.allowed_paths }, "full_control": t.config.full_control,
                 }))
             })
             .collect();
@@ -842,7 +847,7 @@ impl Native {
     }
 
     /// A streamed transfer for the dashboard. Goes through the same checks as the tools.
-    pub async fn transfer(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, upload: bool, args: &JsonObject) -> Result<bool, Fail> {
+    pub async fn transfer(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, upload: bool, args: &JsonObject) -> Result<Reach, Fail> {
         let t = h.target.load_full();
         let op = ops::find(match (t.manager, upload) {
             (Manager::Ssh, true) => "ssh_upload",
@@ -862,7 +867,7 @@ impl Native {
                 return Err(Fail::new("confirm_required", "Confirm this first."));
             }
         }
-        Ok(g.full)
+        Ok(g.reach)
     }
 }
 
