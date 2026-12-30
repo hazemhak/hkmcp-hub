@@ -17,7 +17,10 @@ async fn try_run(hub: &TestHub, op: &str, id: &str, params: Value) -> Result<Val
     if s == 200 { Ok(v) } else { Err(v["error"].clone()) }
 }
 async fn run(hub: &TestHub, op: &str, id: &str, params: Value) -> Value {
-    try_run(hub, op, id, params).await.unwrap_or_else(|e| panic!("{op}: {e}"))
+    let v = try_run(hub, op, id, params).await.unwrap_or_else(|e| panic!("{op}: {e}"));
+    // What Windows PowerShell 5.1 makes of a missing value. The dashboard cannot show it.
+    assert!(!v.to_string().contains(":{}"), "{op}: {v}");
+    v
 }
 fn list<'a>(v: &'a Value, k: &str) -> &'a Vec<Value> {
     v[k].as_array().unwrap_or_else(|| panic!("no {k} in {v}"))
