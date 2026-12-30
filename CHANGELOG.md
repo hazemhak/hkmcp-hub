@@ -1,5 +1,11 @@
 # Changes
 
+## 0.8.0
+
+- **Full control for one SSH server.** A new switch on the server's page lets AI apps do everything there without approval, also as root, and restart or turn it off. It is off for every server. Turning it on shows a risk warning that you have to confirm, and turning it off takes one click. See [docs/MANAGERS.md](docs/MANAGERS.md#full-control-of-one-ssh-server)
+- A red badge shows which servers have it on, and the history marks what ran without the usual approval
+- Limits for single apps and keys, read-only keys and the fingerprint check still count
+
 ## 0.7.0
 
 - **SSH Manager.** Linux servers, NAS and Raspberry Pi in the dashboard: status, processes, services, logs, packages, files with an editor, commands and background jobs. 41 operations for AI apps, in 9 tools

@@ -749,8 +749,8 @@ pub async fn run(ctx: &Ctx<'_>, op: &str, a: &Map<String, Value>) -> Result<Valu
             v["processes"].get(0).cloned().ok_or_else(|| Fail::new("not_found", "No process has this id."))
         }
         "stop_process" | "restart_application" => {
-            let allowed = if ctx.full && config.allowed_apps.is_empty() { json!([]) } else { json!(config.allowed_apps) };
-            if op == "restart_application" && !ctx.full && config.allowed_apps.is_empty() {
+            let allowed = if ctx.reach.free(&config.allowed_apps) { json!([]) } else { json!(config.allowed_apps) };
+            if op == "restart_application" && config.allowed_apps.is_empty() && !ctx.reach.free(&config.allowed_apps) {
                 return Err(Fail::new("outside", "No applications are allowed on this computer yet."));
             }
             ps(

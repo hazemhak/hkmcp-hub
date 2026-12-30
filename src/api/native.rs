@@ -4,7 +4,7 @@ use crate::{
     auth::Role,
     crypto,
     native::{
-        Caller, ClientRule, From, Manager, Mode, Native, Note, Rule, conn,
+        Caller, ClientRule, From, Manager, Mode, Native, Note, Reach, Rule, conn,
         conn::Host,
         files,
         ops::{self, Category, OPS, On},
@@ -34,6 +34,13 @@ pub fn routes(a: &mut Api) {
     a.post::<Import, _, _>("/native/import", ADMIN, "native.target.import", "Use an SSH server as a Windows computer, with the same credential", import);
     a.post::<Switch, _, _>("/native/targets/{id}/enabled", ADMIN, "native.target.switch", "Turn a server on or off", set_enabled);
     a.post::<Permissions, _, _>("/native/targets/{id}/permissions", ADMIN, "native.target.permissions", "Change what clients may do on a server", permissions);
+    a.post::<FullControl, _, _>(
+        "/native/targets/{id}/full-control",
+        ADMIN,
+        "native.target.full_control",
+        "Let AI apps do everything on a server without approval, or stop that",
+        full_control,
+    );
     a.post::<TestTarget, _, _>("/native/test", ADMIN, "native.target.test", "Try connection settings without saving them", test);
     a.post::<HostKey, _, _>("/native/targets/{id}/host-key", ADMIN, "native.host_key", "Trust or dismiss the host key a server offered", host_key);
     a.get("/native/status", VIEWER, "CPU, memory and disk use of the connected servers", status);
@@ -411,6 +418,7 @@ async fn trust(tx: &mut sqlx::SqliteConnection, id: &str, key: &str, fingerprint
 async fn create(c: Ctx, Body(b): Body<SaveTarget>) -> Reply {
     let mut t = b.target(&crypto::new_id());
     t.credential_id = b.credential_id.clone();
+    t.config.full_control = false;
     write(&c, &mut t, b, true).await?;
     Ok(audited(format!("{}: {}", t.manager.as_str(), t.name), shown(&c, &t.id).await?))
 }
@@ -421,6 +429,8 @@ async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<SaveTarget>) -> Re
     }
     let mut t = b.target(&id);
     t.credential_id = b.credential_id.clone().or(old.credential_id.filter(|_| old.auth == b.auth));
+    // Has its own request with its own warning. Another machine or account is not the one that was given away.
+    t.config.full_control = old.config.full_control && (&old.host, old.port, &old.username) == (&t.host, t.port, &t.username);
     write(&c, &mut t, b, false).await?;
     Ok(audited(t.name.clone(), shown(&c, &id).await?))
 }
@@ -467,7 +477,9 @@ async fn store_copy(c: &Ctx, t: &Target) -> ApiResult<()> {
 async fn duplicate(c: Ctx, Path(id): Path<String>) -> Reply {
     let old = find(&c, &id).await?;
     // Off until someone enters a credential. A local or agent sign-in has none to enter, but the copy still needs a look.
-    let t = Target { id: crypto::new_id(), name: free_name(&c, old.manager, &old.name).await?, credential_id: None, enabled: false, host_key: None, ..old };
+    let config = TargetConfig { full_control: false, ..old.config.clone() };
+    let t =
+        Target { id: crypto::new_id(), name: free_name(&c, old.manager, &old.name).await?, credential_id: None, enabled: false, host_key: None, config, ..old };
     store_copy(&c, &t).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(t.name.clone(), shown(&c, &t.id).await?))
@@ -557,6 +569,36 @@ async fn permissions(c: Ctx, Path(id): Path<String>, Body(b): Body<Permissions>)
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct FullControl {
+    on: bool,
+    /// The administrator has read what this allows. Needed to turn it on.
+    #[serde(default)]
+    understood: bool,
+    /// How the hub becomes root there. Leave it out to keep what is set.
+    #[serde(default)]
+    elevation: Option<crate::native::Elevation>,
+}
+async fn full_control(c: Ctx, Path(id): Path<String>, Body(b): Body<FullControl>) -> Reply {
+    let mut t = find(&c, &id).await?;
+    if b.on && !b.understood {
+        return Err(ApiError::conflict("Read the warning and confirm it first"));
+    }
+    t.config.full_control = b.on;
+    if let Some(e) = b.elevation.filter(|_| b.on) {
+        t.config.elevation = e;
+    }
+    check(&c, &t, false).await?;
+    sqlx::query("UPDATE native_targets SET config=?,updated_at=? WHERE id=?")
+        .bind(serde_json::to_string(&t.config)?)
+        .bind(now_ms())
+        .bind(&id)
+        .execute(&c.hub.db)
+        .await?;
+    c.hub.gateway.reload().await?;
+    Ok(audited(format!("{}: {}", t.name, if b.on { "on" } else { "off" }), shown(&c, &id).await?))
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct TestTarget {
     #[serde(flatten)]
     target: SaveTarget,
@@ -591,7 +633,7 @@ async fn test(c: Ctx, Body(b): Body<TestTarget>) -> Reply {
     let r = {
         let (ct, who) = (CancellationToken::new(), caller(&c, true));
         let timeout = n.times(&h.target.load()).1;
-        let ctx = crate::native::Ctx { n, h: &h, caller: &who, full: true, ct: &ct, timeout };
+        let ctx = crate::native::Ctx { n, h: &h, caller: &who, reach: Reach::Unlisted, ct: &ct, timeout };
         n.open(&ctx).await
     };
     let (latency, facts) = (h.status.lock().unwrap().latency_ms, h.facts.load_full());
@@ -766,8 +808,8 @@ async fn download(c: Ctx, Path(id): Path<String>, Query(q): Query<FilePath>) -> 
     let permit = slot(&h).await?;
     let busy = h.begin();
     let r = async {
-        let full = n.transfer(&who, &h, false, &args).await?;
-        let (path, size, reader) = files::Files { n, h: &h, full, ct: &ct, timeout: Duration::from_secs(60) }.reader(&q.path, 0).await?;
+        let reach = n.transfer(&who, &h, false, &args).await?;
+        let (path, size, reader) = files::Files { n, h: &h, reach, ct: &ct, timeout: Duration::from_secs(60) }.reader(&q.path, 0).await?;
         if size > max {
             return Err(crate::native::Fail::new("too_large", format!("The file is larger than the limit of {} MB.", max >> 20)));
         }
@@ -835,11 +877,11 @@ async fn upload(c: Ctx, Path(id): Path<String>, Query(q): Query<Upload>, body: a
     // On its own, so that it can clean up when the browser goes away.
     let work = tokio::spawn(async move {
         let r = async {
-            let full = n.transfer(&who, &h, true, &args).await?;
+            let reach = n.transfer(&who, &h, true, &args).await?;
             let _slot = slot(&h).await.map_err(|e| crate::native::Fail::new("busy", e.message))?;
             let _busy = h.begin();
             let data = tokio_util::io::StreamReader::new(body.into_data_stream().map_err(std::io::Error::other));
-            files::Files { n: &n, h: &h, full, ct: &ct, timeout: Duration::from_secs(120) }.write(&q.path, q.overwrite, q.backup, Box::new(data), max).await
+            files::Files { n: &n, h: &h, reach, ct: &ct, timeout: Duration::from_secs(120) }.write(&q.path, q.overwrite, q.backup, Box::new(data), max).await
         }
         .await;
         n.record(&who, file_op(&h, true), &args, &note(&h, &who, q.overwrite), started.elapsed(), &r).await;

@@ -22,7 +22,7 @@ Every new machine starts with the **Monitoring** profile. You change it with **P
 
 The hub checks this on every call. It is a list of what is allowed, not a list of forbidden words in commands.
 
-Where the limits come from, from the outside in:
+Where the limits come from, from the outside in ([full control](#full-control-of-one-ssh-server) replaces the second):
 
 1. **Tools for AI apps** (Settings tab): a kind of operation that is off here is off for everyone.
 2. **The machine's permissions**, or those of its group when it has none of its own.
@@ -44,6 +44,24 @@ The request appears on the manager's **Overview**, and the menu shows how many w
 - The app waits 25 seconds for you. After that it is told to ask again when you have decided. The request itself stays valid for 15 minutes.
 
 What you do yourself in the dashboard asks "are you sure?" instead.
+
+### Full control of one SSH server
+
+If you want no questions at all on a server, open it in the SSH Manager and turn on **Full control for AI apps**. It is off for every server
+until you do, and it asks you to read and confirm a warning first. While it is on, apps may do everything on that server without approval:
+any command, also as root, every file, services, software, restart and shutdown.
+
+**This is a real risk.** Nobody checks a command before it runs. An app can make a mistake, and text in a file, log or web page can mislead it.
+Use it only where you can lose everything and restore it, and keep a recent backup somewhere else.
+
+- Only a signed-in administrator can turn it on. An app, an API key or the Operator role cannot.
+- A red *Full control* badge shows it in the list and on the server's page. The history marks what ran without the usual approval.
+- Turning it off works at once: one click, no question.
+- These limits stay: kinds of operations you turned off for everyone, limits under **Apps and keys**, read-only keys, and the fingerprint check.
+  To give full control to one app only, limit the others there.
+- The file and process tools still refuse a few things that end badly, such as deleting `/etc` or the hub's own connection. A free command can do them.
+- Copies of the server start without it, and it turns itself off when you change the server's address, port or account. A backup of the hub keeps it.
+- For root, choose how: see [sudo](SSH-MANAGER.md#sudo).
 
 ## Compact Mode and Full Mode
 

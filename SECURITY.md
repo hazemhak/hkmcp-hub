@@ -36,6 +36,7 @@ Tell the person who runs this hub, or open a private security advisory in the re
 - **Fingerprints.** The hub sends no password and proves no key before an administrator has confirmed the server's fingerprint. If it changes, connecting stops.
 - **Permissions are a list of what is allowed**, checked in the hub on every call. New machines allow looking only. Commands are not searched for "dangerous" words, because that does not work: who may run commands may do what the account may do.
 - **Approvals** are bound to the operation, the machine, the values and the app. They count once and expire. Only a signed-in administrator decides, and no tool or API key can.
+- **Full control** of an SSH server is the one exception, off by default. A signed-in administrator can turn it on for one server after a warning. Apps then need no approval there, not even as root.
 - **Files** stay inside the allowed folders, also through links: the server's own answer for the real path counts.
 - **Values never become commands.** They travel as data. Passwords never appear on a command line, sudo's included.
 - **Agent and port forwarding** are never requested.

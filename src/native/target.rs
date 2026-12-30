@@ -53,6 +53,8 @@ pub struct TargetConfig {
     pub event_logs: Vec<String>,
     pub elevation: Elevation,
     pub shell: Shell,
+    /// AI apps may do everything here, as root too, and nothing asks first. Changed only through its own request.
+    pub full_control: bool,
 }
 impl Default for TargetConfig {
     fn default() -> Self {
@@ -73,6 +75,7 @@ impl Default for TargetConfig {
             event_logs: vec![],
             elevation: Elevation::default(),
             shell: Shell::default(),
+            full_control: false,
         }
     }
 }
@@ -187,6 +190,9 @@ impl Target {
         }
         if self.manager == Manager::Windows && c.elevation != Elevation::None {
             bail!("sudo is only for the SSH Manager");
+        }
+        if self.manager == Manager::Windows && c.full_control {
+            bail!("Full control is only for the SSH Manager");
         }
         self.rule.validate()?;
         if !super::policy::fits(&self.rule, self.manager) {
