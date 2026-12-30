@@ -47,7 +47,7 @@ enum Found {
 
 const FIND: u64 = 5000;
 /// Letters of a long text that are sent before the agent looks whether they arrived.
-const BLOCK: usize = 256;
+const BLOCK: usize = 64;
 
 struct Run<'a> {
     uia: &'a Uia,
@@ -531,8 +531,19 @@ impl Run<'_> {
         }
         if clear {
             let mut v = input::Chord(vec![0x11, 0x41]).events();
-            v.extend([Event::Key(0x2E, true), Event::Key(0x2E, false)]);
+            let delete = [Event::Key(0x2E, true), Event::Key(0x2E, false)];
+            v.extend(delete);
             self.send(&v)?;
+            let e = into.clone().or_else(|| self.uia.focused());
+            if let Some(e) = e.filter(|e| !e.password && matches!(e.role_name(), "edit" | "document" | "combobox"))
+                && self.until(300, |_| Ok(e.text().map_or(true, |t| t.trim().is_empty()).then_some(())))?.is_none()
+            {
+                // Older fields with several lines do not know Ctrl+A.
+                let mut v = input::Chord(vec![0x11, 0x24]).events();
+                v.extend(input::Chord(vec![0x11, 0x10, 0x23]).events());
+                v.extend(delete);
+                self.send(&v)?;
+            }
         }
         let all = input::text(text);
         // A program shows keys more slowly than they are sent. A long text waits for it now and then, so that a stop
@@ -1004,21 +1015,31 @@ impl Run<'_> {
         };
         win::check(e.window)?;
         self.turn()?;
-        if e.set_value(value)? {
+        // Many programs do not notice when the value of a list is set. They do when an entry is clicked.
+        let list = e.role_name() == "combobox";
+        if !list && e.set_value(value)? {
             return Ok(());
         }
         // A list to choose from: opens it, picks the entry, and closes it.
         let opened = e.expand(true);
         let entry = Target { name: Some(value.into()), ..Target::default() };
-        let r = self.until(1500, |x| {
+        let r = self.until(if list { 700 } else { 1500 }, |x| {
             let f = x.uia.find(e.window, &Target { role: Some("listitem".into()), ..entry.clone() })?;
             Ok(f.map(|f| f.0).filter(|i| i.name.trim().eq_ignore_ascii_case(value.trim()) || has(&i.name, value)))
         });
         let done = match &r {
-            Ok(Some(i)) => {
-                i.show();
-                i.select()
-            }
+            Ok(Some(i)) => match if list && opened { self.spot(i.clone())? } else { (i.clone(), None) } {
+                (_, Some((x, y))) => {
+                    self.send(&[Event::Move(x, y), Event::Button(Button::Left, true), Event::Button(Button::Left, false)])?;
+                    return Ok(());
+                }
+                (i, None) => {
+                    i.show();
+                    i.select()
+                }
+            },
+            // Some of them also take a text of their own.
+            Ok(None) if list => e.set_value(value)?,
             _ => false,
         };
         if opened {
