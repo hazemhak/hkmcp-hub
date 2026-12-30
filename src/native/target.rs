@@ -205,12 +205,15 @@ impl Target {
     pub fn revision(&self) -> String {
         format!("{}:{}:{}", self.id, self.updated_at, self.host_key.as_deref().map(crypto::sha256_hex).unwrap_or_default())
     }
+    /// Whether this is still the same account on the same machine.
+    pub fn same_login(&self, o: &Self) -> bool {
+        (self.local, &self.host, self.port, &self.username, self.auth, &self.credential_id, &self.host_key, self.enabled)
+            == (o.local, &o.host, o.port, &o.username, o.auth, &o.credential_id, &o.host_key, o.enabled)
+    }
     /// Whether an open connection still fits after an edit.
     pub fn same_connection(&self, o: &Self) -> bool {
         let c = |t: &Self| (t.config.keepalive_secs, t.config.max_parallel, t.config.shell, t.config.default_dir.clone(), t.config.elevation);
-        (self.local, &self.host, self.port, &self.username, self.auth, &self.credential_id, &self.host_key, self.enabled)
-            == (o.local, &o.host, o.port, &o.username, o.auth, &o.credential_id, &o.host_key, o.enabled)
-            && c(self) == c(o)
+        self.same_login(o) && c(self) == c(o)
     }
 }
 

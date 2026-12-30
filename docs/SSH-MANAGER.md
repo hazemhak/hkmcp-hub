@@ -67,10 +67,31 @@ Under *Advanced settings, Administrator rights*:
 Services and packages need one of the last two, unless the account is root. Operations with sudo always wait for approval,
 except on a server where you turned on [full control](MANAGERS.md#full-control-of-one-ssh-server). The warning there asks for this setting too.
 
+## Terminal
+
+The **Terminal** tab of a server opens a full terminal in the browser, as many as you like side by side. Programs that fill
+the screen work, with colours, function keys and the mouse: mc, htop, vim, tmux, Hermes Agent and the like. Only
+administrators of the hub have this tab, because a terminal can do everything the server's account can. AI apps never get one.
+
+- **Keep running in the background.** Turn it on for a terminal, and it goes on in the hub when you close the browser. Open the
+  same page again, from any computer, and it is there with its last output (about 1 MB). Without the switch a terminal ends five minutes after
+  your last dashboard window was closed, so a reload or a short loss of the network does no harm.
+- It ends when the hub itself restarts, for example for an update, or when the connection to the server is lost. For work that must survive that too, start `tmux`
+  in the terminal.
+- **Look.** Font size with − and + above the terminal. Ten colour schemes, own colours for text, background and cursor, the font and the cursor
+  are behind the palette. This is saved in the browser.
+- **Extra keys** shows Esc, Tab, Ctrl, Alt, arrows and F1 to F12, for phones and for keys that the browser keeps for itself.
+- **Copy and paste**: mark text and press Ctrl+Shift+C, paste with Ctrl+Shift+V. On a Mac Cmd+C and Cmd+V. In programs that use the mouse, hold Shift to mark text (Option on a Mac).
+- **Full screen** also passes keys such as Esc and Ctrl+W on to the server, in Chrome and Edge with https.
+- Double-click a tab to rename it. A terminal is shown in one window at a time; opening it in another moves it there.
+- The history of the server notes who had a terminal and for how long, not what was typed.
+
+Arabic letters are shown separately and from left to right, as in most terminals.
+
 ## Using it
 
 - **File Manager**: browse, search, upload, download, edit with colours, rename, copy, move, delete. The old version of an edited file is kept as a backup if you want.
-- **Commands**: run something once, or *in the background* for long work. Commands have no terminal, so programs that ask questions do not work. Use `-y` and similar.
+- **Commands**: run something once, or *in the background* for long work. Commands have no terminal, so programs that ask questions do not work. Use `-y` and similar, or the *Terminal* tab.
 - **Prepared commands** (Settings tab): write `journalctl -u {service} -n 50 --no-pager` once, and apps with the Operator profile can run it. They fill in `{service}`, which can never become part of the command itself.
 
 ## If it does not work

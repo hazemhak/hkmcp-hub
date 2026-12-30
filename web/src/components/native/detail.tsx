@@ -27,6 +27,7 @@ import { SystemInformation } from "./system";
 import { TargetEditor } from "./target-editor";
 import { TargetMenu, useTargetActions } from "./targets";
 import { ScheduledTasks } from "./tasks";
+import { TerminalCount, Terminals } from "./terminals";
 
 function PowerDialog({ target, onClose }: { target: Target; onClose: () => void }) {
   const { t } = useI18n();
@@ -138,10 +139,11 @@ function About({ target: x }: { target: Target }) {
   );
 }
 
-type Tab = { key: string; label: string; operator?: boolean; show: (t: Target) => React.ReactNode };
+type Tab = { key: string; label: string; operator?: boolean; admin?: boolean; count?: boolean; show: (t: Target) => React.ReactNode };
 const tabs: Record<Manager, Tab[]> = {
   ssh: [
     { key: "overview", label: mark("Overview"), show: (t) => <div className="space-y-4"><About target={t} /><SystemInformation target={t} /></div> },
+    { key: "terminal", label: mark("Terminal"), admin: true, count: true, show: (t) => <Terminals key={t.id} target={t} /> },
     { key: "processes", label: mark("Processes"), show: (t) => <Processes target={t} /> },
     { key: "services", label: mark("Services"), show: (t) => <Services target={t} /> },
     { key: "logs", label: mark("System log"), show: (t) => <Logs target={t} /> },
@@ -174,7 +176,7 @@ export function TargetPage({ manager }: { manager: Manager }) {
   const q = useApi<Target>(`/native/targets/${id}`, { every });
   const act = useTargetActions(manager);
   const [open, setOpen] = useState<"edit" | "rights" | "power" | "">("");
-  const mine = tabs[manager].filter((x) => !x.operator || can("operator"));
+  const mine = tabs[manager].filter((x) => can(x.admin ? "admin" : x.operator ? "operator" : "viewer"));
   const tab = mine.find((x) => x.key === params.get("tab")) ?? mine[0]!;
   if (q.data && q.data.manager !== manager) return <Navigate to={`${base[q.data.manager]}/${id}`} replace />;
   const x = q.data;
@@ -240,6 +242,7 @@ export function TargetPage({ manager }: { manager: Manager }) {
                   {mine.map((k) => (
                     <TabsTrigger key={k.key} value={k.key}>
                       {t(k.label)}
+                      {k.count && <TerminalCount target={x} />}
                     </TabsTrigger>
                   ))}
                 </TabsList>

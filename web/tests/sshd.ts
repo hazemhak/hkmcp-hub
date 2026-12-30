@@ -19,7 +19,7 @@ export class Sshd {
     this.port = await freePort();
     writeFileSync(
       join(this.dir, "config"),
-      `Port ${this.port}\nListenAddress 127.0.0.1\nHostKey ${this.dir}/host\nAuthorizedKeysFile ${this.dir}/allowed\nPidFile none\nStrictModes no\nPermitRootLogin yes\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nMaxSessions 20\nSubsystem sftp internal-sftp\n`,
+      `Port ${this.port}\nListenAddress 127.0.0.1\nHostKey ${this.dir}/host\nAuthorizedKeysFile ${this.dir}/allowed\nPidFile none\nStrictModes no\nPermitRootLogin yes\nUsePAM no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nMaxSessions 20\nAcceptEnv LANG LC_*\nSubsystem sftp internal-sftp\n`,
     );
     const log = openSync(join(this.dir, "log"), "a");
     this.proc = spawn("/usr/sbin/sshd", ["-D", "-e", "-f", join(this.dir, "config")], { stdio: ["ignore", "ignore", log] });

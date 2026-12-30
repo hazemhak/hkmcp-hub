@@ -1,5 +1,15 @@
 # Changes
 
+## 0.9.0
+
+For Ubuntu, Debian and Raspberry Pi OS only. The files for Windows, macOS, other Linux systems and Docker are in [0.8.0](https://github.com/hazemhak/hkmcp-hub/releases/tag/v0.8.0).
+
+- **A full terminal on every SSH server**, in the new *Terminal* tab. Several side by side, for programs such as mc, htop, vim, tmux and Hermes Agent, with colours, function keys and the mouse
+- **Keep running in the background**, for each terminal: it goes on when you close the browser, and is there again with its output when you come back
+- Font size, ten colour schemes, own colours, font and cursor. Search in the output, full screen, and buttons for the keys that phones do not have
+- Only administrators can open a terminal. AI apps cannot. See [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md#terminal)
+- Also works behind reverse proxies that do not pass on WebSockets
+
 ## 0.8.0
 
 - **Full control for one SSH server.** A new switch on the server's page lets AI apps do everything there without approval, also as root, and restart or turn it off. It is off for every server. Turning it on shows a risk warning that you have to confirm, and turning it off takes one click. See [docs/MANAGERS.md](docs/MANAGERS.md#full-control-of-one-ssh-server)
