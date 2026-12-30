@@ -47,7 +47,7 @@ enum Found {
 
 const FIND: u64 = 5000;
 /// Letters of a long text that are sent before the agent looks whether they arrived.
-const BLOCK: usize = 256;
+const BLOCK: usize = 64;
 
 struct Run<'a> {
     uia: &'a Uia,
@@ -531,14 +531,27 @@ impl Run<'_> {
         }
         if clear {
             let mut v = input::Chord(vec![0x11, 0x41]).events();
-            v.extend([Event::Key(0x2E, true), Event::Key(0x2E, false)]);
+            let delete = [Event::Key(0x2E, true), Event::Key(0x2E, false)];
+            v.extend(delete);
             self.send(&v)?;
+            let e = into.clone().or_else(|| self.uia.focused());
+            if let Some(e) = e.filter(|e| !e.password && matches!(e.role_name(), "edit" | "document" | "combobox"))
+                && self.until(300, |_| Ok(e.text().map_or(true, |t| t.trim().is_empty()).then_some(())))?.is_none()
+            {
+                // Older fields with several lines do not know Ctrl+A.
+                let mut v = input::Chord(vec![0x11, 0x24]).events();
+                v.extend(input::Chord(vec![0x11, 0x10, 0x23]).events());
+                v.extend(delete);
+                self.send(&v)?;
+            }
         }
         let all = input::text(text);
         // A program shows keys more slowly than they are sent. A long text waits for it now and then, so that a stop
         // does not leave thousands of letters behind that still appear.
         let mut field = if all.len() > BLOCK { into.clone().or_else(|| self.uia.focused()).filter(|e| !e.password) } else { None };
-        let length = |e: &Element| e.text().map_or(0, |t| t.chars().count());
+        // Fields differ in how they count line breaks and spaces at the end.
+        let count = |t: &str| t.chars().filter(|c| !c.is_whitespace()).count();
+        let length = |e: &Element| e.text().map_or(0, |t| count(&t));
         let mut before = 0;
         if let Some(e) = &field {
             if clear {
@@ -546,13 +559,22 @@ impl Run<'_> {
             }
             before = length(e);
         }
-        for (i, block) in all.chunks(BLOCK).enumerate() {
+        let lines = text.replace("\r\n", "\n");
+        let mut sent = lines.chars();
+        let late = into.clone().or_else(|| self.uia.focused()).filter(|e| !e.password && e.late());
+        let all = if let Some(e) = &late {
+            self.type_late(e, &lines, &all)?;
+            vec![]
+        } else {
+            all
+        };
+        for block in all.chunks(BLOCK) {
             for part in block.chunks(32) {
                 self.send(&part.concat())?;
             }
             if let Some(e) = &field {
-                // Some fields count line breaks and rare letters in another way.
-                let want = before + (i * BLOCK + block.len()) * 9 / 10;
+                before += count(&sent.by_ref().take(block.len()).collect::<String>());
+                let want = before.saturating_sub(4);
                 if self.until(1000, |_| Ok((length(e) >= want).then_some(())))?.is_none() {
                     field = None;
                 }
@@ -570,12 +592,58 @@ impl Run<'_> {
             let there = self.until(wait, |_| Ok(e.text().ok().filter(|v| *v == e.name && e.value.is_none() || plain(v).contains(&tail)).map(drop)))?;
             if there.is_none() && matches!(e.role_name(), "edit" | "document" | "combobox") {
                 note = Some(json!(format!("The field shows \"{}\" now.", short(&e.text().unwrap_or_default()))));
+            } else if there.is_none() {
+                note = Some(json!(format!("Typed while {} \"{}\" had the focus, which shows no text.", e.role_name(), short(&e.name))));
             }
         }
         if enter {
             self.send(&[Event::Key(0x0D, true), Event::Key(0x0D, false)])?;
         }
         Ok(note)
+    }
+
+    /// Types so that each letter has arrived before the next one. A long text goes into an empty field at once.
+    fn type_late(&mut self, e: &Element, text: &str, all: &[Vec<Event>]) -> Res {
+        let length = || e.text().map_or(0, |t| t.trim_end_matches('\n').chars().count());
+        if all.len() > 40 && length() == 0 && e.set_value(text).unwrap_or(false) {
+            let want = text.trim_end_matches('\n').chars().count();
+            if self.until(500, |_| Ok((length() >= want).then_some(())))?.is_some() {
+                return self.send(&input::Chord(vec![0x11, 0x23]).events());
+            }
+        }
+        let count = || e.text().map_or(0, |t| t.chars().count());
+        let mut seen = count();
+        let (mut readable, mut grew) = (true, false);
+        for one in all {
+            self.send(one)?;
+            let mut t = Instant::now();
+            let mut again = false;
+            while readable {
+                self.turn()?;
+                let now = count();
+                if now > seen {
+                    seen = now;
+                    grew = true;
+                    break;
+                }
+                // Such a program may be busy for seconds just after its start, and may then drop a letter.
+                if t.elapsed() > Duration::from_secs(3) && win::answers(e.window) {
+                    if grew && !again {
+                        again = true;
+                        self.send(one)?;
+                        t = Instant::now();
+                    } else {
+                        readable = false;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            if !readable {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            self.times.wait += us(t);
+        }
+        Ok(())
     }
 
     // ---- conditions ----
@@ -711,6 +779,15 @@ impl Run<'_> {
                 let Some(w) = w else { return fail("timeout", format!("{name} was started, but it shows no window.")) };
                 win::focus(w)?;
                 self.front = Some(w);
+                // A window may be there before the part that takes the keys. Text typed too early would be lost.
+                let since = Instant::now();
+                self.until(limit(5000).min(5000), |x| {
+                    let ready = x.uia.focused().is_some_and(|e| win::root(e.window) == win::root(w) && !matches!(e.role_name(), "window" | "pane"));
+                    let still = since.elapsed().as_millis() > 500
+                        && crate::shared::now_us().saturating_sub(SHARED.changed_at.load(std::sync::atomic::Ordering::SeqCst)) > 500_000
+                        && win::answers(w);
+                    Ok((ready || still).then_some(()))
+                })?;
                 Ok(None)
             }
             Action::CloseApp { name, force } => {
@@ -1004,21 +1081,31 @@ impl Run<'_> {
         };
         win::check(e.window)?;
         self.turn()?;
-        if e.set_value(value)? {
+        // Many programs do not notice when the value of a list is set. They do when an entry is clicked.
+        let list = e.role_name() == "combobox";
+        if !list && e.set_value(value)? {
             return Ok(());
         }
         // A list to choose from: opens it, picks the entry, and closes it.
         let opened = e.expand(true);
         let entry = Target { name: Some(value.into()), ..Target::default() };
-        let r = self.until(1500, |x| {
+        let r = self.until(if list { 700 } else { 1500 }, |x| {
             let f = x.uia.find(e.window, &Target { role: Some("listitem".into()), ..entry.clone() })?;
             Ok(f.map(|f| f.0).filter(|i| i.name.trim().eq_ignore_ascii_case(value.trim()) || has(&i.name, value)))
         });
         let done = match &r {
-            Ok(Some(i)) => {
-                i.show();
-                i.select()
-            }
+            Ok(Some(i)) => match if list && opened { self.spot(i.clone())? } else { (i.clone(), None) } {
+                (_, Some((x, y))) => {
+                    self.send(&[Event::Move(x, y), Event::Button(Button::Left, true), Event::Button(Button::Left, false)])?;
+                    return Ok(());
+                }
+                (i, None) => {
+                    i.show();
+                    i.select()
+                }
+            },
+            // Some of them also take a text of their own.
+            Ok(None) if list => e.set_value(value)?,
             _ => false,
         };
         if opened {

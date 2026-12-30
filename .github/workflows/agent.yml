@@ -97,7 +97,7 @@ jobs:
           $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
           New-Item $k -Force | Out-Null
           Set-ItemProperty $k DisablePrivacyExperience 1 -Type DWord
-          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | ForEach-Object { "closed $($_.Name)"; Stop-Process $_ -Force }
+          Get-Process WWAHost, wsl, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | ForEach-Object { "closed $($_.Name)"; Stop-Process $_ -Force }
           Start-Sleep 3
           Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
       - name: Install, upgrade and remove it
@@ -107,6 +107,8 @@ jobs:
         if: always()
         shell: pwsh
         run: |
+          # One that a failed setup test left behind would keep the hotkey.
+          Get-Process HKCUA -ErrorAction SilentlyContinue | Stop-Process -Force
           # The test looks for the hub where it was built.
           $where = Get-Content tests-out/where.txt
           if (-not (Test-Path 'D:\')) { subst D: C:\ }

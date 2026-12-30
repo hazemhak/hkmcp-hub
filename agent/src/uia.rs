@@ -220,6 +220,12 @@ impl Element {
     pub fn focused(&self) -> bool {
         unsafe { self.e.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
     }
+    /// Newer text fields, such as the one of Notepad on Windows 11, look late at which letter a key event stands for.
+    /// When several are waiting, all of them become the last one.
+    pub fn late(&self) -> bool {
+        let is = |s: windows::core::Result<BSTR>| text(&s.unwrap_or_default());
+        unsafe { is(self.e.CurrentFrameworkId()) == "XAML" || is(self.e.CurrentClassName()).contains("RichEditD2D") }
+    }
     /// Does what a click would, without the mouse.
     pub fn press(&self) -> Res {
         unsafe {

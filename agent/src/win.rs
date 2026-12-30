@@ -232,6 +232,12 @@ pub fn focus(w: HWND) -> Res {
         if front() == Some(w) {
             return Ok(());
         }
+        // The Start menu and the search keep the front for themselves until they are closed.
+        const OVER: [&str; 4] = ["searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe"];
+        if front().is_some_and(|f| OVER.contains(&program(f).as_str())) {
+            use crate::input::{Event, send};
+            send(&[Event::Key(0x1B, true), Event::Key(0x1B, false)], false)?;
+        }
         let _ = SetForegroundWindow(w);
         if settled(w) {
             return Ok(());
@@ -311,6 +317,10 @@ pub fn of_program(name: &str) -> Vec<HWND> {
 pub fn exe_name(name: &str) -> String {
     let n = base(name.trim());
     if Path::new(&n).extension().is_some() { n } else { n + ".exe" }
+}
+/// Whether the program behind a window takes messages right now.
+pub fn answers(w: HWND) -> bool {
+    unsafe { SendMessageTimeoutW(w, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 50, None).0 != 0 }
 }
 pub fn kill(pid: u32) -> Res {
     unsafe {

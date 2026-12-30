@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-30, version 0.10.1.
+Only what was really run is listed as tested. Last update: 2026-12-30, version 0.11.0.
 
 ## Done
 
@@ -18,6 +18,7 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 | 10 | Security tests and review |
 | 11 | SSH Manager and Windows Manager |
 | 12 | Tailscale and Cloudflare Tunnel |
+| 13 | Computer Use Manager and the agent for Windows 11 |
 
 ## Tested
 
@@ -61,7 +62,26 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 | The root service | Refuses requests without the key, unknown actions and values that are not valid. An MCP server cannot read the key | Pass |
 | Package | Update from the released 0.9.0 package starts the new service. Purge leaves nothing | Pass |
 
+**Computer use agent**
+
+| What | How | Result |
+|---|---|---|
+| Agent on real desktops | 8 tests with a real MCP client, hub and agent on Windows 11 (an ARM64 machine that runs the x64 program), Windows Server 2022 and 2025, one screen of 1024×768: a test program with every kind of control, Notepad, dialogs, clipboard, English, Arabic and emoji, dragging, wheel, pictures, conditions, repeats, blocked programs and shortcuts, passwords not read | Pass |
+| Chrome and Edge | A form in both, through the browser's own protocol and through Windows and the mouse; tabs, back, scripts | Pass |
+| Keeping control | Ctrl+Alt+F12 while typing, pause and resume, waiting while a person moves the mouse, time limits, an app that ends its own work, live view, mouse and keyboard by hand from the dashboard | Pass |
+| Connection | The hub ended in the middle of a request: the work stopped, was not repeated, and the agent came back. Two agents at once. A hub with its own certificate, with the right and a wrong fingerprint | Pass |
+| Setup | Install, start menu, start with Windows, upgrade over a running agent, settings kept, portable version, removal, on the same three systems | Pass |
+| Hub | 6 tests with a stand-in for the agent: pairing codes that work once, revoked and wrong tokens, permissions, approvals, workflows, live view, history without typed text | Pass |
+| Dashboard | 2 tests in Chrome with the same stand-in, and every page looked at in light, dark, English, Arabic and phone size | Pass |
+| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
+
 ## Not tested
+
+- **The computer use agent on an ordinary Windows 11 computer at home** with an Intel or AMD processor and a graphics card. The Windows 11 test machine has an ARM processor and no graphics card
+- **Several screens, and screens with scaling** such as 150 %. The test machines have one screen without scaling
+- **ChatGPT and Hermes with the computer use agent.** The tests use the official MCP library
+- **A signed update of the agent from the dashboard.** The repository has no signing key yet. The checks of version and signature have tests, the exchange of the program has not
+- **The agent at a locked screen, at administrator prompts and over Remote Desktop.** It refuses these by design, and that was not tried on a real desktop
 
 - **Tailscale Funnel and Serve over https with a real Tailscale account**, and the certificate. Headscale does not have them. The commands follow Tailscale's program, and a stand-in was used
 - **The real APIs of Tailscale and Cloudflare**, and a tunnel that is connected to Cloudflare. They follow the providers' official libraries, and stand-ins were used. How the tunnel reports Cloudflare's locations is not confirmed
