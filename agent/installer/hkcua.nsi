@@ -1,0 +1,88 @@
+; Installs HKCUA for the signed-in person, without administrator rights.
+;   makensis -DVERSION=0.11.0 -DPROGRAM=HKCUA.exe -DOUT=HKCUA-Setup-x64.exe hkcua.nsi
+Unicode true
+!include MUI2.nsh
+!include x64.nsh
+!include WinVer.nsh
+Name "HK Computer Use Agent"
+OutFile "${OUT}"
+RequestExecutionLevel user
+InstallDir "$LOCALAPPDATA\Programs\HKCUA"
+SetCompressor /SOLID lzma
+ManifestDPIAware true
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HKCUA"
+!define MUI_ICON "../assets/hkcua.ico"
+!define MUI_UNICON "../assets/hkcua.ico"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "HK Computer Use Agent"
+VIAddVersionKey "FileDescription" "Setup of HK Computer Use Agent"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "MIT license"
+
+!define MUI_FINISHPAGE_RUN "$INSTDIR\HKCUA.exe"
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Arabic"
+LangString Program ${LANG_ENGLISH} "The agent"
+LangString Program ${LANG_ARABIC} "البرنامج"
+LangString Auto ${LANG_ENGLISH} "Start with Windows"
+LangString Auto ${LANG_ARABIC} "التشغيل مع ويندوز"
+LangString OldWindows ${LANG_ENGLISH} "This program needs 64-bit Windows 11."
+LangString OldWindows ${LANG_ARABIC} "يحتاج هذا البرنامج إلى ويندوز 11 بمعمارية 64 بت."
+LangString Keep ${LANG_ENGLISH} "Also delete the settings, the pairing with the hub and the agent's browser profile?"
+LangString Keep ${LANG_ARABIC} "هل تريد أيضًا حذف الإعدادات والربط بالخادم وملف المتصفح الخاص بالبرنامج؟"
+
+Function .onInit
+  ; 20348 is Windows Server 2022, which the tests run on. Windows 11 starts at 22000.
+  ${IfNot} ${RunningX64}
+  ${AndIfNot} ${IsNativeARM64}
+    MessageBox MB_ICONSTOP "$(OldWindows)" /SD IDOK
+    Abort
+  ${EndIf}
+  ${IfNot} ${AtLeastBuild} 20348
+    MessageBox MB_ICONSTOP "$(OldWindows)" /SD IDOK
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Section "$(Program)" Main
+  SectionIn RO
+  SetOutPath "$INSTDIR"
+  ; An older version ends first. Settings are in another folder and stay.
+  IfFileExists "$INSTDIR\HKCUA.exe" 0 +2
+    ExecWait '"$INSTDIR\HKCUA.exe" --quit'
+  File /oname=HKCUA.exe "${PROGRAM}"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\HK Computer Use Agent.lnk" "$INSTDIR\HKCUA.exe"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "HK Computer Use Agent"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${KEY}" "Publisher" "HKMCP Hub"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\HKCUA.exe"
+  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+  WriteRegDWORD HKCU "${KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+SectionEnd
+
+Section "$(Auto)" Auto
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "HKCUA" '"$INSTDIR\HKCUA.exe" --tray'
+SectionEnd
+
+Section Uninstall
+  ExecWait '"$INSTDIR\HKCUA.exe" --quit'
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "HKCUA"
+  DeleteRegKey HKCU "${KEY}"
+  Delete "$SMPROGRAMS\HK Computer Use Agent.lnk"
+  Delete "$INSTDIR\HKCUA.exe"
+  Delete "$INSTDIR\HKCUA.old"
+  Delete "$INSTDIR\HKCUA.new"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  ; Without questions the settings stay.
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(Keep)" /SD IDNO IDNO +2
+    RMDir /r "$LOCALAPPDATA\HKCUA"
+SectionEnd

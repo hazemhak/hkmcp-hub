@@ -1,0 +1,76 @@
+# The computer use agent: builds it, tests it on real Windows desktops, and makes its files.
+name: Computer use agent
+on:
+  push:
+    branches-ignore: [main]
+    paths: [agent/**, protocol/**, src/computer/**, tests/agent.rs, .github/workflows/agent.yml]
+  pull_request:
+    branches: [main]
+    paths: [agent/**, protocol/**, src/computer/**, tests/agent.rs, .github/workflows/agent.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: agent-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+        shell: bash
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: agent-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: agent-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt -p hkcua -p hkcua-protocol --check && cargo clippy --locked -p hkcua --all-targets -- -D warnings
+        shell: bash
+      - run: cargo test --locked -p hkcua -p hkcua-protocol -- --nocapture
+      - name: The program, as it is released
+        run: cargo build --release --locked -p hkcua --bins --example lab
+        env: { RUSTFLAGS: -C target-feature=+crt-static }
+      # The dashboard is not part of this test.
+      - name: The hub and the test
+        run: |
+          mkdir -p web/dist agent-dist tests-out
+          cargo build --locked --features test-tools --bins
+          cargo test --locked --features test-tools --test agent --no-run --message-format=json | grep '"name":"agent"' | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | sed 's/\\\\/\//g' >path.txt
+          cat path.txt
+          cp "$(cat path.txt)" tests-out/agent-test.exe
+          cp target/debug/hkmcp-hub.exe target/debug/mock-mcp.exe target/release/HKCUA.exe target/release/examples/lab.exe tests-out/
+          pwd -W >tests-out/where.txt
+          ls -l tests-out
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with: { name: agent-tests, path: tests-out, retention-days: 3 }
+  desktop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent-tests, path: tests-out }
+      - name: Test on this desktop
+        shell: pwsh
+        run: |
+          # The test looks for the hub where it was built.
+          $where = Get-Content tests-out/where.txt
+          if (-not (Test-Path 'D:\')) { subst D: C:\ }
+          New-Item -ItemType Directory -Force "$where/target/debug" | Out-Null
+          Copy-Item tests-out/hkmcp-hub.exe, tests-out/mock-mcp.exe "$where/target/debug/"
+          $env:HKCUA_EXE = "$PWD\tests-out\HKCUA.exe"
+          $env:HKCUA_LAB = "$PWD\tests-out\lab.exe"
+          $env:HKCUA_PICTURES = "$PWD\pictures"
+          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture
+          exit $LASTEXITCODE
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ matrix.os }}", path: pictures, retention-days: 3, if-no-files-found: ignore }

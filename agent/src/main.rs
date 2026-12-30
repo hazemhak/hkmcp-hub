@@ -1,1 +1,46 @@
-fn main() {}
+//! HKCUA: lets a HKMCP Hub control this Windows computer, with the consent of the person who runs it.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
+#[cfg(windows)]
+mod apps;
+#[cfg(windows)]
+mod browser;
+#[cfg(windows)]
+mod capture;
+#[cfg(windows)]
+mod clip;
+#[cfg(windows)]
+mod config;
+#[cfg(windows)]
+mod exec;
+#[cfg(windows)]
+mod input;
+#[cfg(windows)]
+mod live;
+#[cfg(windows)]
+mod net;
+#[cfg(windows)]
+mod picture;
+#[cfg(windows)]
+mod shared;
+#[cfg(windows)]
+mod sys;
+#[cfg(windows)]
+mod ui;
+#[cfg(windows)]
+mod uia;
+#[cfg(windows)]
+mod update;
+#[cfg(windows)]
+mod win;
+
+#[cfg(windows)]
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    ui::main(&args);
+}
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("HKCUA only runs on Windows 11.");
+    std::process::exit(1);
+}

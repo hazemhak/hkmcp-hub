@@ -158,6 +158,9 @@ required-features = ["test-tools"]
 name = "computer"
 required-features = ["test-tools"]
 [[test]]
+name = "agent"
+required-features = ["test-tools"]
+[[test]]
 name = "access"
 required-features = ["test-tools"]
 [[test]]
