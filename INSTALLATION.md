@@ -14,7 +14,7 @@ before anyone signs in, and starts again by itself after a failure.
 | `HKMCP-Hub-Windows-x64.msi` | Windows 10, 11, Server 2016 or newer |
 | `HKMCP-Hub-Windows-x64.exe` | The same program without an installer |
 
-The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest), 0.9.0, holds only the two `.deb` packages.
+The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest), 0.10.0, holds only the two `.deb` packages.
 The files for the other systems, the install scripts and `docker-compose.yml` are in
 [0.8.0](https://github.com/hazemhak/hkmcp-hub/releases/tag/v0.8.0). Each release has its own `SHA256SUMS`.
 

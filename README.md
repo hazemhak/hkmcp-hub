@@ -66,7 +66,7 @@ The end of the output shows the address for the first setup, with a setup code i
 
 If you use the Ubuntu firewall, allow the port for your network: `sudo ufw allow 8030/tcp`.
 
-Version 0.9.0 is for these systems only. The links for the others below lead to version 0.8.0.
+Version 0.10.0 is for these systems only. The links for the others below lead to version 0.8.0.
 
 ### Windows
 

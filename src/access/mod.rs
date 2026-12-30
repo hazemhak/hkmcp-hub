@@ -367,14 +367,46 @@ pub(crate) async fn read(program: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
+/// The version that apt offers. Without a ready cache apt reads all its lists, which takes seconds on some computers. So
+/// the answer is kept for a while, and the page does not wait long for it: a later look at the page has it.
+async fn offered(program: Program, package: &str) -> Option<String> {
+    type Known = (std::time::Instant, String, Option<String>);
+    static KNOWN: Mutex<[Option<Known>; 2]> = Mutex::new([None, None]);
+    let slot = program as usize;
+    {
+        let mut known = KNOWN.lock().unwrap();
+        if let Some((at, of, latest)) = &known[slot]
+            && of == package
+            && at.elapsed() < Duration::from_secs(600)
+        {
+            return latest.clone();
+        }
+        known[slot] = Some((std::time::Instant::now(), package.into(), None));
+    }
+    let of = package.to_string();
+    let look = tokio::spawn(async move {
+        let t = read("apt-cache", &["policy", program.name()]).await.ok()?;
+        let latest = t.lines().find_map(|l| l.trim().strip_prefix("Candidate: ")).map(String::from);
+        let mut known = KNOWN.lock().unwrap();
+        // The program may have been updated in the meantime.
+        if let Some(k) = known[slot].as_mut().filter(|k| k.1 == of) {
+            k.2 = latest.clone();
+        }
+        latest
+    });
+    tokio::time::timeout(Duration::from_secs(1), look).await.ok()?.ok()?
+}
+
 /// What the page says about a program and its service.
 pub(crate) async fn installed(program: Program, unit: Unit) -> Value {
     let name = program.name();
     let path = find(name);
     let packaged = async { read("dpkg-query", &["-W", "-f=${Version}", name]).await.ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) };
-    let offered =
-        async { read("apt-cache", &["policy", name]).await.ok().and_then(|t| Some(t.lines().find_map(|l| l.trim().strip_prefix("Candidate: "))?.to_string())) };
-    let (package, latest, service) = tokio::join!(packaged, offered, service(unit));
+    let (package, service) = tokio::join!(packaged, service(unit));
+    let latest = match &package {
+        Some(p) => offered(program, p).await,
+        None => None,
+    };
     let latest = latest.filter(|v| v != "(none)" && package.as_ref().is_some_and(|p| p != v));
     json!({"installed": path.is_some(), "package": package, "latest": latest, "service": service})
 }
