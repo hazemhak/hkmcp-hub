@@ -23,7 +23,7 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 87 unit tests, 5 for Tailscale and Cloudflare Tunnel, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 88 unit tests, 5 for Tailscale and Cloudflare Tunnel, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |

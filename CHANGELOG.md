@@ -10,6 +10,7 @@ For every system: Windows, macOS, Ubuntu, Debian, Raspberry Pi OS, other Linux s
 New since 0.10.0:
 
 - On Windows, macOS and in Docker the two pages say what to do there, instead of saying that the program is not installed
+- Fixed: the Updates page of the Windows Manager could fail to open on computers with Windows PowerShell 5.1 and a history of updates
 - Fixed: an app that connected at the very moment you turned on SSH Manager or Windows Manager could see no tools
 
 ## 0.10.0

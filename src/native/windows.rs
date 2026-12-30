@@ -370,7 +370,7 @@ const HISTORY: &str = with!(
 $s = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
 $n = [Math]::Min([int]$a.limit, $s.GetTotalHistoryCount())
 $words = @{ 1 = 'in progress'; 2 = 'installed'; 3 = 'installed with errors'; 4 = 'failed'; 5 = 'aborted' }
-@{ history = @(if ($n) { $s.QueryHistory(0, $n) | Where-Object { $_.Title } | ForEach-Object { @{ title = $_.Title; date = Ms ([DateTime]::SpecifyKind($_.Date, 'Utc')); action = $(if ($_.Operation -eq 2) { 'remove' } else { 'install' }); result = $words[[int]$_.ResultCode]; error = $(if ($_.HResult) { '0x{0:X8}' -f $_.HResult }) } } })
+@{ history = @(if ($n) { $s.QueryHistory(0, $n) | Where-Object { $_.Title } | ForEach-Object { @{ title = $_.Title; date = Ms ([DateTime]::SpecifyKind($_.Date, 'Utc')); action = $(if ($_.Operation -eq 2) { 'remove' } else { 'install' }); result = $words[[int]$_.ResultCode]; error = $(if ($_.HResult) { '0x{0:X8}' -f $_.HResult } else { $null }) } } })
    installed = @(Get-CimInstance Win32_QuickFixEngineering | ForEach-Object { @{ kb = $_.HotFixID; kind = $_.Description; installed = $(try { Ms $_.InstalledOn } catch { $null }) } }) }
 "#
 );
@@ -946,6 +946,19 @@ async fn winget(ctx: &Ctx<'_>) -> Result<String, Fail> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Windows PowerShell 5.1 turns `$(if ...)` without an answer into `{}`, which the dashboard cannot show.
+    #[test]
+    fn every_value_has_an_answer() {
+        for s in [FACTS, STATUS, NETWORK, GPU, PROCESSES, SERVICES, APPS, UPDATES, HISTORY, EVENTS, TASKS] {
+            for line in s.lines() {
+                for value in line.split("= $(if ").skip(1) {
+                    let end = value.split(';').next().unwrap();
+                    assert!(end.contains(" else "), "no else: {end}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn arguments_survive_windows_quoting() {
