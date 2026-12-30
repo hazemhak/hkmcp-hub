@@ -14,8 +14,9 @@ before anyone signs in, and starts again by itself after a failure.
 | `HKMCP-Hub-Windows-x64.msi` | Windows 10, 11, Server 2016 or newer |
 | `HKMCP-Hub-Windows-x64.exe` | The same program without an installer |
 
-The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest) holds all of
-them, with `SHA256SUMS`, the install scripts and `docker-compose.yml`.
+The [latest release](https://github.com/hazemhak/hkmcp-hub/releases/latest), 0.9.0, holds only the two `.deb` packages.
+The files for the other systems, the install scripts and `docker-compose.yml` are in
+[0.8.0](https://github.com/hazemhak/hkmcp-hub/releases/tag/v0.8.0). Each release has its own `SHA256SUMS`.
 
 Check a download before you use it: `sha256sum -c SHA256SUMS --ignore-missing`.
 
@@ -41,7 +42,7 @@ Remove it, keeping your data: `sudo apt remove hkmcp-hub`. Delete the data too: 
 Download `install.sh` and let it fetch the program, or put both in one folder and leave `--url` out:
 
 ```
-sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0
 ```
 
 Remove it with `sudo ./uninstall.sh`, or `sudo ./uninstall.sh --purge` to delete the data too.
@@ -51,8 +52,8 @@ Remove it with `sudo ./uninstall.sh`, or `sudo ./uninstall.sh --purge` to delete
 The same script, in the Terminal app:
 
 ```
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
-sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0
 ```
 
 The service runs under its own hidden account `_hkmcp`, starts with the Mac, and keeps its data in
@@ -90,7 +91,7 @@ The files are not signed with a commercial certificate, so Windows may show a Sm
 
 ```
 mkdir hkmcp-hub && cd hkmcp-hub
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/docker-compose.yml
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.8.0/docker-compose.yml
 docker compose up -d
 docker compose logs hkmcp-hub
 ```

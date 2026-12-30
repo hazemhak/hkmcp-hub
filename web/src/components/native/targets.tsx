@@ -18,6 +18,7 @@ import { FullControlBadge } from "./full-control";
 import { PermissionsDialog } from "./permissions";
 import { FromServer, LinkBadge, Meter, NoTargets, TargetLink } from "./shared";
 import { TargetEditor } from "./target-editor";
+import { TerminalCount } from "./terminals";
 
 export const worst = (s: Sample | null | undefined) => (s?.values.disks?.length ? Math.max(...s.values.disks.map((d) => d.percent)) : null);
 
@@ -175,6 +176,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
         <div className="min-w-32">
           <TargetLink manager={manager} id={x.id} name={x.name} />
           <FullControlBadge target={x} className="ms-2" />
+          {!win && can("admin") && <TerminalCount target={x} />}
           {x.seen_fingerprint && (
             <Badge tone="warning" className="ms-2">
               {t("Check fingerprint")}

@@ -85,6 +85,8 @@ enter it in the dashboard as the update address, ending in `/latest.json`.
 ## GitHub Actions
 
 - `ci.yml` runs all checks on Linux, Linux ARM, Windows and macOS.
+- `release.yml` with *systems* set to `ubuntu` builds, tests and releases only the two `.deb` packages. The links for other systems in README.md
+  and INSTALLATION.md must then name the last release that has their files, because `releases/latest` no longer does.
 - `release.yml` is started by hand. It builds everything and tests the installers on real Linux, Windows
   and macOS machines. With *draft_release* it then makes a **draft** release with the files for every system, for the version in
   `Cargo.toml`. Publishing the draft on GitHub creates the version tag. The Docker image is only pushed when you choose

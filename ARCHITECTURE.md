@@ -32,7 +32,7 @@ No AI model and no workflow takes part.
 | `src/auth/` | Passwords, sessions, two-factor sign-in, keys, the OAuth server for clients |
 | `src/gateway/` | Endpoints, server connections, REST and OpenAPI tools, checks on commands, file protection for programs |
 | `src/marketplace/` | Catalog sync, search, install plans and approval |
-| `src/native/` | SSH Manager and Windows Manager. `ops.rs` is the one list of operations, from which tools, permissions and approvals come. `conn.rs` keeps the connections, `policy.rs` decides, `approvals.rs` asks, `posix.rs` and `windows.rs` do the work, `worker.ps1` runs in the kept PowerShell session |
+| `src/native/` | SSH Manager and Windows Manager. `ops.rs` is the one list of operations, from which tools, permissions and approvals come. `conn.rs` keeps the connections, `policy.rs` decides, `approvals.rs` asks, `terminal.rs` holds the terminals, which live on without a browser, `posix.rs` and `windows.rs` do the work, `worker.ps1` runs in the kept PowerShell session |
 | `src/api/` | The management API |
 | `src/library.json` | The Services Library. Edit it to add a service; a test checks that entries are complete |
 | `src/settings.rs` | All settings with checks and history |

@@ -139,6 +139,8 @@ export type Approval = {
 };
 export type Job = { job_id: string; manager: Manager; target_id: string; target: string; client: string; user: string; label: string; state: string; started_at: number; ended_at: number | null; exit_code: number | null; error: string | null; output_bytes: number };
 
+export type Terminal = { id: string; target_id: string; target: string; name: string; keep: boolean; watched: boolean; created_at: number; ended_at: number | null; exit_code: number | null; error: string | null };
+
 export const base: Record<Manager, string> = { ssh: "/ssh", windows: "/windows" };
 export const idName: Record<Manager, string> = { ssh: "server_id", windows: "computer_id" };
 export const profiles: Record<Profile, string> = { monitoring: mark("Monitoring"), operator: mark("Operator"), administrator: mark("Administrator"), custom: mark("Custom") };

@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-30, version 0.8.0.
+Only what was really run is listed as tested. Last update: 2026-12-30, version 0.9.0.
 
 ## Done
 
@@ -22,11 +22,11 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 78 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 79 unit tests, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 21 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Dashboard | 26 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
 | Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. An account that the provider refuses with status 403 and an ordinary answer, as Google does. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration. Of the 136 added in 0.5.0, 129 offer registration in that document, and Mailchimp in its guide (its address was not reached). The other six take the hub's public description instead, which needs a public https address and was not tried | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update that changed the database | Pass |
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |
@@ -42,6 +42,7 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 |---|---|---|
 | Linux servers | 8 tests against real OpenSSH servers in throwaway folders: two servers at once, own ports, RSA and Ed25519 keys with and without passphrase, wrong credentials, unknown and changed fingerprints, shared connections, a server that goes away and comes back, limits, time limits, cancelled commands and jobs, files with links that lead outside, odd names and Unicode, a small Ubuntu package installed and removed, profiles, approvals and their reuse, Compact and Full Mode, backup moved to another hub. On x64 and ARM64 | Pass |
 | Full control | Off by default. Refused without the confirmed warning, for an operator and for an API key, and not turned on by adding, editing or copying a server. When on: a command as root (stand-in for `sudo`) and a prepared command that needs approval ran without one. The server beside it still asked, and limits of an app and read-only keys still held. Off again: the old rules at once. Also in a real browser with an app's command. Restart and shutdown only as far as the decision that no approval is needed | Pass |
+| Terminals | Against real OpenSSH servers, in the program tests and in Chrome: several at once, window size, one that went on without a browser and one that ended, output while nobody looked, more output than is kept, a second window, `exit`, a server turned off, an administrator who lost the role, refused for operators and other people, a socket without the page's token. mc with function keys and mouse, htop, vim, tmux and Hermes Agent 0.19 (start screen, menu and `/help`, no AI model behind it), colours and size after a reload. Behind nginx without WebSockets | Pass |
 | Passwords and sudo | A test SSH server that asks for a password, and a stand-in for `sudo` | Pass |
 | Windows | Windows Server 2022, as the hub's own computer and over its OpenSSH Server with a key, with PowerShell 5.1 and 7: status, processes, services, applications, event logs, scheduled tasks, files with Unicode names, a 5 MB file both ways, time limits, a small program and a task made and removed, a service stopped and set, protected processes refused. Also the pages in a real browser | Pass |
 | Dashboard | Real browser: a server added with its fingerprint check, files made, edited, sent, fetched, renamed and deleted, a command, and an app's command that ran only after approval. Every page in light, dark, English, Arabic and phone size | Pass |
@@ -50,6 +51,7 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 
 ## Not tested
 
+- **Antigravity in a terminal**, and terminals from a real phone, Firefox, Safari or a real Synology proxy. The phone size was only looked at in Chrome
 - **Windows 10 and 11.** Tested on Windows Server 2022 only
 - **The managers with real machines at home.** No Synology, Raspberry Pi, Windows 10, 11 or Server 2019 and 2025 computer was tried. Lists of packages and services on Synology, Alpine, Fedora and Arch follow their documents
 - **Passwords of real accounts, domain accounts and a real `sudo`.** Stand-ins were used, because the tests may not create accounts

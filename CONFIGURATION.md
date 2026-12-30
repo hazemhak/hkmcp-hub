@@ -36,6 +36,9 @@ Then set *Public address* to `https://hub.example.com` and *Reverse proxies to t
 With nginx, add `proxy_buffering off;` and `proxy_read_timeout 1h;` so that live answers are not held back,
 and pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
 
+Terminals use WebSockets. Without them they work too, a little slower. To pass them on, nginx needs `proxy_http_version 1.1;`,
+`proxy_set_header Upgrade $http_upgrade;` and `proxy_set_header Connection "upgrade";`. On Synology: the rule's *Custom Header*, *Create*, *WebSocket*.
+
 ChatGPT and Claude (web, desktop, phone) connect from the internet. They need a public https address with a trusted certificate.
 
 ## Security

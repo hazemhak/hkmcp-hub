@@ -248,24 +248,8 @@ async fn close_connection(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Valu
 }
 
 /// Ends the stream when the hub stops or the session does.
-fn live<S: Stream<Item = Sse> + Send + 'static>(c: Ctx, s: S) -> Response {
-    let hub = c.hub.clone();
-    let user = c.user.id_hash.clone();
-    let end = async move {
-        let mut t = tokio::time::interval(Duration::from_secs(20));
-        loop {
-            tokio::select! {
-                () = hub.stop.cancelled() => return,
-                _ = t.tick() => {
-                    let ok: Result<i64, _> = sqlx::query_scalar("SELECT count(*) FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>? AND u.disabled=0")
-                        .bind(&user).bind(now_ms()).fetch_one(&hub.db).await;
-                    if ok.is_ok_and(|n| n == 0) {
-                        return;
-                    }
-                }
-            }
-        }
-    };
+pub(super) fn live<S: Stream<Item = Sse> + Send + 'static>(c: Ctx, s: S) -> Response {
+    let end = signed_out(c.hub.clone(), c.user.id_hash.clone());
     let s = s.take_until(Box::pin(end)).map(Ok::<_, Infallible>);
     let mut r = SseBody::new(s).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))).into_response();
     r.headers_mut().insert("x-accel-buffering", header::HeaderValue::from_static("no"));
@@ -273,8 +257,12 @@ fn live<S: Stream<Item = Sse> + Send + 'static>(c: Ctx, s: S) -> Response {
 }
 async fn events(c: Ctx) -> Response {
     let rx = tokio_stream::wrappers::BroadcastStream::new(c.hub.events.subscribe());
+    let here = c.hub.gateway.shared.native.here(&c.user.user_id);
     // A slow reader that missed something is told to load everything again.
-    let s = rx.map(|e| Sse::default().data(e.map_or_else(|_| r#"{"type":"resync"}"#.into(), |e: Event| serde_json::to_string(&e).unwrap_or_default())));
+    let s = rx.map(move |e| {
+        let _ = &here;
+        Sse::default().data(e.map_or_else(|_| r#"{"type":"resync"}"#.into(), |e: Event| serde_json::to_string(&e).unwrap_or_default()))
+    });
     live(c, futures::stream::once(async { Sse::default().data(r#"{"type":"hello"}"#) }).chain(s))
 }
 async fn log_stream(c: Ctx) -> Response {

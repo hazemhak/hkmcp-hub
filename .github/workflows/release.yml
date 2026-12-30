@@ -4,6 +4,11 @@ name: Release files
 on:
   workflow_dispatch:
     inputs:
+      systems:
+        description: Which files to build. "ubuntu" makes only the .deb packages
+        type: choice
+        options: [all, ubuntu]
+        default: all
       draft_release:
         description: Make a draft release with the files for every system
         type: boolean
@@ -19,6 +24,7 @@ env:
   HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
 jobs:
   windows-program:
+    if: inputs.systems == 'all'
     runs-on: windows-2022
     env:
       # The program needs no Visual C++ files on the computer.
@@ -38,6 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows-program, path: target/release/hkmcp-hub.exe }
   macos-program:
+    if: inputs.systems == 'all'
     # Builds for both chips. GitHub often has no free Mac with an Apple chip.
     runs-on: macos-15-intel
     steps:
@@ -52,12 +59,16 @@ jobs:
         with: { name: macos-program, path: dist/HKMCP-Hub-macOS }
   build:
     needs: [windows-program, macos-program]
+    # Skipped jobs must not skip the ones after them.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - if: inputs.systems == 'all'
+        uses: actions/download-artifact@v5
         with: { name: windows-program, path: windows-program }
-      - uses: actions/download-artifact@v5
+      - if: inputs.systems == 'all'
+        uses: actions/download-artifact@v5
         with: { name: macos-program, path: macos-program }
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
@@ -70,11 +81,16 @@ jobs:
       # An empty setting must not count as a key.
       - run: |
           [ -n "$HKMCP_UPDATE_PUBKEY" ] || unset HKMCP_UPDATE_PUBKEY
+          if [ "${{ inputs.systems }}" = ubuntu ]; then
+            ./build.sh linux && ./build.sh arm64
+            exit
+          fi
           HKMCP_WINDOWS_EXE=windows-program/hkmcp-hub.exe HKMCP_MACOS_PROGRAM=macos-program/HKMCP-Hub-macOS ./build.sh all
       - uses: actions/upload-artifact@v4
         with: { name: files, path: dist }
   windows:
     needs: build
+    if: ${{ inputs.systems == 'all' && !failure() && !cancelled() }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
@@ -85,6 +101,7 @@ jobs:
         run: ./packaging/windows/test-install.ps1
   linux:
     needs: build
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       matrix:
         include:
@@ -100,6 +117,7 @@ jobs:
       - run: chmod +x dist/*.sh && sudo ./packaging/test-install.sh dist ${{ matrix.name }}
   macos:
     needs: build
+    if: ${{ inputs.systems == 'all' && !failure() && !cancelled() }}
     runs-on: macos-15-intel
     steps: &macos-test
       - uses: actions/checkout@v5
@@ -110,10 +128,11 @@ jobs:
   # Look at its result before you publish. Without one, the Apple chip version is untested.
   macos-apple-chip:
     needs: build
+    if: ${{ inputs.systems == 'all' && !failure() && !cancelled() }}
     runs-on: macos-26
     steps: *macos-test
   draft:
-    if: inputs.draft_release
+    if: ${{ inputs.draft_release && !failure() && !cancelled() }}
     needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:
@@ -145,10 +164,12 @@ jobs:
           awk -v v="## $version" '/^## /{on=($0==v); next} on' CHANGELOG.md >notes.md
           cd dist
           rm -f SHA256SUMS ./*.minisig
+          # Signed updates also need the plain programs. Without them the packages are enough.
+          if [ "${{ inputs.systems }}" = ubuntu ] && [ ! -e latest.json ]; then find . -type f ! -name '*.deb' -delete; fi
           sha256sum * >SHA256SUMS
           gh release create "v$version" --draft --target "$GITHUB_SHA" --title "HKMCP Hub $version" --notes-file ../notes.md *
   image:
-    if: ${{ !inputs.draft_release || inputs.publish_image }}
+    if: ${{ inputs.systems == 'all' && (!inputs.draft_release || inputs.publish_image) && !failure() && !cancelled() }}
     needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:

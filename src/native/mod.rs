@@ -12,6 +12,7 @@ pub mod policy;
 pub mod posix;
 pub mod powershell;
 pub mod target;
+pub mod terminal;
 pub mod windows;
 
 use crate::{
@@ -178,6 +179,7 @@ pub struct Native {
     table: ArcSwap<Table>,
     reloading: tokio::sync::Mutex<()>,
     pub jobs: jobs::Jobs,
+    terminals: terminal::Terminals,
     decided: tokio::sync::watch::Sender<u64>,
     pub stop: CancellationToken,
 }
@@ -307,6 +309,7 @@ impl Native {
             table: Default::default(),
             reloading: Default::default(),
             jobs: Default::default(),
+            terminals: Default::default(),
             decided: tokio::sync::watch::channel(0).0,
             stop: CancellationToken::new(),
         })
@@ -362,6 +365,7 @@ impl Native {
         }
         let gone: Vec<_> = old.hosts.iter().filter(|(id, h)| t.hosts.get(*id).is_none_or(|n| !Arc::ptr_eq(n, h))).map(|(_, h)| h.clone()).collect();
         self.table.store(Arc::new(t));
+        self.check_terminals();
         for h in gone {
             h.closed.cancel();
             tokio::spawn(async move { h.disconnect().await });
@@ -379,6 +383,7 @@ impl Native {
     /// Removes old history. Runs with the hub's housekeeping.
     pub async fn prune(&self) -> Result<()> {
         self.jobs.prune();
+        self.prune_terminals();
         let now = now_ms();
         let old = now - i64::from(self.settings.load().native.activity_days) * 86_400_000;
         sqlx::query("DELETE FROM native_activity WHERE ts<?").bind(old).execute(&self.db).await?;
@@ -478,27 +483,45 @@ impl Native {
             // Of several servers, each gets its own line and result.
             let own = r.as_ref().ok().and_then(|v| v["results"].as_array()).and_then(|l| l.iter().find(|x| Some(x["id"].as_str()) == Some(id.as_deref())));
             let failed = own.and_then(|o| o["error"]["message"].as_str());
-            let result = sqlx::query("INSERT INTO native_activity(ts,manager,target_id,target,user,client,op,params,duration_ms,exit_code,approval,ok,error) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
-                .bind(now_ms())
-                .bind(op.manager.as_str())
-                .bind(id)
-                .bind(name)
-                .bind(&caller.user)
-                .bind(&caller.client)
-                .bind(op.name)
-                .bind(sanitized(args))
-                .bind(took.as_millis() as i64)
-                .bind(exit)
-                .bind(approval)
-                .bind(r.is_ok() && failed.is_none())
-                .bind(error.as_deref().or(failed))
-                .execute(&self.db)
-                .await;
-            if let Err(e) = result {
-                tracing::error!(target: "native", "history: {e}");
-            }
+            let line = Line {
+                manager: op.manager,
+                target_id: id.as_deref(),
+                target: name,
+                user: &caller.user,
+                client: &caller.client,
+                op: op.name,
+                params: sanitized(args),
+                took,
+                exit,
+                approval,
+                ok: r.is_ok() && failed.is_none(),
+                error: error.as_deref().or(failed),
+            };
+            self.write_line(line).await;
         }
         self.changed();
+    }
+
+    async fn write_line(&self, l: Line<'_>) {
+        let r = sqlx::query("INSERT INTO native_activity(ts,manager,target_id,target,user,client,op,params,duration_ms,exit_code,approval,ok,error) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+            .bind(now_ms())
+            .bind(l.manager.as_str())
+            .bind(l.target_id)
+            .bind(l.target)
+            .bind(l.user)
+            .bind(l.client)
+            .bind(l.op)
+            .bind(l.params)
+            .bind(l.took.as_millis() as i64)
+            .bind(l.exit)
+            .bind(l.approval)
+            .bind(l.ok)
+            .bind(l.error)
+            .execute(&self.db)
+            .await;
+        if let Err(e) = r {
+            tracing::error!(target: "native", "history: {e}");
+        }
     }
 
     fn find_target(&self, table: &Table, caller: &Caller, m: Manager, asked: &str) -> Result<Arc<Host>, Fail> {
@@ -876,6 +899,22 @@ impl Native {
 pub struct Note {
     pub targets: Vec<(Option<String>, String)>,
     pub approval: String,
+}
+
+/// One line of the history.
+struct Line<'a> {
+    manager: Manager,
+    target_id: Option<&'a str>,
+    target: &'a str,
+    user: &'a str,
+    client: &'a str,
+    op: &'a str,
+    params: String,
+    took: Duration,
+    exit: Option<i64>,
+    approval: &'a str,
+    ok: bool,
+    error: Option<&'a str>,
 }
 
 #[cfg(test)]

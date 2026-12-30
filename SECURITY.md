@@ -37,6 +37,7 @@ Tell the person who runs this hub, or open a private security advisory in the re
 - **Permissions are a list of what is allowed**, checked in the hub on every call. New machines allow looking only. Commands are not searched for "dangerous" words, because that does not work: who may run commands may do what the account may do.
 - **Approvals** are bound to the operation, the machine, the values and the app. They count once and expire. Only a signed-in administrator decides, and no tool or API key can.
 - **Full control** of an SSH server is the one exception, off by default. A signed-in administrator can turn it on for one server after a warning. Apps then need no approval there, not even as root.
+- **Terminals** are for signed-in administrators in the dashboard only. No tool or API key reaches them, and nobody sees another person's. A socket opens only with the token of the hub's own page. Terminals end when the server is turned off or the account loses its role. The hub keeps the last 1 MB of output in memory, never on disk, and the history notes the time, not the text.
 - **Files** stay inside the allowed folders, also through links: the server's own answer for the real path counts.
 - **Values never become commands.** They travel as data. Passwords never appear on a command line, sudo's included.
 - **Agent and port forwarding** are never requested.

@@ -108,7 +108,7 @@ const refreshes: Record<string, string[]> = {
   settings: ["/settings", "/groups", "/auth/state"],
   backup: ["/backups"],
   // Not /native/status: asking for it is what makes connections change.
-  native: ["/native/overview", "/native/targets", "/native/connections", "/native/approvals", "/native/activity", "/native/presets"],
+  native: ["/native/overview", "/native/targets", "/native/connections", "/native/approvals", "/native/activity", "/native/presets", "/native/terminals"],
 };
 /** Follows the hub's live events and reloads only what changed. */
 export function useLive(on: boolean) {

@@ -9,6 +9,7 @@ mod market;
 mod native;
 mod servers;
 mod system;
+mod terminal;
 
 use crate::{
     app::Hub,
@@ -66,6 +67,23 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Body<T> {
         match Json::<T>::from_request(req, s).await {
             Ok(Json(v)) => Ok(Self(v)),
             Err(e) => Err(ApiError::new(e.status(), "invalid_request", e.body_text())),
+        }
+    }
+}
+
+/// Waits until the hub stops or this session ends.
+async fn signed_out(hub: Arc<Hub>, id_hash: String) {
+    let mut t = tokio::time::interval(std::time::Duration::from_secs(20));
+    loop {
+        tokio::select! {
+            () = hub.stop.cancelled() => return,
+            _ = t.tick() => {
+                let ok: Result<i64, _> = sqlx::query_scalar("SELECT count(*) FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>? AND u.disabled=0")
+                    .bind(&id_hash).bind(crate::settings::now_ms()).fetch_one(&hub.db).await;
+                if ok.is_ok_and(|n| n == 0) {
+                    return;
+                }
+            }
         }
     }
 }
@@ -228,6 +246,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     market::routes(&mut a);
     library::routes(&mut a);
     native::routes(&mut a);
+    terminal::routes(&mut a);
     system::routes(&mut a);
     a.tag = "system";
     a.get("/openapi.json", OPEN, "This document", openapi);

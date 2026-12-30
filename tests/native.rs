@@ -514,6 +514,147 @@ async fn prepared_commands_and_roles() {
     assert_eq!(s, 400, "{v}");
 }
 
+type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+use futures::{SinkExt, StreamExt};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
+
+async fn socket(u: &User, cookie: &str, id: &str, csrf: &str, from: Option<u64>) -> Socket {
+    let mut r = format!("{}/api/v1/native/terminals/{id}/socket", u.base.replace("http", "ws")).into_client_request().unwrap();
+    r.headers_mut().insert("cookie", cookie.parse().unwrap());
+    let mut s = tokio_tungstenite::connect_async(r).await.unwrap().0;
+    s.send(Message::text(json!({"csrf": csrf, "from": from}).to_string())).await.unwrap();
+    s
+}
+/// Reads until the output holds a text. Returns the first greeting, the output and the last message.
+async fn until(s: &mut Socket, want: &str) -> (Value, String, Value) {
+    let (mut hello, mut out, mut over) = (Value::Null, vec![], Value::Null);
+    let read = async {
+        while let Some(Ok(m)) = s.next().await {
+            match m {
+                Message::Binary(b) => out.extend_from_slice(&b),
+                Message::Text(t) => {
+                    let v = result(&t);
+                    if !v["hello"].is_null() && hello.is_null() {
+                        hello = v["hello"].clone();
+                    }
+                    if !v["over"].is_null() {
+                        over = v["over"].clone();
+                    }
+                }
+                _ => {}
+            }
+            if !want.is_empty() && String::from_utf8_lossy(&out).contains(want) {
+                return;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(15), read).await;
+    (hello, String::from_utf8_lossy(&out).into(), over)
+}
+async fn say_in(s: &mut Socket, text: &str) {
+    s.send(Message::binary(text.as_bytes().to_vec())).await.unwrap();
+}
+
+/// Terminals: who may have them, coming back to one, much output while nobody looks, and when they end.
+#[tokio::test(flavor = "multi_thread")]
+async fn terminals() {
+    let (hub, sshd) = (TestHub::new().await, Sshd::new());
+    manager_on(&hub, "ssh").await;
+    let id = add(&hub, sshd.target("ssh", "box"), json!({})).await;
+    let new = format!("/native/targets/{id}/terminals");
+    let size = json!({"cols": 90, "rows": 25, "keep": true});
+
+    // Only administrators, and only their own.
+    let (_, operator) = hub.user("omar", "operator").await;
+    assert_eq!(operator.call(Method::POST, &new, Some(size.clone())).await.0, 403);
+    assert_eq!(operator.call(Method::GET, "/native/terminals", None).await.0, 403);
+    let (ada_id, ada) = hub.user("ada", "admin").await;
+    let term = ada.post(&new, size.clone()).await["id"].as_str().unwrap().to_string();
+    let path = format!("/native/terminals/{term}");
+    assert_eq!(hub.admin.get("/native/terminals").await, json!([]));
+    for (m, p) in [(Method::DELETE, path.clone()), (Method::POST, format!("{path}/input")), (Method::GET, format!("{path}/stream"))] {
+        let body = (m != Method::GET).then(|| json!({"data": ""}));
+        assert_eq!(hub.admin.call(m, &p, body).await.0, 404, "{p}");
+    }
+
+    // Another site can open a socket with the person's cookie. Without the page's token it learns nothing.
+    let r = client().post(format!("{}/api/v1/auth/login", ada.base)).json(&json!({"username": "ada", "password": PASSWORD})).send().await.unwrap();
+    let cookie = r.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let csrf = r.json::<Value>().await.unwrap()["csrf"].as_str().unwrap().to_string();
+    let mut s = socket(&ada, &cookie, &term, "guess", None).await;
+    let (hello, out, _) = until(&mut s, "").await;
+    assert!(hello.is_null() && out.is_empty(), "{hello} {out}");
+
+    // The size, colours and typing.
+    let mut s = socket(&ada, &cookie, &term, &csrf, None).await;
+    say_in(&mut s, "stty size; echo $TERM; echo a$((1+1))b\n").await;
+    let (hello, out, _) = until(&mut s, "a2b").await;
+    assert_eq!((&hello["cols"], &hello["reset"], &hello["old_until"]), (&json!(90), &json!(true), &json!(0)), "{hello}");
+    assert!(out.contains("25 90") && out.contains("xterm-256color"), "{out}");
+    s.send(Message::text(json!({"size": [120, 40]}).to_string())).await.unwrap();
+    say_in(&mut s, "stty size\n").await;
+    let (_, out, _) = until(&mut s, "40 120").await;
+    assert!(out.contains("40 120"), "{out}");
+
+    // A second window takes it, and the first is told.
+    let mut two = socket(&ada, &cookie, &term, &csrf, None).await;
+    let (hello, out, _) = until(&mut two, "40 120").await;
+    assert!(out.contains("a2b") && hello["old_until"].as_u64().unwrap() > 0, "{hello} {out}");
+    assert_eq!(until(&mut s, "").await.2, json!({"taken": true}));
+
+    // Nobody looks while far more is written than the hub keeps. The program does not wait, and the end is there.
+    let mark = sshd.dir.path().join("finished");
+    say_in(&mut two, &format!("printf '\\033[?1006h'; seq 1 400000; touch {}; echo the-$((4+4))-end\n", mark.display())).await;
+    until(&mut two, "\n9\r\n").await;
+    drop(two);
+    eventually("the program to finish", async || mark.exists()).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut s = socket(&ada, &cookie, &term, &csrf, None).await;
+    let (hello, out, _) = until(&mut s, "the-8-end").await;
+    assert!(hello["cut"] == true && hello["from"].as_u64().unwrap() > 1 << 20, "{hello}");
+    assert!(hello["before"].as_str().unwrap().contains("\u{1b}[?1006h"), "{hello}");
+    assert!(out.contains("400000\r\nthe-8-end") && out.len() <= 1 << 20, "{} bytes", out.len());
+    // A window that lost the network goes on where it was.
+    let at = hello["from"].as_u64().unwrap() + out.len() as u64;
+    drop(s);
+    let mut s = socket(&ada, &cookie, &term, &csrf, Some(at)).await;
+    say_in(&mut s, "echo b$((2+2))c\n").await;
+    let (hello, out, _) = until(&mut s, "b4c").await;
+    assert!(hello["reset"] == false && hello["from"] == json!(at) && !out.contains("399999"), "{hello} {out}");
+
+    // Its own connection: Disconnect does not end it, a change of the connection settings does.
+    run(&hub, "ssh_disconnect", json!({"server_id": id})).await;
+    say_in(&mut s, "echo c$((3+3))d\n").await;
+    assert!(until(&mut s, "c6d").await.1.contains("c6d"));
+    say_in(&mut s, "exit 3\n").await;
+    assert_eq!(until(&mut s, "").await.2["exit_code"], 3);
+    ada.call(Method::DELETE, &path, None).await;
+    let v = ada.get("/native/activity?manager=ssh").await;
+    let line = v["entries"].as_array().unwrap().iter().find(|e| e["op"] == "ssh_terminal").cloned().unwrap_or_else(|| panic!("{v}"));
+    assert!(line["user"] == "ada" && line["exit_code"] == 3, "{line}");
+
+    // Without the switch it ends soon after its browser. With it, it stays until its owner may no longer have it.
+    let short = ada.post(&new, json!({"cols": 80, "rows": 24})).await["id"].clone();
+    let kept = ada.post(&new, size.clone()).await["id"].clone();
+    let state = async |id: &Value| ada.get("/native/terminals").await.as_array().unwrap().iter().find(|t| &t["id"] == id).cloned().unwrap();
+    eventually("the unattended terminal to close", async || state(&short).await["ended_at"].is_number()).await;
+    assert!(state(&kept).await["ended_at"].is_null());
+    let mut s = socket(&ada, &cookie, kept.as_str().unwrap(), &csrf, None).await;
+    until(&mut s, "$").await;
+    hub.admin.post(&format!("/native/targets/{id}/enabled"), json!({"enabled": false})).await;
+    assert_eq!(until(&mut s, "").await.2["ended"], true);
+    assert_ne!(ada.call(Method::POST, &new, Some(size.clone())).await.0, 200, "a server that is off");
+    hub.admin.post(&format!("/native/targets/{id}/enabled"), json!({"enabled": true})).await;
+    ada.post(&new, size).await;
+    let marker = sshd.log().matches("Disconnected from").count();
+    let (st, v) = hub.admin.call(Method::PATCH, &format!("/users/{ada_id}"), Some(json!({"role": "viewer"}))).await;
+    assert_eq!(st, 200, "{v}");
+    eventually("the terminal of a former administrator to close", async || {
+        sshd.log().matches("Disconnected from").count() > marker || sshd.log().matches("disconnected by user").count() > marker
+    })
+    .await;
+}
+
 /// Passwords, and answering a question with the password as Synology asks for it. The server is a small one inside this test,
 /// and `sudo` a stand-in that wants the same password, so no account of this machine is needed.
 #[tokio::test(flavor = "multi_thread")]
