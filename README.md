@@ -16,8 +16,9 @@ You manage it in a web dashboard, in English or Arabic.
 - **Services Library.** 235 online services in 14 categories, such as Gmail, Notion, GitHub, TickTick, Trello and Shopify. You sign in on the service's own login page. One Google sign-in covers all the Google services you tick.
 - **Marketplace.** The official MCP Registry, kept up to date and searchable without internet. Optional npm, GitHub, Docker and private registries. Nothing runs before an administrator approves the exact command.
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
-- **SSH Manager and Windows Manager.** Look after Linux servers, NAS, Raspberry Pi and Windows computers from the dashboard, and let AI apps help within limits you set. Every machine starts with *look, not touch*, and risky steps wait for your approval. Linux servers also get [full terminals](docs/SSH-MANAGER.md#terminal) in the browser, which can keep running when you close it. Nothing is installed on the other machines. [How to start](docs/MANAGERS.md)
-- **Tailscale and Cloudflare Tunnel.** Install and manage both from the dashboard, see all your Tailscale devices, and give the hub a secure `https` address without opening a port. With Tailscale Funnel you need no domain. [How to start](docs/SECURE-ACCESS.md)
+- **SSH Manager and Windows Manager.** Look after Linux servers, NAS, Raspberry Pi and Windows computers from the dashboard, and let AI apps help within limits you set. Every machine starts with *look, not touch*, and risky steps wait for your approval. For a Linux server you trust to an app completely, one switch gives it [full control](docs/MANAGERS.md#full-control-of-one-ssh-server). Nothing is installed on the other machines. [How to start](docs/MANAGERS.md)
+- **Terminals.** Full terminals on your Linux servers, in the browser and as many as you like, for programs such as mc, htop, vim and tmux. Each can keep running when you close the browser. [More](docs/SSH-MANAGER.md#terminal)
+- **Tailscale and Cloudflare Tunnel.** Give the hub a secure `https` address without opening a port. With Tailscale Funnel you need no domain. On Ubuntu the dashboard installs and manages both, and shows all your Tailscale devices. On other systems it explains the steps. [How to start](docs/SECURE-ACCESS.md)
 - **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/research`, each with its own tools, users and limits.
 - **Security.** Accounts and roles, two-factor sign-in, API keys, OAuth, encrypted credentials, an audit log, and read-only access that only includes tools an administrator confirmed.
 - **Operation.** Runs as a service on Linux, Windows and macOS, or in Docker. Encrypted backups, usage charts, live logs, and network changes that undo themselves if you cannot reach the new address.
@@ -27,10 +28,19 @@ You manage it in a web dashboard, in English or Arabic.
 | Services Library | Marketplace |
 |---|---|
 | ![Services in categories, each with a Connect button](docs/images/library.webp) | ![The server catalog with categories and filters](docs/images/marketplace.webp) |
-| **Connect a client** | **Playground** |
-| ![Ready-made configuration for Claude Code](docs/images/connect.webp) | ![A tool that was run, with its result](docs/images/playground.webp) |
-| **Arabic and dark** | **On a phone** |
-| ![The Services Library in Arabic with the dark theme](docs/images/arabic.webp) | <img src="docs/images/phone.webp" alt="The Overview page on a phone" width="240"> |
+| **SSH Manager** | **Terminal** |
+| ![One Linux server with its connection, processor, memory and system](docs/images/ssh.webp) | ![The file manager mc in a terminal in the browser](docs/images/terminal.webp) |
+| **Tailscale**, with example devices | **Playground** |
+| ![A list of four devices with address, system and state](docs/images/tailscale.webp) | ![A tool that was run, with its result](docs/images/playground.webp) |
+| **Connect a client** | **Arabic and dark** |
+| ![Ready-made configuration for Claude Code](docs/images/connect.webp) | ![The Services Library in Arabic with the dark theme](docs/images/arabic.webp) |
+
+<details>
+<summary>On a phone</summary>
+
+<img src="docs/images/phone.webp" alt="The Overview page on a phone" width="300">
+
+</details>
 
 ## Install
 
@@ -130,6 +140,7 @@ Each release has a `SHA256SUMS` file. Put it next to the download and run `sha25
      Those marked *One-time setup*, such as Google and Slack, first need a client ID from the provider. The page shows the steps.
    - **MCP Marketplace**: pick a server and press **Install**.
    - **MCP Servers**: press **Add a server** for your own, or **Import** to take over the list from another client.
+   - **SSH Manager** and **Windows Manager**: turn one on and add a machine. See [docs/MANAGERS.md](docs/MANAGERS.md).
 3. **Try them** in **MCP Playground**.
 4. **Connect your assistant.** Open **Groups and Endpoints** and press **Connect a client**. The hub writes the
    configuration for you.
@@ -147,8 +158,18 @@ Each release has a `SHA256SUMS` file. Put it next to the download and run `sha25
 
 ## Your own https address
 
-Claude and ChatGPT connect from the internet, and a few services only accept a hub with a public https address. Put a
-reverse proxy with a certificate in front of the hub. With Caddy this is all it takes:
+Claude and ChatGPT connect from the internet, and a few services only accept a hub with a public https address. There are three ways:
+
+| | You need |
+|---|---|
+| **Tailscale Funnel** | A free Tailscale account. No domain, no open port |
+| **Cloudflare Tunnel** | A domain that uses Cloudflare. No open port |
+| **Your own reverse proxy** | A domain, and ports 80 and 443 open on your router |
+
+For the first two, open **Tailscale** or **Cloudflare Tunnel** in the menu. On Ubuntu the hub sets them up for you.
+For Windows, macOS, Docker and other Linux see [docs/SECURE-ACCESS.md](docs/SECURE-ACCESS.md).
+
+For a reverse proxy, Caddy is the shortest. It also gets the certificate:
 
 ```
 hub.example.com {
@@ -174,6 +195,9 @@ Your data stays in every case. Before a new version changes the database, the hu
 | Windows | Download the new [`.msi`](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it |
 | macOS, other Linux | Run the two install commands again |
 | Docker | In the `hkmcp-hub` folder: `docker compose pull`, then `docker compose up -d` |
+
+**From 0.9.0 or older on Ubuntu:** install the `.deb` package as above, because it also brings the system service that the Tailscale
+and Cloudflare Tunnel pages use.
 
 **System Updates** in the dashboard tells you when there is a new version. Press **Check now**, or turn on *Look for new
 versions* in **Settings**, **Updates**. It can also install updates by itself, but only from releases signed with a key,
@@ -216,6 +240,7 @@ Use `sudo` on Linux and macOS, and an administrator terminal on Windows.
 |---|---|
 | The dashboard does not open | Try `http://localhost:8030` on the machine itself. If that works, the firewall blocks the port |
 | No setup code | `sudo hkmcp-hub open` |
+| An app does not see the SSH or Windows tools | Turn the manager on in its own page, then let the app read its tool list again. In ChatGPT: *Refresh* on the connector |
 | Forgotten password | `sudo hkmcp-hub reset-password <name>` |
 | Wrong network settings | Wait 60 seconds and they go back, or run `sudo hkmcp-hub reset-network` |
 | The page after a service's login does not load | Expected without an https address. Copy its whole address into the hub |

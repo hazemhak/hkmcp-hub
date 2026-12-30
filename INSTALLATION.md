@@ -132,7 +132,8 @@ Use `sudo` on Linux and macOS, and an administrator terminal on Windows.
 
 ## Update
 
-- **Package**: install the newer `.deb` or `.msi` over the old one. Your data stays.
+- **Package**: install the newer `.deb` or `.msi` over the old one. Your data stays. An update from the dashboard replaces only the program,
+  so install the `.deb` once when you come from 0.9.0 or older: it brings the service for the Tailscale and Cloudflare Tunnel pages.
 - **Script**: run `install.sh` or `install.ps1` again with the newer program.
 - **Docker**: `docker compose pull`, then `docker compose up -d`.
 - **From the dashboard**: **System Updates**, from the latest GitHub release. See [Signed updates](CONFIGURATION.md#signed-updates).

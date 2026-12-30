@@ -42,11 +42,15 @@ API keys work only on the MCP addresses, not here. A leaked client key can there
 | `/playground` | Operator | Operator |
 | `/marketplace`, `/registries`, `/updates` | Viewer | Administrator |
 | `/library` | Viewer | Administrator |
+| `/native`: SSH and Windows Manager | Viewer. Connections, files, approvals and history: operator. Credentials and apps: administrator | Administrator. `/native/run` follows the permissions of the machine |
+| `/native/terminals`, `/native/targets/<id>/terminals` | Administrator: own terminals | Administrator |
+| `/access`: Tailscale and Cloudflare Tunnel | Administrator | Administrator |
 | `/overview`, `/analytics`, `/requests`, `/connections` | Viewer: own requests | |
 | `/audit`, `/settings`, `/network`, `/tls`, `/backups`, `/config` | Administrator | Administrator |
 | `/system` | Viewer | Administrator |
 
-`/events` and `/logs/stream` are live streams (server-sent events).
+`/events` and `/logs/stream` are live streams (server-sent events). A terminal is a WebSocket at `/native/terminals/<id>/socket`,
+or a stream at `/native/terminals/<id>/stream` where WebSockets do not work.
 
 ## Errors
 
