@@ -35,7 +35,7 @@ jobs:
           Start-Sleep 5
           Get-MpComputerStatus | Select-Object AMRunningMode, AMServiceEnabled, RealTimeProtectionEnabled, BehaviorMonitorEnabled, AntivirusSignatureVersion | Format-List | Out-String
       - shell: pwsh
-        run: python .github/try/drive.py
+        run: $env:PYTHONUTF8 = 1; python .github/try/drive.py
       - shell: pwsh
         if: always()
         run: Get-MpThreatDetection | Format-List | Out-String; Get-MpThreat | Format-List ThreatName, Resources | Out-String

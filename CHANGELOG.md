@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- **Windows Manager and antivirus programs.** The hub's PowerShell script is now a readable file on the computer, instead of encoded text that runs from memory, which antivirus programs often stop. When one blocks it, the hub says so. See [The hub's script and your antivirus](docs/WINDOWS-MANAGER.md#the-hubs-script-and-your-antivirus)
+- The Windows Manager now needs SFTP on the computer, which is on by default in Windows' SSH server, and respects a policy that forbids PowerShell scripts
+
 ## 0.11.0
 
 - **Computer Use Manager.** AI apps see and use your Windows 11 computers through the hub: programs, windows, mouse, keyboard, text in any language, Chrome and Edge. A small program, HK Computer Use Agent, runs on each computer and connects to the hub by itself, so no port has to be opened. See [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md)
