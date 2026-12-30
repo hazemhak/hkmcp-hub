@@ -613,18 +613,29 @@ impl Run<'_> {
         }
         let count = || e.text().map_or(0, |t| t.chars().count());
         let mut seen = count();
-        let mut readable = true;
+        let (mut readable, mut grew) = (true, false);
         for one in all {
             self.send(one)?;
-            let t = Instant::now();
+            let mut t = Instant::now();
+            let mut again = false;
             while readable {
                 self.turn()?;
                 let now = count();
                 if now > seen {
                     seen = now;
+                    grew = true;
                     break;
                 }
-                readable = t.elapsed() < Duration::from_millis(400);
+                // Such a program may be busy for seconds just after its start, and may then drop a letter.
+                if t.elapsed() > Duration::from_secs(3) && win::answers(e.window) {
+                    if grew && !again {
+                        again = true;
+                        self.send(one)?;
+                        t = Instant::now();
+                    } else {
+                        readable = false;
+                    }
+                }
                 std::thread::sleep(Duration::from_millis(1));
             }
             if !readable {
