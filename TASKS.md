@@ -73,7 +73,7 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 | Setup | Install, start menu, start with Windows, upgrade over a running agent, settings kept, portable version, removal, on the same three systems | Pass |
 | Hub | 6 tests with a stand-in for the agent: pairing codes that work once, revoked and wrong tokens, permissions, approvals, workflows, live view, history without typed text | Pass |
 | Dashboard | 2 tests in Chrome with the same stand-in, and every page looked at in light, dark, English, Arabic and phone size | Pass |
-| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, see there |
+| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
 
 ## Not tested
 

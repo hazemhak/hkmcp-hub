@@ -103,8 +103,8 @@ Median / 95 %, by the agent's own clock. The tab **Performance** shows the same 
 | Memory after the work |  | 55.7 MB | 41.8 MB | 44.1 MB |
 | Added by the hub and the network, per request |  | 1.0 / 1.3 ms | 0.7 / 0.9 ms | 0.5 / 0.6 ms |
 
-The medians meet all targets. The slowest 5 % do not always, neither for pictures nor for input on the ARM machine. These machines
-draw the screen with the processor.
+All targets are met, except by the slowest 5 % of the pictures on the two servers. These machines draw the screen with the processor.
+In an earlier run on the ARM machine the slowest inputs took 9 ms.
 
 | Whole tasks, as the app sees them | Windows 11 on ARM | Server 2022 | Server 2025 |
 |---|---|---|---|
