@@ -80,3 +80,47 @@ computer. It is closed after the idle time in the settings.
 cargo test --release --features test-tools --test native -- --ignored --nocapture speed
 cargo test --features test-tools --test windows -- --nocapture speed
 ```
+
+## Computer use agent
+
+Measured on 2026-12-30 with version 0.11.0 on GitHub's test machines: virtual, without a graphics card, one screen of 1024×768, hub and
+agent on the same machine. The hub was a debug build, the agent a release build. The Windows 11 machine has an ARM processor and runs the
+x64 program through Windows' translation, so an ordinary Windows 11 computer is probably faster. None of these numbers contains the time that an AI
+needs to think, or that a program or website needs to load, except in the second table.
+
+Median / 95 %, by the agent's own clock. The tab **Performance** shows the same for your computers.
+
+| | Target | Windows 11 on ARM | Server 2022 | Server 2025 |
+|---|---|---|---|---|
+| Mouse and keyboard, one input | under 5 ms | 0.6 / 0.7 ms | 0.4 / 0.6 ms | 0.5 / 0.6 ms |
+| Find a known element again | under 10 ms | 0.9 / 1.1 ms | 0.7 / 0.8 ms | 0.5 / 0.7 ms |
+| Find an element for the first time in a window |  | 84.2 / 85.0 ms | 55.5 / 55.5 ms | 40.4 / 41.3 ms |
+| Picture of the screen | under 20 ms | 9.0 / 14.0 ms | 1.1 / 29.8 ms | 10.1 / 24.7 ms |
+| Compress it | under 30 ms | 10.2 / 10.8 ms | 6.5 / 7.0 ms | 5.2 / 5.3 ms |
+| Emergency stop, from the key press to the app's answer | under 100 ms | 15, at most 30 ms | 3, at most 8 ms | 8, at most 10 ms |
+| Processor at rest | under 1 % | 0.00 % | 0.00 % | 0.00 % |
+| Memory at rest | under 100 MB | 24.6 MB | 12.8 MB | 16.2 MB |
+| Memory after the work |  | 55.7 MB | 41.8 MB | 44.1 MB |
+| Added by the hub and the network, per request |  | 1.0 / 1.3 ms | 0.7 / 0.9 ms | 0.5 / 0.6 ms |
+
+The medians meet all targets. The slowest 5 % do not always, neither for pictures nor for input on the ARM machine. These machines
+draw the screen with the processor.
+
+| Whole tasks, as the app sees them | Windows 11 on ARM | Server 2022 | Server 2025 |
+|---|---|---|---|
+| One click as one request of the app | 9.0 ms | 5.9 ms | 4.3 ms |
+| The same, with waiting for a quiet screen and the new state | 95.3 ms | 96.4 ms | 90.5 ms |
+| 100 clicks in one request | 552 ms | 492 ms | 386 ms |
+| 1,050 letters typed and checked | 2400 ms | 2109 ms | 1552 ms |
+| A form in Chrome, 14 actions in one request | 778 ms | 733 ms | 856 ms |
+| The same in Edge | 759 ms | 812 ms | 761 ms |
+| Back after a restart of the hub | 1442 ms | 849 ms | 1074 ms |
+
+- How fast text appears depends on the program. The agent stays at most about 80 letters ahead of it, so that a stop leaves little behind.
+  In newer Windows 11 programs such as Notepad it waits for each letter, because they mix up letters that come at once.
+- The live view sent about 30 pictures per second with a moving pointer in less than 40 KB per second. A whole new picture needs more.
+- Not measured: several screens, 4K, a real graphics card, and the live view over the internet.
+
+```
+HKCUA_EXE=…\HKCUA.exe HKCUA_LAB=…\lab.exe cargo test --features test-tools --test agent -- --ignored --nocapture speed
+```
