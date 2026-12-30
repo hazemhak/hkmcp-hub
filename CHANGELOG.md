@@ -1,5 +1,14 @@
 # Changes
 
+## 0.11.0
+
+- **Computer Use Manager.** AI apps see and use your Windows 11 computers through the hub: programs, windows, mouse, keyboard, text in any language, Chrome and Edge. A small program, HK Computer Use Agent, runs on each computer and connects to the hub by itself, so no port has to be opened. See [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md)
+- **Many steps in one call.** Lists of actions with conditions, repeats and waiting run on the computer, without asking the AI after each step. They can be saved as workflows
+- **Live view** of the screen in the browser, with control by hand, pause and emergency stop. **Ctrl+Alt+F12** on the computer stops everything
+- **You decide** for each computer what apps may do, with which programs, and what needs your approval. Command windows are off by default
+- Setup, portable version and checksums are in the new section of the dashboard and on the release page
+- The agent is for 64-bit Windows 11 only. What was tested, and what was not, is in [TASKS.md](TASKS.md)
+
 ## 0.10.1
 
 For every system: Windows, macOS, Ubuntu, Debian, Raspberry Pi OS, other Linux systems and Docker. On Windows, macOS, other Linux and Docker this is the first version after 0.8.0, so there it also brings what is new in [0.9.0](#090) and [0.10.0](#0100):
