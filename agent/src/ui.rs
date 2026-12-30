@@ -130,6 +130,7 @@ pub fn main(args: &[String]) {
         }
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         update::clean();
+        let _ = std::fs::create_dir_all(&*DIR);
         SHARED.config.store(Arc::new(Config::load()));
         create(&class);
         net::start();
@@ -281,9 +282,15 @@ fn tray(what: windows::Win32::UI::Shell::NOTIFY_ICON_MESSAGE, balloon: Option<&s
 }
 
 /// Follows the state: the frame, the icon, and what this thread listens to.
-fn update_all() {
+fn update_all(now: bool) {
     let mood = SHARED.mood();
     let busy = SHARED.busy();
+    // Apps often send one request after another. Between them everything stays as it is, because showing the frame
+    // and starting to listen would flicker, and would delay the first input of each request.
+    if !now && !busy && mood == Mood::Ready && UI.with_borrow(|u| u.listening) {
+        unsafe { SetTimer(Some(main_window()), 1, 2000, None) };
+        return;
+    }
     listen(busy || SHARED.watched.load(SeqCst), busy);
     let shown = busy || mood == Mood::Manual || SHARED.watched.load(SeqCst);
     let text = if shown && SHARED.policy.load().indicator {
@@ -396,7 +403,11 @@ unsafe extern "system" fn hidden(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
                 }
                 return DefWindowProcW(w, m, wp, l);
             }
-            REFRESH => update_all(),
+            REFRESH => update_all(false),
+            WM_TIMER => {
+                let _ = KillTimer(Some(w), 1);
+                update_all(true);
+            }
             SHOW => open_form(),
             QUIT => {
                 SHARED.lost();
@@ -418,7 +429,7 @@ unsafe extern "system" fn hidden(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
                 crate::capture::tidy(std::time::Duration::ZERO);
                 net::wish(Wish::Again);
                 UI.with_borrow_mut(|u| u.text.clear());
-                update_all();
+                update_all(true);
             }
             // After sleep the old connection is dead, and the network may need a moment.
             WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => net::wish(Wish::Again),

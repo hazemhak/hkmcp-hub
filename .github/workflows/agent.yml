@@ -107,6 +107,8 @@ jobs:
         if: always()
         shell: pwsh
         run: |
+          # One that a failed setup test left behind would keep the hotkey.
+          Get-Process HKCUA -ErrorAction SilentlyContinue | Stop-Process -Force
           # The test looks for the hub where it was built.
           $where = Get-Content tests-out/where.txt
           if (-not (Test-Path 'D:\')) { subst D: C:\ }

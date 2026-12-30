@@ -232,6 +232,12 @@ pub fn focus(w: HWND) -> Res {
         if front() == Some(w) {
             return Ok(());
         }
+        // The Start menu and the search keep the front for themselves until they are closed.
+        const OVER: [&str; 4] = ["searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe"];
+        if front().is_some_and(|f| OVER.contains(&program(f).as_str())) {
+            use crate::input::{Event, send};
+            send(&[Event::Key(0x1B, true), Event::Key(0x1B, false)], false)?;
+        }
         let _ = SetForegroundWindow(w);
         if settled(w) {
             return Ok(());
