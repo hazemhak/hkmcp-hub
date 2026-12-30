@@ -1,0 +1,18 @@
+[Unit]
+Description=Install and control Tailscale and Cloudflare Tunnel for HKMCP Hub
+Requires=hkmcp-hub-access.socket
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/hkmcp-hub --data-dir /var/lib/hkmcp-hub access-helper
+EnvironmentFile=-/etc/hkmcp-hub.env
+RuntimeDirectory=hkmcp-hub-access
+RuntimeDirectoryMode=0700
+UMask=0022
+
+# Root, because it installs packages. It carries out a fixed list of actions and never a command it is given.
+# Package installation needs most of the system, so little can be closed off here.
+ProtectHome=yes
+PrivateTmp=yes
+RestrictRealtime=yes
+LockPersonality=yes

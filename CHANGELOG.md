@@ -1,5 +1,19 @@
 # Changes
 
+## Not released yet
+
+- Turning on SSH Manager or Windows Manager: an app that connected at that very moment could see no tools
+
+## 0.10.0
+
+For Ubuntu, Debian and Raspberry Pi OS only. The files for Windows, macOS, other Linux systems and Docker are in [0.8.0](https://github.com/hazemhak/hkmcp-hub/releases/tag/v0.8.0).
+
+- **Tailscale page.** Install it from the dashboard, sign in, see all devices of your network, and give the hub a secure `https` address: only for your devices, or for everyone with Tailscale Funnel. No domain and no open port needed. With a key of your account also devices, users, invitation keys, DNS and access rules
+- **Cloudflare Tunnel page.** Install it, and let the hub make a tunnel with an address on your own domain. The same tunnel can carry other services at home
+- Changes that could cut you off go back by themselves unless you confirm them
+- Tested with the real programs on Ubuntu 24.04. Not tested yet: Funnel and `https` with a real Tailscale account, a tunnel that is connected to Cloudflare, and installing on ARM64
+- Installing from the dashboard works on Ubuntu. Install this version once from the `.deb` package, because an update from the dashboard does not bring the new system service. See [docs/SECURE-ACCESS.md](docs/SECURE-ACCESS.md)
+
 ## 0.9.0
 
 For Ubuntu, Debian and Raspberry Pi OS only. The files for Windows, macOS, other Linux systems and Docker are in [0.8.0](https://github.com/hazemhak/hkmcp-hub/releases/tag/v0.8.0).

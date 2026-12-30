@@ -14,6 +14,8 @@ import { Login, Setup } from "./pages/login";
 import { Overview } from "./pages/overview";
 
 const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
+const Tailscale = page(() => import("./pages/tailscale"), "Tailscale");
+const Tunnel = page(() => import("./pages/tunnel"), "Tunnel");
 const Marketplace = page(() => import("./pages/marketplace"), "Marketplace");
 const Library = page(() => import("./pages/library"), "Library");
 const Servers = page(() => import("./pages/servers"), "Servers");
@@ -50,6 +52,8 @@ function Signed({ state }: { state: AuthState }) {
         <Route path="/consent" element={<Consent />} />
         <Route element={<Layout />}>
           <Route index element={<Overview />} />
+          <Route path="/tailscale" element={<Only role="admin"><Tailscale /></Only>} />
+          <Route path="/cloudflare" element={<Only role="admin"><Tunnel /></Only>} />
           <Route path="/marketplace" element={<Marketplace />} />
           <Route path="/library" element={<Library />} />
           <Route path="/servers" element={<Servers />} />

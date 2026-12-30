@@ -1,5 +1,6 @@
 //! The running hub: shared state, startup, background work and shutdown.
 use crate::{
+    access::Access,
     auth::Auth,
     backup,
     crypto::{self, MasterKey},
@@ -39,6 +40,7 @@ pub struct Hub {
     pub metrics: Arc<Metrics>,
     pub net: Net,
     pub market: marketplace::Market,
+    pub access: Access,
     pub events: broadcast::Sender<Event>,
     pub started: Instant,
     pub started_at: i64,
@@ -100,7 +102,9 @@ impl Hub {
         let events = broadcast::channel(256).0;
         let stop = CancellationToken::new();
         let (gateway, discover) = Gateway::new(pool.clone(), key.clone(), data_dir.clone(), settings.clone(), metrics.clone(), events.clone());
+        let access = Access::new(&data_dir)?;
         let hub = Arc::new(Self {
+            access,
             auth: Auth::new(pool.clone(), key.clone()),
             mcp: McpEndpoint::new(gateway.clone(), stop.child_token()),
             gateway: gateway.clone(),

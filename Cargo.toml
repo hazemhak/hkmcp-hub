@@ -1,6 +1,6 @@
 [package]
 name = "hkmcp-hub"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.94"
 description = "HKMCP Hub: self-hosted MCP gateway and management platform"
@@ -20,6 +20,11 @@ path = "src/main.rs"
 [[bin]]
 name = "mock-mcp"
 path = "tests/support/mock_mcp.rs"
+required-features = ["test-tools"]
+
+[[bin]]
+name = "mock-access"
+path = "tests/support/mock_access.rs"
 required-features = ["test-tools"]
 
 [features]
@@ -135,6 +140,9 @@ name = "native"
 required-features = ["test-tools"]
 [[test]]
 name = "windows"
+required-features = ["test-tools"]
+[[test]]
+name = "access"
 required-features = ["test-tools"]
 [[test]]
 name = "bench"

@@ -47,6 +47,15 @@ Tell the person who runs this hub, or open a private security advisory in the re
 Not protected: a machine you allow an *Administrator* profile on is as open to the app as the account you gave the hub.
 The limit for an *app* goes by its own name; give apps you do not trust their own key. Whoever controls the hub's computer can use its stored credentials.
 
+## Tailscale and Cloudflare Tunnel
+
+- **The hub itself has no root rights.** A small root service, `hkmcp-hub-access`, carries out a fixed list of actions, such as *install Tailscale* or *stop the tunnel*. It never takes a command, a file name or another program, checks every value again, and uses no shell. It starts when it is needed and ends after two minutes.
+- **MCP servers cannot use it.** A request needs a key from the hub's data folder, which Landlock keeps from them. On kernels older than 5.13 Landlock does not exist, so there a local MCP server could read it. To turn the service off: `sudo systemctl mask --now hkmcp-hub-access.socket`.
+- **Packages** come from the makers' own sources for Ubuntu, signed with their keys.
+- **Keys** of Tailscale and Cloudflare are stored encrypted, never shown again and never logged. The token of the tunnel is in a file that only root can read. The tunnel runs as a user of its own.
+- **Visitors** through both keep their real addresses for the sign-in limit, the allowed addresses and the audit log. An address they invent in a header is not believed.
+- **Opening the hub to the internet** asks first and suggests two-factor sign-in.
+
 ## Read-only access
 
 It is an explicit list. A read-only key, user or endpoint can call only the tools that an administrator confirmed.

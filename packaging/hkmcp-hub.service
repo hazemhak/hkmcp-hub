@@ -1,8 +1,8 @@
 [Unit]
 Description=HKMCP Hub, MCP gateway and management platform
 Documentation=file:///usr/share/doc/hkmcp-hub/README.md
-Wants=network-online.target hkmcp-hub-update.path
-After=network-online.target
+Wants=network-online.target hkmcp-hub-update.path hkmcp-hub-access.socket
+After=network-online.target hkmcp-hub-access.socket
 StartLimitIntervalSec=300
 StartLimitBurst=10
 

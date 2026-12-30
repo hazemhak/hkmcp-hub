@@ -2,5 +2,9 @@
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   systemctl disable --now hkmcp-hub.service || true
-  systemctl stop hkmcp-hub-update.path || true
+  systemctl stop hkmcp-hub-update.path hkmcp-hub-access.socket hkmcp-hub-access.service || true
+  # The tunnel made in the dashboard leads to the hub. Tailscale itself stays as it is.
+  if [ -e /etc/systemd/system/hkmcp-hub-tunnel.service ]; then
+    systemctl disable --now hkmcp-hub-tunnel.service || true
+  fi
 fi

@@ -83,10 +83,14 @@ impl User {
 }
 
 pub fn start(dir: &Path, port: u16) -> Proc {
+    start_with(dir, port, &[])
+}
+pub fn start_with(dir: &Path, port: u16, env: &[(&str, String)]) -> Proc {
     let log = std::fs::File::options().create(true).append(true).open(dir.join("test-output.txt")).unwrap();
     let c = Command::new(HUB)
         .args(["run", "--bind", "127.0.0.1", "--port", &port.to_string(), "--data-dir"])
         .arg(dir)
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(log.try_clone().unwrap())
         .stderr(log)
@@ -120,10 +124,13 @@ pub async fn eventually<F: AsyncFnMut() -> bool>(what: &str, mut f: F) {
 
 impl TestHub {
     pub async fn new() -> Self {
+        Self::with(&[]).await
+    }
+    pub async fn with(env: &[(&str, String)]) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().to_path_buf();
         let port = free_port();
-        let proc = start(&dir, port);
+        let proc = start_with(&dir, port, env);
         let base = format!("http://127.0.0.1:{port}");
         wait_healthy(&base).await;
         let token = std::fs::read_to_string(dir.join("setup-token")).unwrap();

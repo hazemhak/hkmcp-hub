@@ -266,6 +266,10 @@ async fn set_enabled(c: Ctx, Path(id): Path<String>, Body(b): Body<Enabled>) -> 
     }
     sqlx::query("UPDATE servers SET enabled=? WHERE id=?").bind(b.enabled).bind(&id).execute(&c.hub.db).await?;
     c.hub.gateway.reload().await?;
+    if r.kind == "native" && b.enabled {
+        // Its tools are known without asking anyone. Store them now, so that an app that connects next sees them.
+        c.hub.gateway.discover(&id).await?;
+    }
     Ok(audited(format!("{} {}", r.name, if b.enabled { "on" } else { "off" }), json!({"ok": true})))
 }
 async fn restart(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {

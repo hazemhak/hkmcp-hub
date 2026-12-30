@@ -22,4 +22,6 @@ export const one: Record<string, string> = {
   "{n} were waiting at the last check": "1 was waiting at the last check",
   "Install {n} updates?": "Install 1 update?",
   "{n} logical processors": "1 logical processor",
+  "{n} devices": "1 device",
+  "Can you still reach the hub and your devices? Without an answer the change is undone in {n} seconds.": "Can you still reach the hub and your devices? Without an answer the change is undone in 1 second.",
 };
