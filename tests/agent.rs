@@ -272,6 +272,13 @@ async fn notepad() {
     println!("{v}");
     assert_eq!(v["results"].as_array().unwrap().iter().rev().find(|r| r["action"] == "read").unwrap()["result"], "Hello from HKCUA, مرحبا بكم");
     assert_eq!(v["state"]["app"], "notepad.exe");
+    // More after it, and a long text in place of it.
+    let long = "The quick brown fox, الثعلب البني السريع. ".repeat(15);
+    let read = json!({"action": "read", "target": {"role": "edit"}});
+    let v = d.ok("desk", json!([{"action": "type", "text": " and more, و المزيد"}, read, {"action": "type", "text": long, "clear": true}, {"action": "type", "text": "end"}, read])).await;
+    println!("{v}");
+    let seen: Vec<&str> = v["results"].as_array().unwrap().iter().filter(|r| r["action"] == "read").map(|r| r["result"].as_str().unwrap()).collect();
+    assert_eq!(seen, ["Hello from HKCUA, مرحبا بكم and more, و المزيد", &format!("{long}end")]);
     d.ok("desk", json!([{"action": "close_app", "name": "notepad", "force": true}])).await;
 }
 

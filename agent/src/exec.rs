@@ -561,6 +561,13 @@ impl Run<'_> {
         }
         let lines = text.replace("\r\n", "\n");
         let mut sent = lines.chars();
+        let late = into.clone().or_else(|| self.uia.focused()).filter(|e| !e.password && e.late());
+        let all = if let Some(e) = &late {
+            self.type_late(e, &lines, &all)?;
+            vec![]
+        } else {
+            all
+        };
         for block in all.chunks(BLOCK) {
             for part in block.chunks(32) {
                 self.send(&part.concat())?;
@@ -593,6 +600,39 @@ impl Run<'_> {
             self.send(&[Event::Key(0x0D, true), Event::Key(0x0D, false)])?;
         }
         Ok(note)
+    }
+
+    /// Types so that each letter has arrived before the next one. A long text goes into an empty field at once.
+    fn type_late(&mut self, e: &Element, text: &str, all: &[Vec<Event>]) -> Res {
+        let length = || e.text().map_or(0, |t| t.trim_end_matches('\n').chars().count());
+        if all.len() > 40 && length() == 0 && e.set_value(text).unwrap_or(false) {
+            let want = text.trim_end_matches('\n').chars().count();
+            if self.until(500, |_| Ok((length() >= want).then_some(())))?.is_some() {
+                return self.send(&input::Chord(vec![0x11, 0x23]).events());
+            }
+        }
+        let count = || e.text().map_or(0, |t| t.chars().count());
+        let mut seen = count();
+        let mut readable = true;
+        for one in all {
+            self.send(one)?;
+            let t = Instant::now();
+            while readable {
+                self.turn()?;
+                let now = count();
+                if now > seen {
+                    seen = now;
+                    break;
+                }
+                readable = t.elapsed() < Duration::from_millis(400);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            if !readable {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            self.times.wait += us(t);
+        }
+        Ok(())
     }
 
     // ---- conditions ----
