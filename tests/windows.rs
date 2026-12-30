@@ -225,6 +225,11 @@ async fn older(hub: &TestHub, mut t: Value) {
         run(hub, "windows_pending_reboot", &id, json!({})).await;
     }
     assert_eq!(pids.len(), 1, "one session is kept and used again");
+    // The script is a readable file that only administrators can change.
+    let c = "$p = Join-Path $env:ProgramFiles 'HKMCP Windows Manager\\HKMCP-Windows-Manager.ps1'; (Get-Content $p -TotalCount 1); @((Get-Acl $p).Access | Where-Object { $_.IdentityReference -like '*\\Users' -and $_.FileSystemRights -match 'Write|Modify|FullControl' }).Count";
+    let v = run(hub, "windows_powershell", &id, json!({"command": c})).await;
+    let lines: Vec<_> = v["stdout"].as_str().unwrap().lines().collect();
+    assert!(lines.len() == 2 && lines[0].starts_with("# HKMCP Hub") && lines[1] == "0", "{v}");
 }
 
 /// How long simple things take once connected, and what the hub costs. Printed for docs/PERFORMANCE.md, not judged.

@@ -1,0 +1,41 @@
+# Temporary: the old and the new way of starting PowerShell, on throwaway machines with Microsoft Defender turned on.
+name: Antivirus try
+on:
+  push:
+    branches: [claude/project-thread-wbodhn]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - shell: pwsh
+        run: |
+          if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 }
+          ssh-keygen -q -t ed25519 -N '' -f "$env:RUNNER_TEMP\k"
+          New-Item -ItemType Directory -Force C:\ProgramData\ssh | Out-Null
+          $f = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          Copy-Item "$env:RUNNER_TEMP\k.pub" $f
+          icacls $f /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F'
+          Start-Service sshd
+          Get-Service WinDefend, Sense -ErrorAction SilentlyContinue | Format-Table | Out-String
+          Set-Service WinDefend -StartupType Automatic -ErrorAction Continue
+          Start-Service WinDefend -ErrorAction Continue
+          Get-MpPreference | Select-Object Disable*, Exclusion* | Format-List | Out-String
+          foreach ($e in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $e }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableScriptScanning $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -MAPSReporting Advanced -ErrorAction Continue
+          Update-MpSignature -ErrorAction Continue
+          Start-Sleep 5
+          Get-MpComputerStatus | Select-Object AMRunningMode, AMServiceEnabled, RealTimeProtectionEnabled, BehaviorMonitorEnabled, AntivirusSignatureVersion | Format-List | Out-String
+      - shell: pwsh
+        run: python .github/try/drive.py
+      - shell: pwsh
+        if: always()
+        run: Get-MpThreatDetection | Format-List | Out-String; Get-MpThreat | Format-List ThreatName, Resources | Out-String

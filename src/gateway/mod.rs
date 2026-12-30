@@ -246,7 +246,7 @@ impl Gateway {
     ) -> (Arc<Self>, mpsc::UnboundedReceiver<String>) {
         let (discover, rx) = mpsc::unbounded_channel();
         let max = settings.load().gateway.max_concurrency;
-        let native = Native::new(db.clone(), key.clone(), settings.clone(), events.clone());
+        let native = Native::new(db.clone(), key.clone(), &data_dir, settings.clone(), events.clone());
         let computers = Computers::new(native.clone(), settings.clone(), events.clone());
         let shared =
             Arc::new(Shared { native, computers, oauth: oauth::UpstreamOAuth::new(db.clone(), key.clone()), db, key, data_dir, settings, events, discover });
