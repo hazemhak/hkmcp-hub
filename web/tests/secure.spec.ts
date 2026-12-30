@@ -154,3 +154,21 @@ test("others than administrators do not see the pages", async ({ page, lab }) =>
   await page.goto(`${lab.url}/tailscale`);
   await expect(page.getByText("Your role cannot open this page.")).toBeVisible();
 });
+
+test("In Docker both pages explain what to do", async ({ page }) => {
+  const hub = new Hub(await freePort(), { HKMCP_DOCKER: "1" });
+  await hub.start();
+  try {
+    await signIn(page, hub);
+    for (const [path, name] of [["/tailscale", "Tailscale"], ["/cloudflare", "cloudflared"]] as const) {
+      await page.goto(hub.url + path);
+      await expect(page.getByText(`Use ${name} with this hub`)).toBeVisible();
+      await expect(page.getByText(`this page cannot control ${name}`)).toBeVisible();
+      await expect(page.getByRole("link", { name: "Instructions of the maker" })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Install ${name}` })).toHaveCount(0);
+    }
+    await fits(page, hub, ["/tailscale", "/cloudflare"]);
+  } finally {
+    hub.stop();
+  }
+});

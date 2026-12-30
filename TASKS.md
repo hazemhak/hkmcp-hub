@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-30, version 0.10.0.
+Only what was really run is listed as tested. Last update: 2026-12-30, version 0.10.1.
 
 ## Done
 
@@ -27,7 +27,7 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 29 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Dashboard | 30 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
 | Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. An account that the provider refuses with status 403 and an ordinary answer, as Google does. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration. Of the 136 added in 0.5.0, 129 offer registration in that document, and Mailchimp in its guide (its address was not reached). The other six take the hub's public description instead, which needs a public https address and was not tried | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update that changed the database | Pass |
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |
@@ -57,7 +57,7 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 | Real programs | Ubuntu 24.04 with systemd in a container, controlled through the hub: Tailscale 1.106.6 and cloudflared 2026.12.2 installed from their own sources, cloudflared uninstalled. A real Tailscale sign-in link. Then a network of two devices with headscale in place of Tailscale's servers: list, ping, settings, exit node, undo by hand and after 60 seconds, disconnect and connect, sign out | Pass |
 | Real visitor address | A request through the real `tailscale serve`, over plain http, with an invented `X-Forwarded-For`: the audit log had the device's address | Pass |
 | Tunnel service | The real cloudflared started under its service with a token from the stand-in and accepted it. Cloudflare's network was not reachable | Pass |
-| Both pages and all actions | 5 program tests and 3 in Chrome, with stand-ins for both programs and both providers: from nothing to a public address, account key, devices, users, keys, DNS, access rules, tunnel, addresses, new secret, removal, refusal for others than administrators | Pass |
+| Both pages and all actions | 5 program tests and 4 in Chrome, with stand-ins for both programs and both providers: from nothing to a public address, account key, devices, users, keys, DNS, access rules, tunnel, addresses, new secret, removal, refusal for others than administrators | Pass |
 | The root service | Refuses requests without the key, unknown actions and values that are not valid. An MCP server cannot read the key | Pass |
 | Package | Update from the released 0.9.0 package starts the new service. Purge leaves nothing | Pass |
 

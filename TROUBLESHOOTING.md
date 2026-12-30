@@ -59,6 +59,26 @@ Start with these two. Most problems say what is wrong there.
 | One Google service fails and others work | Turn that service on in your Google Cloud project. **Choose services** has a link for it |
 | The sign-in expired | Finish it within ten minutes, as the same administrator who started it |
 
+## SSH servers and terminals
+
+Messages when connecting: [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md#if-it-does-not-work). For Windows computers: [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md).
+
+| Sign | What to do |
+|---|---|
+| An app does not see the tools | The manager must be on, and its tools part of the app's endpoint. Then let the app read its tool list again, in ChatGPT with *Refresh* on the connector |
+| No **Terminal** tab | Only administrators have it, and only for SSH servers |
+| A terminal ended by itself | Turn on *Keep running in the background* before you close the browser. A restart of the hub ends every terminal |
+| A terminal is slow behind a reverse proxy | Let the proxy pass on WebSockets. See [CONFIGURATION.md](CONFIGURATION.md#https) |
+
+## Tailscale and Cloudflare Tunnel
+
+| Sign | What to do |
+|---|---|
+| "The part of the hub that installs and controls programs is missing" | Install the `.deb` package of the same version once. On other Linux systems run `install.sh` again |
+| There is no **Install** button | The hub installs these programs on Ubuntu only. The page and [docs/SECURE-ACCESS.md](docs/SECURE-ACCESS.md) say what to do elsewhere |
+| The new address does not answer yet | It can need some minutes. Then look at the page's log |
+| A change went back by itself | Risky changes need *Keep the change* within 60 seconds |
+
 ## The marketplace is empty
 
 The first download of the official catalog takes some minutes. **Marketplace**, **Sources** shows the progress and the last error.

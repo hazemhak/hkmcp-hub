@@ -190,7 +190,11 @@ pub(crate) fn search_path() -> String {
     let usual = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin";
     test_dir().map_or_else(|| usual.into(), |d| format!("{}:{usual}", d.join("bin").display()))
 }
+/// `None` on other systems too: nothing here can control the programs there, so the pages only explain what to do.
 pub fn find(program: &str) -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
     which::which_in(program, Some(search_path()), "/").ok()
 }
 
