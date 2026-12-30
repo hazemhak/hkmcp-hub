@@ -53,7 +53,7 @@ export function ServerPage() {
   return (
     <Loaded query={q}>
       {(s) => {
-        if (s.kind === "native") return <Navigate to={s.id === "native-ssh" ? "/ssh" : "/windows"} replace />;
+        if (s.kind === "native") return <Navigate to={s.id === "native-ssh" ? "/ssh" : s.id === "native-computer" ? "/computers" : "/windows"} replace />;
         const st = s.status;
         const remove = async () => {
           if (!(await confirm({ title: t("Remove {name}?", { name: s.name }), text: t("Its tools disappear from every endpoint, and its saved credentials are deleted."), action: t("Remove"), danger: true }))) return;

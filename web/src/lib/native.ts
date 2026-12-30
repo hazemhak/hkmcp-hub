@@ -5,6 +5,8 @@ import { ApiError, api, errorText, useApi } from "./api";
 import { mark, translate as t } from "./i18n";
 
 export type Manager = "ssh" | "windows";
+/** Who asked for an approval or did something. Computer use agents have pages of their own. */
+export type Owner = Manager | "computer";
 export type Profile = "monitoring" | "operator" | "administrator" | "custom";
 export type Rule = { profile: Profile | null; ops: string[]; deny: string[]; approve: string[]; auto: string[] };
 export const noRule: Rule = { profile: null, ops: [], deny: [], approve: [], auto: [] };
@@ -107,7 +109,7 @@ export type Preset = { id: string; manager: Manager; name: string; description: 
 export type Entry = {
   id: number;
   ts: number;
-  manager: Manager;
+  manager: Owner;
   target_id: string | null;
   target: string;
   user: string;
@@ -124,7 +126,7 @@ export type Approval = {
   id: string;
   created_at: number;
   expires_at: number;
-  manager: Manager;
+  manager: Owner;
   target: string;
   op: string;
   user: string;
@@ -141,7 +143,7 @@ export type Job = { job_id: string; manager: Manager; target_id: string; target:
 
 export type Terminal = { id: string; target_id: string; target: string; name: string; keep: boolean; watched: boolean; created_at: number; ended_at: number | null; exit_code: number | null; error: string | null };
 
-export const base: Record<Manager, string> = { ssh: "/ssh", windows: "/windows" };
+export const base: Record<Owner, string> = { ssh: "/ssh", windows: "/windows", computer: "/computers/live" };
 export const idName: Record<Manager, string> = { ssh: "server_id", windows: "computer_id" };
 export const profiles: Record<Profile, string> = { monitoring: mark("Monitoring"), operator: mark("Operator"), administrator: mark("Administrator"), custom: mark("Custom") };
 export const categoryNames: Record<string, string> = {

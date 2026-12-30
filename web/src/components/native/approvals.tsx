@@ -8,7 +8,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { api, useAction, useApi } from "@/lib/api";
 import { dateTime, useNow } from "@/lib/format";
 import { mark, useI18n } from "@/lib/i18n";
-import type { Approval, Manager } from "@/lib/native";
+import type { Approval, Owner } from "@/lib/native";
 import { useSession } from "@/lib/session";
 import { DataTable } from "./data-table";
 import { Facts, FromServer, RiskBadge } from "./shared";
@@ -112,7 +112,7 @@ export function ApprovalDialog({ id, onClose }: { id: string; onClose: () => voi
   );
 }
 
-export function PendingApprovals({ manager }: { manager: Manager }) {
+export function PendingApprovals({ manager }: { manager: Owner }) {
   const { t } = useI18n();
   const { can } = useSession();
   const q = useApi<Approval[]>(can("operator") ? `/native/approvals?manager=${manager}&pending=true` : null, { every: 15_000 });
@@ -156,7 +156,7 @@ export function PendingApprovals({ manager }: { manager: Manager }) {
   );
 }
 
-export function ApprovalHistory({ manager }: { manager: Manager }) {
+export function ApprovalHistory({ manager }: { manager: Owner }) {
   const { t } = useI18n();
   const q = useApi<Approval[]>(`/native/approvals?manager=${manager}`);
   const [open, setOpen] = useState("");

@@ -32,6 +32,7 @@ const SshManager = page(() => import("./pages/native"), "SshManager");
 const SshServer = page(() => import("./pages/native"), "SshServer");
 const WindowsManager = page(() => import("./pages/native"), "WindowsManager");
 const WindowsComputer = page(() => import("./pages/native"), "WindowsComputer");
+const ComputerUse = page(() => import("./pages/computers"), "ComputerUse");
 const Analytics = page(() => import("./pages/analytics"), "Analytics");
 const Logs = page(() => import("./pages/logs"), "Logs");
 const Backups = page(() => import("./pages/backups"), "Backups");
@@ -70,6 +71,8 @@ function Signed({ state }: { state: AuthState }) {
           <Route path="/ssh/:id" element={<SshServer />} />
           <Route path="/windows" element={<WindowsManager />} />
           <Route path="/windows/:id" element={<WindowsComputer />} />
+          <Route path="/computers" element={<ComputerUse />} />
+          <Route path="/computers/live/:id" element={<ComputerUse />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/logs" element={<Logs />} />
           <Route path="/backups" element={<Only role="admin"><Backups /></Only>} />

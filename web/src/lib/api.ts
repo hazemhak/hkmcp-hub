@@ -108,6 +108,7 @@ const refreshes: Record<string, string[]> = {
   settings: ["/settings", "/groups", "/auth/state"],
   backup: ["/backups"],
   // Not /native/status: asking for it is what makes connections change.
+  computers: ["/computers", "/native/activity", "/native/approvals"],
   native: ["/native/overview", "/native/targets", "/native/connections", "/native/approvals", "/native/activity", "/native/presets", "/native/terminals"],
 };
 /** Follows the hub's live events and reloads only what changed. */
@@ -369,4 +370,5 @@ export type Settings = {
   backup: { scheduled: boolean; interval_hours: number; keep: number };
   updates: { check: boolean; feed_url: string };
   native: Record<string, any>;
+  computer: Record<string, any>;
 };
