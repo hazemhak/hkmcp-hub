@@ -4,6 +4,7 @@ pub mod app;
 pub mod assets;
 pub mod auth;
 pub mod backup;
+pub mod computer;
 pub mod crypto;
 pub mod db;
 pub mod error;

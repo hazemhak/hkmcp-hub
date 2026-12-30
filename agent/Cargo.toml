@@ -1,0 +1,8 @@
+[package]
+name = "hkcua"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+description = "HK Computer Use Agent: lets a HKMCP Hub control this Windows computer"
+license = "MIT"
+publish = false

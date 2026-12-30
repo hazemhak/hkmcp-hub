@@ -1,3 +1,9 @@
+[workspace]
+members = [".", "protocol", "agent"]
+# The agent only builds for Windows, so plain commands leave it out.
+default-members = [".", "protocol"]
+resolver = "3"
+
 [package]
 name = "hkmcp-hub"
 version = "0.10.1"
@@ -27,10 +33,15 @@ name = "mock-access"
 path = "tests/support/mock_access.rs"
 required-features = ["test-tools"]
 
+[[bin]]
+name = "mock-agent"
+path = "tests/support/mock_agent.rs"
+required-features = ["test-tools"]
+
 [features]
 default = []
 # Builds the mock MCP server. Never shipped in releases.
-test-tools = []
+test-tools = ["dep:tokio-tungstenite"]
 
 [dependencies]
 age = "0.13"
@@ -49,6 +60,7 @@ flate2 = "1"
 futures = "0.3"
 getrandom = "0.3"
 hex = "0.4"
+hkcua-protocol = { path = "protocol" }
 hkdf = "0.13"
 http = "1"
 http-body-util = "0.1"
@@ -82,6 +94,7 @@ thiserror = "2"
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["sync", "io-util"] }
+tokio-tungstenite = { version = "0.29", optional = true }
 tokio-util = { version = "0.7", features = ["rt", "io"] }
 totp-rs = "6"
 tower = { version = "0.5", features = ["util"] }
@@ -140,6 +153,9 @@ name = "native"
 required-features = ["test-tools"]
 [[test]]
 name = "windows"
+required-features = ["test-tools"]
+[[test]]
+name = "computer"
 required-features = ["test-tools"]
 [[test]]
 name = "access"

@@ -22,6 +22,7 @@ pub struct Settings {
     pub backup: Backup,
     pub updates: Updates,
     pub native: Native,
+    pub computer: Computer,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -268,6 +269,28 @@ impl Native {
     }
 }
 
+/// The Computer Use Manager.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Computer {
+    /// Also show a tool for each of the common actions. Costs AI apps more tokens.
+    pub advanced_tools: bool,
+    /// How long one request may work.
+    pub execute_timeout_secs: u64,
+    /// How long a request waits while another one uses the same computer.
+    pub queue_secs: u64,
+    /// Longest side of a picture for AI apps.
+    pub shot_side: u32,
+    pub shot_quality: u8,
+    /// How long a pairing code is valid.
+    pub pairing_minutes: u32,
+}
+impl Default for Computer {
+    fn default() -> Self {
+        Self { advanced_tools: false, execute_timeout_secs: 120, queue_secs: 30, shot_side: 1280, shot_quality: 70, pairing_minutes: 10 }
+    }
+}
+
 fn parse_nets(items: &[String], what: &str) -> Result<Vec<IpNet>> {
     items.iter().map(|s| parse_net(s).with_what(what, s)).collect()
 }
@@ -412,6 +435,12 @@ impl Settings {
         range(n.approval_minutes.into(), 1, 1440, "Time to approve")?;
         range(n.approval_wait_secs, 0, 300, "Waiting for approval")?;
         range(n.activity_days.into(), 1, 3650, "History retention")?;
+        let c = &self.computer;
+        range(c.execute_timeout_secs, 5, 3600, "Time limit of a request")?;
+        range(c.queue_secs, 0, 600, "Waiting for a busy computer")?;
+        range(c.shot_side.into(), 320, 7680, "Size of a picture")?;
+        range(c.shot_quality.into(), 20, 100, "Quality of a picture")?;
+        range(c.pairing_minutes.into(), 1, 60, "Time to pair")?;
         if !["error", "warn", "info", "debug"].contains(&self.logs.level.as_str()) {
             bail!("Log level must be error, warn, info or debug");
         }

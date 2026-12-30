@@ -13,6 +13,7 @@ pub mod upstream;
 
 use crate::{
     auth::{Principal, RateLimiter},
+    computer::{self, Computers},
     crypto::{self, MasterKey},
     error::anyhow_lite::{Context, Result},
     metrics::{Metrics, RequestRecord},
@@ -52,6 +53,7 @@ pub struct Shared {
     pub oauth: oauth::UpstreamOAuth,
     pub events: broadcast::Sender<Event>,
     pub native: Arc<Native>,
+    pub computers: Arc<Computers>,
     discover: mpsc::UnboundedSender<String>,
 }
 impl Shared {
@@ -76,6 +78,8 @@ pub enum Event {
     Backup,
     /// Something changed in the SSH or the Windows Manager.
     Native,
+    /// A computer with the computer use agent came, went or changed.
+    Computers,
     Notice {
         level: &'static str,
         message: String,
@@ -161,18 +165,20 @@ impl Access {
     fn granted<'a>(&self, e: &ServerEntry, ops: &'a [(&'static str, bool)]) -> HashSet<&'a str> {
         ops.iter().filter(|(n, read)| self.allows(&e.up.def.id, n, *read)).map(|x| x.0).collect()
     }
-    /// This access as the managers see it. A key keeps its own identity; apps that sign in get a new grant each time, so
-    /// they go by their name.
     pub fn caller(&self) -> native::Caller {
-        let p = &self.principal;
-        native::Caller {
-            from: native::From::Mcp,
-            user_id: p.user_id.clone(),
-            user: p.username.clone(),
-            client_id: if p.credential_id.starts_with("key:") { p.credential_id.clone() } else { format!("app:{}", p.credential_label) },
-            client: p.credential_label.clone(),
-            confirmed: false,
-        }
+        caller(&self.principal)
+    }
+}
+/// Somebody as the managers see them. A key keeps its own identity; apps that sign in get a new grant each time, so
+/// they go by their name.
+fn caller(p: &Principal) -> native::Caller {
+    native::Caller {
+        from: native::From::Mcp,
+        user_id: p.user_id.clone(),
+        user: p.username.clone(),
+        client_id: if p.credential_id.starts_with("key:") { p.credential_id.clone() } else { format!("app:{}", p.credential_label) },
+        client: p.credential_label.clone(),
+        confirmed: false,
     }
 }
 
@@ -241,7 +247,9 @@ impl Gateway {
         let (discover, rx) = mpsc::unbounded_channel();
         let max = settings.load().gateway.max_concurrency;
         let native = Native::new(db.clone(), key.clone(), settings.clone(), events.clone());
-        let shared = Arc::new(Shared { native, oauth: oauth::UpstreamOAuth::new(db.clone(), key.clone()), db, key, data_dir, settings, events, discover });
+        let computers = Computers::new(native.clone(), settings.clone(), events.clone());
+        let shared =
+            Arc::new(Shared { native, computers, oauth: oauth::UpstreamOAuth::new(db.clone(), key.clone()), db, key, data_dir, settings, events, discover });
         let g = Self {
             shared,
             table: Default::default(),
@@ -292,6 +300,7 @@ impl Gateway {
             self.slots.store(Arc::new((max, Arc::new(Semaphore::new(max as usize)))));
         }
         let defs = self.load_defs().await?;
+        self.shared.computers.set_on(defs.iter().any(|d| d.id == computer::SERVER_ID && d.enabled));
         self.shared.native.reload().await?;
         let mut secrets: Vec<String> = defs.iter().flat_map(|d| d.secrets.values().cloned()).collect();
         secrets.extend(self.shared.native.known_secrets().await?);
@@ -304,7 +313,11 @@ impl Gateway {
         for (id, def, enabled, read_only) in rows {
             if let Ok(tool) = serde_json::from_str::<Tool>(&def) {
                 // For its own operations the hub knows this better than anyone could confirm it.
-                let read_only = if Manager::of_server(&id).is_some() { native::ops::find(&tool.name).is_some_and(|o| o.read) } else { read_only };
+                let read_only = match Manager::of_server(&id) {
+                    Some(_) => native::ops::find(&tool.name).is_some_and(|o| o.read),
+                    None if id == computer::SERVER_ID => computer::tools::reads(&tool.name),
+                    None => read_only,
+                };
                 tools.entry(id).or_default().push(ToolEntry { tool, enabled, read_only });
             }
         }
@@ -658,6 +671,7 @@ impl Gateway {
     }
 
     pub async fn stop_all(&self) {
+        self.shared.computers.shutdown();
         self.shared.native.shutdown().await;
         let t = self.table.load_full();
         futures::future::join_all(t.servers.values().map(|e| e.up.stop())).await;
@@ -846,6 +860,11 @@ impl Gateway {
             let _permits = self.admit(view, up, &ctx.ct).await.map_err(CallError::Unavailable)?;
             let (up, tool) = up.route(&name).ok_or_else(|| CallError::Server(ErrorData::invalid_params(format!("unknown tool: {name}"), None)))?;
             p.name = tool.into();
+            if up.def.id == computer::SERVER_ID {
+                let limit = view.filter(|v| v.group.timeout_secs > 0).map(|v| Duration::from_secs(v.group.timeout_secs));
+                let r = self.shared.computers.call(&caller(who), &name, p.arguments.take().unwrap_or_default(), limit, &ctx.ct, ctx.progress).await;
+                return Ok(CallToolResponse::Complete(r));
+            }
             let conn = tokio::select! {
                 c = up.conn(ctx.session.as_deref()) => c?,
                 () = ctx.ct.cancelled() => return Err(CallError::Cancelled),

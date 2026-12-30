@@ -1215,18 +1215,19 @@ struct Asked {
 const ASKED: &str = "SELECT id,created_at,expires_at,manager,target,op,user,client,risk,CASE WHEN state IN ('pending','approved') AND expires_at<? THEN 'expired' ELSE state END AS state,decided_by,decided_at,used_at,params FROM native_approvals";
 #[derive(Deserialize)]
 struct ApprovalQuery {
-    manager: Option<Manager>,
+    /// ssh, windows or computer
+    manager: Option<String>,
     #[serde(default)]
     pending: bool,
 }
 async fn approvals(c: Ctx, Query(q): Query<ApprovalQuery>) -> ApiResult<Json<Value>> {
     let sql =
         format!("SELECT * FROM ({ASKED}) WHERE (? IS NULL OR manager=?) AND (NOT ? OR state='pending') AND (? OR user=?) ORDER BY created_at DESC LIMIT 200");
-    let m = q.manager.map(Manager::as_str);
+    let m = q.manager;
     let rows: Vec<Asked> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(now_ms())
-        .bind(m)
-        .bind(m)
+        .bind(&m)
+        .bind(&m)
         .bind(q.pending)
         .bind(c.admin())
         .bind(&c.user.username)
@@ -1244,7 +1245,7 @@ async fn approval(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
         Some(p) => serde_json::from_slice(&c.hub.key.open(&format!("approval:{id}"), p)?)?,
         None => Value::Null,
     };
-    v["help"] = json!(ops::find(&r.op).map(|o| o.help));
+    v["help"] = json!(ops::find(&r.op).map(|o| o.help).or_else(|| crate::computer::tools::help(&r.op)));
     Ok(Json(v))
 }
 #[derive(Deserialize, JsonSchema)]
@@ -1289,7 +1290,8 @@ async fn rows(c: &Ctx, rest: &str, bind: &[String]) -> ApiResult<Vec<Entry>> {
 }
 #[derive(Deserialize)]
 struct Search {
-    manager: Option<Manager>,
+    /// ssh, windows or computer
+    manager: Option<String>,
     target: Option<String>,
     #[serde(default)]
     q: String,
@@ -1306,7 +1308,7 @@ async fn activity(c: Ctx, Query(s): Query<Search>) -> ApiResult<Json<Value>> {
     let mut bind = vec![];
     if let Some(m) = s.manager {
         on.push("manager=?".into());
-        bind.push(m.as_str().to_string());
+        bind.push(m);
     }
     if let Some(t) = s.target.filter(|t| !t.is_empty()) {
         on.push("target_id=?".into());

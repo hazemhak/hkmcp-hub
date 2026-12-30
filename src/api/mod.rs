@@ -4,6 +4,7 @@
 //! and `openapi.json` cannot drift apart from the routes.
 mod access;
 mod account;
+mod computer;
 mod groups;
 pub(crate) mod library;
 mod market;
@@ -247,6 +248,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     market::routes(&mut a);
     library::routes(&mut a);
     native::routes(&mut a);
+    computer::routes(&mut a);
     terminal::routes(&mut a);
     access::routes(&mut a);
     system::routes(&mut a);
