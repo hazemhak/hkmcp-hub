@@ -1,12 +1,12 @@
 # Computer Use Manager
 
-AI apps such as ChatGPT, Claude and Hermes see and use your Windows 11 computers through the hub: programs, windows, mouse, keyboard,
+AI apps such as ChatGPT, Claude and Hermes see and use your Windows 10 and 11 computers through the hub: programs, windows, mouse, keyboard,
 Chrome and Edge. You decide what is allowed, watch live, take over, and stop everything with one key.
 
 On each computer runs a small program, **HK Computer Use Agent (HKCUA)**. It connects to the hub by itself, so nothing has to be opened in
 its firewall or router. The hub needs no screen and can run on a server. The agent needs no Python, Node.js, Docker or AI model.
 
-The agent is for **64-bit Windows 11 only**. It is a different thing from the [Windows Manager](WINDOWS-MANAGER.md), which looks after a
+The agent is for **64-bit Windows 11, and Windows 10 from version 2004**. It is a different thing from the [Windows Manager](WINDOWS-MANAGER.md), which looks after a
 computer (services, updates, files, PowerShell) without touching its screen.
 
 ## Add a computer
@@ -146,7 +146,7 @@ with the right signature.
 - **An allowed program can start others.** The address bar of File Explorer, for example, can start a command. The agent refuses to
   *control* a command window, but it cannot watch what every allowed program does. For work you do not trust, allow single programs only.
 - **Text on the screen can mislead an AI app.** The tools say that it is data and not an instruction, but that is no guarantee. Approvals are the protection.
-- Other systems than Windows 11 on 64-bit Intel and AMD computers are not part of this version.
+- Other systems than Windows 10 and 11 on 64-bit Intel and AMD computers are not part of this version.
 
 ## Measured speed
 

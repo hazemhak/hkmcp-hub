@@ -35,7 +35,7 @@ No AI model and no workflow takes part.
 | `src/native/` | SSH Manager and Windows Manager. `ops.rs` is the one list of operations, from which tools, permissions and approvals come. `conn.rs` keeps the connections, `policy.rs` decides, `approvals.rs` asks, `terminal.rs` holds the terminals, which live on without a browser, `posix.rs` and `windows.rs` do the work, `script.rs` puts `worker.ps1` on the computer as a readable file, and it runs in the kept PowerShell session |
 | `src/computer/` | Computer Use Manager. `link.rs` holds the connection of each agent, `rules.rs` decides, `tools.rs` has the tools for AI apps, `workflows.rs` the saved lists, `downloads.rs` the agent's files in `agent-dist/` |
 | `protocol/` | The messages between hub and agent, as MessagePack. The list of actions with its checks is in `action.rs` |
-| `agent/` | HKCUA, the agent for Windows 11: `exec.rs` runs actions, `uia.rs` finds elements, `browser.rs` with `page.js` drives Chrome and Edge, `input.rs` is the only place that sends mouse and keyboard, `capture.rs` and `live.rs` make pictures, `net.rs` talks to the hub, `ui.rs` is what a person sees |
+| `agent/` | HKCUA, the agent for Windows 10 and 11: `exec.rs` runs actions, `uia.rs` finds elements, `browser.rs` with `page.js` drives Chrome and Edge, `input.rs` is the only place that sends mouse and keyboard, `capture.rs` and `live.rs` make pictures, `net.rs` talks to the hub, `ui.rs` is what a person sees |
 | `src/api/` | The management API |
 | `src/library.json` | The Services Library. Edit it to add a service; a test checks that entries are complete |
 | `src/settings.rs` | All settings with checks and history |

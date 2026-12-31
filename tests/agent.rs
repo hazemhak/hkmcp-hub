@@ -550,16 +550,18 @@ async fn live_view_and_manual_control() {
     assert!(n > 20 && whole < n / 2, "{n} pictures, {whole} whole");
     assert_eq!(d.fails("desk", json!([{"action": "wait", "ms": 1}])).await.0, "manual_control");
     // A click and a key by hand.
+    let before = d.tool("computer_state", json!({"computer_id": "desk", "include": ["windows"]})).await;
     let m = d.one("desk").await["info"]["monitors"][0].clone();
     let (x, y) = ((30.0 + 280.0) / m["width"].as_f64().unwrap(), (20.0 + 82.0) / m["height"].as_f64().unwrap());
     let b = |down| json!({"k": "button", "x": x, "y": y, "button": "left", "down": down});
     let k = |c: &str, down| json!({"k": "key", "code": c, "down": down});
     s.send(order(json!({"hands": [b(true), b(false), k("ShiftLeft", true), k("KeyH", true), k("KeyH", false), k("ShiftLeft", false), k("KeyI", true), k("KeyI", false), {"k": "text", "text": "é"}]}))).await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
+    let after = d.tool("computer_state", json!({"computer_id": "desk", "include": ["windows"]})).await;
     drop(s);
     eventually("the work to go on", async || d.run("desk", json!([{"action": "wait", "ms": 1}])).await["ok"] == true).await;
     let v = d.ok("desk", json!([{"action": "read", "target": {"name": "Name", "role": "edit"}}])).await;
-    assert_eq!(v["results"][0]["result"], "Hié", "{v}");
+    assert_eq!(v["results"][0]["result"], "Hié", "{v}\nbefore: {before}\nafter: {after}");
 }
 
 /// The targets of the specification, measured by the agent itself and by the hub. Nothing is asserted here but that

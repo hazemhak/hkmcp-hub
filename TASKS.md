@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-31, version 0.11.2.
+Only what was really run is listed as tested. Last update: 2026-12-31, version 0.12.0.
 
 ## Done
 
@@ -18,7 +18,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 | 10 | Security tests and review |
 | 11 | SSH Manager and Windows Manager |
 | 12 | Tailscale and Cloudflare Tunnel |
-| 13 | Computer Use Manager and the agent for Windows 11 |
+| 13 | Computer Use Manager and the agent for Windows 10 and 11 |
 
 ## Tested
 
@@ -75,11 +75,11 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 
 | What | How | Result |
 |---|---|---|
-| Agent on real desktops | 8 tests with a real MCP client, hub and agent on Windows 11 (an ARM64 machine that runs the x64 program), Windows Server 2022 and 2025, one screen of 1024×768: a test program with every kind of control, Notepad, dialogs, clipboard, English, Arabic and emoji, dragging, wheel, pictures, conditions, repeats, blocked programs and shortcuts, passwords not read | Pass |
+| Agent on real desktops | 8 tests with a real MCP client, hub and agent on Windows 11 (an ARM64 machine that runs the x64 program), Windows Server 2022 and 2025, and Windows 10 Enterprise 22H2 (Microsoft's evaluation, in a virtual machine), one screen of 1024×768: a test program with every kind of control, Notepad, dialogs, clipboard, English, Arabic and emoji, dragging, wheel, pictures, conditions, repeats, blocked programs and shortcuts, passwords not read | Pass |
 | Chrome and Edge | A form in both, through the browser's own protocol and through Windows and the mouse; tabs, back, scripts | Pass |
 | Keeping control | Ctrl+Alt+F12 while typing, pause and resume, waiting while a person moves the mouse, time limits, an app that ends its own work, live view, mouse and keyboard by hand from the dashboard | Pass |
 | Connection | The hub ended in the middle of a request: the work stopped, was not repeated, and the agent came back. Two agents at once. A hub with its own certificate, with the right and a wrong fingerprint | Pass |
-| Setup | Install, start menu, start with Windows, upgrade over a running agent, settings kept, portable version, removal, on the same three systems | Pass |
+| Setup | Install, start menu, start with Windows, upgrade over a running agent, settings kept, portable version, removal, on the same four systems | Pass |
 | Hub | 6 tests with a stand-in for the agent: pairing codes that work once, revoked and wrong tokens, permissions, approvals, workflows, live view, history without typed text | Pass |
 | Dashboard | 2 tests in Chrome with the same stand-in, and every page looked at in light, dark, English, Arabic and phone size | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
@@ -89,6 +89,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 - **Antivirus programs other than Microsoft Defender and Avast** with the Windows Manager's script
 
 - **The computer use agent on an ordinary Windows 11 computer at home** with an Intel or AMD processor and a graphics card. The Windows 11 test machine has an ARM processor and no graphics card
+- **The agent on an ordinary Windows 10 computer, and on Windows 10 before 22H2**, such as version 2004 and LTSC 2021. The setup accepts them, because Microsoft's documentation says that everything the agent uses is there from version 2004 on
 - **Several screens, and screens with scaling** such as 150 %. The test machines have one screen without scaling
 - **ChatGPT and Hermes with the computer use agent.** The tests use the official MCP library
 - **A signed update of the agent from the dashboard.** The checks of version and signature have tests, the exchange of the program has not

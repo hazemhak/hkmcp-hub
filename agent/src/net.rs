@@ -357,23 +357,42 @@ fn hands(all: &[Hand], m: Option<&Monitor>) {
     };
     // The rules about programs count for people too.
     let below = |x, y| {
-        let w = unsafe { windows::Win32::UI::WindowsAndMessaging::WindowFromPoint(windows::Win32::Foundation::POINT { x, y }) };
-        win::check(win::root(w)).is_ok()
+        let w = win::root(unsafe { windows::Win32::UI::WindowsAndMessaging::WindowFromPoint(windows::Win32::Foundation::POINT { x, y }) });
+        win::check(w).ok().map(|_| w)
     };
+    // Keys go to the window that was clicked just before, so that click is sent first and gets a moment to work.
+    let front = |e: &mut Vec<Event>, clicked: &mut Option<_>| {
+        if let Some(w) = clicked.take() {
+            let _ = input::send(e, true);
+            e.clear();
+            for _ in 0..30 {
+                if win::front().map(win::root) == Some(w) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        input::check_front().is_ok()
+    };
+    let mut clicked = None;
     let mut e = vec![];
     for h in all {
         match h {
             Hand::Move { x, y } => e.extend(at(*x, *y).map(|(x, y)| Event::Move(x, y))),
             Hand::Button { x, y, button, down } => {
                 if let Some((x, y)) = at(*x, *y)
-                    && (!down || below(x, y))
+                    && let w = below(x, y)
+                    && (!down || w.is_some())
                 {
+                    if *down {
+                        clicked = w;
+                    }
                     e.extend([Event::Move(x, y), Event::Button(*button, *down)]);
                 }
             }
             Hand::Wheel { x, y, dx, dy } => {
                 if let Some((x, y)) = at(*x, *y)
-                    && below(x, y)
+                    && below(x, y).is_some()
                 {
                     let n = |v: f32| (v.clamp(-20.0, 20.0) * input::WHEEL as f32) as i32;
                     e.extend([Event::Move(x, y), Event::Wheel { dx: n(*dx), dy: -n(*dy) }]);
@@ -381,13 +400,13 @@ fn hands(all: &[Hand], m: Option<&Monitor>) {
             }
             Hand::Key { code, down } => {
                 if let Some(k) = input::browser_code(code)
-                    && (!down || input::check_front().is_ok())
+                    && (!down || front(&mut e, &mut clicked))
                 {
                     e.push(Event::Key(k, *down));
                 }
             }
             Hand::Text { text } => {
-                if input::check_front().is_ok() {
+                if front(&mut e, &mut clicked) {
                     e.extend(input::text(&text.chars().take(5000).collect::<String>()).concat());
                 }
             }

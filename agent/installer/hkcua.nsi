@@ -31,17 +31,17 @@ LangString Program ${LANG_ENGLISH} "The agent"
 LangString Program ${LANG_ARABIC} "البرنامج"
 LangString Auto ${LANG_ENGLISH} "Start with Windows"
 LangString Auto ${LANG_ARABIC} "التشغيل مع ويندوز"
-LangString OldWindows ${LANG_ENGLISH} "This program needs 64-bit Windows 11."
-LangString OldWindows ${LANG_ARABIC} "يحتاج هذا البرنامج إلى ويندوز 11 بمعمارية 64 بت."
+LangString OldWindows ${LANG_ENGLISH} "This program needs 64-bit Windows 11, or Windows 10 version 2004 or newer."
+LangString OldWindows ${LANG_ARABIC} "يحتاج هذا البرنامج إلى ويندوز 11 أو ويندوز 10 الإصدار 2004 أو أحدث، بمعمارية 64 بت."
 LangString Keep ${LANG_ENGLISH} "Also delete the settings, the pairing with the hub and the agent's browser profile?"
 LangString Keep ${LANG_ARABIC} "هل تريد أيضًا حذف الإعدادات والربط بالخادم وملف المتصفح الخاص بالبرنامج؟"
 
-; Deletes the program. An antivirus or Windows may hold the file for a moment.
-!macro Remove
+; Deletes a file. An antivirus or Windows may hold it for a moment.
+!macro Remove FILE
   StrCpy $0 0
   ${Do}
-    Delete "$INSTDIR\HKCUA.exe"
-    ${IfNot} ${FileExists} "$INSTDIR\HKCUA.exe"
+    Delete "${FILE}"
+    ${IfNot} ${FileExists} "${FILE}"
       ${ExitDo}
     ${EndIf}
     Sleep 250
@@ -50,13 +50,13 @@ LangString Keep ${LANG_ARABIC} "هل تريد أيضًا حذف الإعدادا
 !macroend
 
 Function .onInit
-  ; 20348 is Windows Server 2022, which the tests run on. Windows 11 starts at 22000.
+  ; Windows 10 version 2004. Older ones cannot leave the agent's frame out of pictures of the screen.
   ${IfNot} ${RunningX64}
   ${AndIfNot} ${IsNativeARM64}
     MessageBox MB_ICONSTOP "$(OldWindows)" /SD IDOK
     Abort
   ${EndIf}
-  ${IfNot} ${AtLeastBuild} 20348
+  ${IfNot} ${AtLeastBuild} 19041
     MessageBox MB_ICONSTOP "$(OldWindows)" /SD IDOK
     Abort
   ${EndIf}
@@ -68,7 +68,7 @@ Section "$(Program)" Main
   ; An older version ends first. Settings are in another folder and stay.
   ${If} ${FileExists} "$INSTDIR\HKCUA.exe"
     ExecWait '"$INSTDIR\HKCUA.exe" --quit'
-    !insertmacro Remove
+    !insertmacro Remove "$INSTDIR\HKCUA.exe"
   ${EndIf}
   File /oname=HKCUA.exe "${PROGRAM}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -91,8 +91,8 @@ Section Uninstall
   ExecWait '"$INSTDIR\HKCUA.exe" --quit'
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "HKCUA"
   DeleteRegKey HKCU "${KEY}"
-  Delete "$SMPROGRAMS\HK Computer Use Agent.lnk"
-  !insertmacro Remove
+  !insertmacro Remove "$SMPROGRAMS\HK Computer Use Agent.lnk"
+  !insertmacro Remove "$INSTDIR\HKCUA.exe"
   Delete "$INSTDIR\HKCUA.old"
   Delete "$INSTDIR\HKCUA.new"
   Delete "$INSTDIR\Uninstall.exe"

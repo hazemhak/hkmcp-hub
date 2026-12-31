@@ -98,7 +98,7 @@ enter it in the dashboard as the update address, ending in `/latest.json`.
 ## GitHub Actions
 
 - `ci.yml` runs all checks on Linux, Linux ARM, Windows and macOS.
-- `agent.yml` builds the agent, makes its files, and tests both on Windows Server 2022 and 2025 and on Windows 11 for ARM, where the program runs in emulation. `release.yml` starts it first.
+- `agent.yml` builds the agent, makes its files, and tests both on Windows Server 2022 and 2025 and on Windows 11 for ARM, where the program runs in emulation. GitHub has no Windows 10, so `agent/windows10/run.sh` installs Microsoft's evaluation of it in a virtual machine and runs the same tests there. Releases do not wait for that one. `release.yml` starts it first.
 - `release.yml` with *systems* set to `ubuntu` builds, tests and releases only the two `.deb` packages. The links for other systems in README.md
   and INSTALLATION.md must then name the last release that has their files, because `releases/latest` no longer does. The next release for
   every system needs them back at `releases/latest`.

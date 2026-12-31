@@ -1,5 +1,10 @@
 # Changes
 
+## 0.12.0
+
+- **HK Computer Use Agent for Windows 10.** The same setup now works on 64-bit Windows 10 from version 2004 (build 19041) on, and on Windows 11. Older ones are refused, because they cannot leave the agent's frame out of pictures of the screen. What was tested, and what was not, is in [TASKS.md](TASKS.md)
+- Removing the agent tries again when another program holds its shortcut for a moment
+
 ## 0.11.2
 
 - **Updates from the dashboard.** This is the first release that is signed, so hubs from this version on can install new versions with **Update now**. Install this one by hand once
