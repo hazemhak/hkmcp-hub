@@ -679,7 +679,7 @@ async fn remote_unlock() {
     let change = format!("([ADSI]'WinNT://./{me},user').ChangePassword('{password}', '{new}')");
     let run = |c: &str| Command::new("powershell").args(["-NoProfile", "-Command", c]).output().unwrap().status.success();
     // Some computers let only administrators change it.
-    let reset = format!("$p = Start-Process net -ArgumentList 'user','{me}','{new}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
+    let reset = format!("$p = Start-Process net -ArgumentList 'user','{me}','{new}','/y' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
     assert!(run(&change) || run(&reset), "the password did not change");
     let v = unlock("old password").await;
     assert_eq!(v["error"]["code"], "unlock_refused", "{v}");
