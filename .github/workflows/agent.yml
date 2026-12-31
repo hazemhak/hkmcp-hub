@@ -69,7 +69,7 @@ jobs:
           MINISIGN_PASSWORD: ${{ inputs.sign && secrets.MINISIGN_PASSWORD || '' }}
         run: |
           if [ -n "$MINISIGN_KEY" ]; then
-            umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key" && umask 022
+            scripts/signing-key-file.sh "$RUNNER_TEMP/key"
             export MINISIGN_KEY_FILE="$RUNNER_TEMP/key"
           fi
           packaging/agent.sh tests-out/HKCUA.exe agent-dist
