@@ -47,7 +47,7 @@ start=$SECONDS
 said=
 while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start)) -lt "${LIMIT:-3000}" ]; do
   sleep 10
-  now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1)"
+  now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1 || true)"
   if [ "$now" != "$said" ]; then said="$now"; echo "$((SECONDS - start)) s: $now"; fi
 done
 if [ ! -e web/done.txt ]; then

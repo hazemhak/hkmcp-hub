@@ -1,0 +1,25 @@
+# Temporary: the test on Windows 10 with the files of an earlier run.
+name: Try
+on:
+  push:
+    branches: [claude/project-thread-u2g40i]
+    paths: [.github/workflows/try.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: try, cancel-in-progress: true }
+jobs:
+  windows-10:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent-tests, path: files/tests-out, run-id: 52889349337, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: files/agent-dist, run-id: 52889349337, github-token: "${{ github.token }}" }
+      - run: |
+          sudo apt-get update >/dev/null
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip >/dev/null
+          sudo chmod 666 /dev/kvm
+          LIMIT=2400 agent/windows10/run.sh files
