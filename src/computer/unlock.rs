@@ -7,7 +7,7 @@ use crate::{
     native::{Caller, Fail, From, approvals::Ask},
 };
 use ed25519_dalek::{Signer, SigningKey};
-use hkcua_protocol::{Info, Mood, ToAgent, Unlock, unlock::text};
+use hkcua_protocol::{Info, ToAgent, Unlock, unlock::text};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
@@ -77,7 +77,14 @@ impl Computers {
         // Stopped, paused, or used by a person: then nobody unlocks it.
         match l.usable(true) {
             Err(f) if f.code != "locked" => return Err(f),
-            Ok(()) => return Ok(json!({"ok": true, "note": "It was not locked."})),
+            // What it said last may be older than a lock a moment ago, so it is asked.
+            Ok(()) => {
+                let id = crypto::new_id();
+                match l.ask(&id, ToAgent::Unlock { id: id.clone() }, Duration::from_secs(20), ct, None).await {
+                    Err(f) if f.code == "not_locked" => return Ok(json!({"ok": true, "note": "It was not locked."})),
+                    r => drop(r?),
+                }
+            }
             Err(_) => {}
         }
         if who.from == From::Mcp && c.rules.unlock_approval {
@@ -120,9 +127,6 @@ impl Computers {
         let l = self.online(c)?;
         if !l.info.load().features.iter().any(|f| f == "lock") {
             return Err(Fail::new("not_found", format!("The agent on {} is too old for this. Update it first.", c.name)));
-        }
-        if l.status.load().mood == Mood::Locked {
-            return Ok(json!({"ok": true, "note": "It was locked already."}));
         }
         let id = crypto::new_id();
         match l.ask(&id, ToAgent::Lock { id: id.clone() }, Duration::from_secs(10), ct, None).await? {

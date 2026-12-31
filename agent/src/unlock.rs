@@ -215,6 +215,7 @@ pub fn prove(id: String, signature: Vec<u8>) {
                     }
                     Ok(Ok([REFUSED, status @ ..])) => {
                         return if state() == Unlock::Refused {
+                            SHARED.tell(ToHub::Info { info: crate::sys::info() });
                             fail("unlock_refused", REFUSED_TEXT)
                         } else {
                             fail("unlock_failed", format!("Windows did not sign the person in (status {:#010x}).", u32::from_le_bytes(status)))
