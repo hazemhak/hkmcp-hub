@@ -83,7 +83,6 @@ jobs:
   windows-10:
     needs: package
     if: ${{ !inputs.sign }}
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
