@@ -68,7 +68,7 @@ hands() {
     if [ -e web/type-password.txt ]; then
       rm web/type-password.txt
       screen 480x
-      for k in esc '' t e s t e r '' ret; do
+      for k in esc '' v i r t u a l 1 '' ret; do
         if [ -n "$k" ]; then echo "sendkey $k" | socat - unix:monitor >/dev/null || true; sleep 0.3; else sleep 3; fi
       done
     fi

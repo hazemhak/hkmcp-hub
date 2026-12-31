@@ -51,7 +51,7 @@ function Test($what, $minutes, $name) {
     Send sent.txt $name
     $code
 }
-$env:HKCUA_PASSWORD = 'tester'
+$env:HKCUA_PASSWORD = 'virtual1'
 $env:HKCUA_TYPIST = "$web/type-password.txt"
 $tests = Test '--skip remote_unlock' 15 'tests.txt'
 Get-Process HKCUA, lab -ErrorAction SilentlyContinue | Stop-Process -Force

@@ -293,10 +293,18 @@ impl Element {
             if let Some(p) = self.pattern::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
                 // Some boxes have a third state between the two.
                 for _ in 0..3 {
-                    if (p.CurrentToggleState()? == ToggleState_On) == on {
+                    let before = p.CurrentToggleState()?;
+                    if (before == ToggleState_On) == on {
                         return Ok(());
                     }
                     p.Toggle()?;
+                    // Some programs change it a moment later. Pressing again too early would undo it.
+                    for _ in 0..50 {
+                        if p.CurrentToggleState()? != before {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                    }
                 }
                 if (p.CurrentToggleState()? == ToggleState_On) == on {
                     return Ok(());

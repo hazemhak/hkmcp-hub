@@ -6,6 +6,7 @@
 - **Remote unlock.** A locked Windows computer can be unlocked from the dashboard, and by AI apps with `computer_control` when you allow it. The Windows password is entered once at the computer and stays there, encrypted. Off until you turn it on in the hub and at the computer. Apps ask you each time, and the computer locks again after the work. How to set it up and what it means: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md#remote-unlock). What was tested, and what was not, is in [TASKS.md](TASKS.md)
 - **Lock** in the menu of a computer, and as an action for apps
 - Remote unlock needs this version in the hub and on the computer. For the chat, the agent on the computer is enough
+- The agent waits for checkboxes that change a moment later, instead of saying that they did not change
 
 ## 0.12.0
 
