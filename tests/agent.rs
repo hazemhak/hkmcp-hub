@@ -799,6 +799,7 @@ async fn chat_without_a_hub() {
         json!({"content": "Saved it. تم الحفظ"}),
         run(json!([{"action": "clipboard_get"}])),
         json!({"content": "Then not."}),
+        run(json!([{"action": "clipboard_get"}])),
         run(json!([{"action": "open_app", "name": "powershell"}])),
         json!({"content": "Not possible."}),
         run(json!([{"action": "repeat", "times": 100, "steps": [{"action": "type", "text": "x".repeat(500), "target": {"name": "Notes", "role": "edit"}, "clear": true}]}])),
@@ -858,7 +859,12 @@ async fn chat_without_a_hub() {
     d.ok("person", json!([{"action": "click", "target": {"name": "No", "role": "button", "window": "Allow this?"}, "timeout_ms": 10000}])).await;
     seen(&d, "Then not.").await;
     assert!(p.results().last().unwrap().contains("did not allow"), "{:?}", p.results());
-    // Shells stay out of reach.
+    // Stopping takes the question away too.
+    write(&d, "Read it again").await;
+    d.ok("person", json!([{"action": "wait_for_window", "title": "Allow this?"}, {"action": "click", "target": {"name": "Stop", "role": "button", "window": CHAT}}, {"action": "wait_for_window", "title": "Allow this?", "gone": true}])).await;
+    seen(&d, "Stopped.").await;
+    // A new chat starts empty. Shells stay out of reach.
+    d.ok("person", json!([{"action": "click", "target": {"name": "New chat", "role": "button", "window": CHAT}}])).await;
     write(&d, "Open a shell").await;
     seen(&d, "Not possible.").await;
     assert!(p.results().last().unwrap().contains("blocked_app"), "{:?}", p.results());
@@ -878,7 +884,7 @@ async fn chat_without_a_hub() {
     d.ok("person", json!([{"action": "window", "op": "close", "title": CHAT}, {"action": "wait_for_window", "title": CHAT, "gone": true}])).await;
     d.start("alone", &[]);
     d.ok("person", json!([{"action": "wait_for_window", "title": CHAT}])).await;
-    seen(&d, "Saved it.").await;
+    seen(&d, "Not possible.").await;
 }
 const CHAT: &str = "Chat with this computer";
 async fn write(d: &Desk, text: &str) {
@@ -904,7 +910,8 @@ async fn picture_of(d: &Desk, window: &str) {
     let data = r.content.iter().find_map(|c| c.as_image()).unwrap().data.clone();
     if let Ok(dir) = std::env::var("HKCUA_PICTURES") {
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(PathBuf::from(dir).join(format!("{}.jpg", window.replace(' ', "-"))), STANDARD.decode(&data).unwrap()).unwrap();
+        std::fs::write(PathBuf::from(dir).join(format!("{}.jpg", window.replace(|c: char| !c.is_ascii_alphanumeric(), "-"))), STANDARD.decode(&data).unwrap())
+            .unwrap();
     }
     if std::env::var("HKCUA_PRINT").is_ok() {
         for l in data.as_bytes().chunks(4000) {

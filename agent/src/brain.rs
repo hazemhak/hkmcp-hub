@@ -26,8 +26,12 @@ use std::{
     time::Duration,
 };
 use windows::{
-    Win32::{System::SystemInformation::GetLocalTime, UI::WindowsAndMessaging::*},
-    core::PCWSTR,
+    Win32::{
+        Foundation::{LPARAM, WPARAM},
+        System::SystemInformation::GetLocalTime,
+        UI::WindowsAndMessaging::*,
+    },
+    core::{PCWSTR, w},
 };
 
 /// What a person at the computer has to allow first.
@@ -414,7 +418,11 @@ impl Mind {
         r.walk(|a| sensitive |= matches!(a, Action::ClipboardGet | Action::BrowserEval { .. } | Action::CloseApp { force: true, .. }));
         if ask == Ask::Always || ask == Ask::Sensitive && sensitive {
             chat::show(Show::State(t("Waits for your answer", "ينتظر إجابتك").into()));
-            if !allowed(&lines) {
+            // The question has to be above the chat.
+            chat::on_top(false);
+            let yes = allowed(&lines, go);
+            chat::on_top(true);
+            if !yes && go() {
                 return Err("The person did not allow this. Do not try it in another way. Ask what to do instead.".into());
             }
             if !go() {
@@ -466,7 +474,8 @@ fn report(mut o: Outcome) -> (Value, Option<Image>) {
 }
 
 /// Asks the person in a window of its own.
-fn allowed(lines: &[String]) -> bool {
+/// Asks in a box, and takes the box away when somebody stops the work.
+fn allowed(lines: &[String], go: &dyn Fn() -> bool) -> bool {
     let mut l: Vec<String> = lines.iter().take(20).map(|l| format!("• {l}")).collect();
     if lines.len() > 20 {
         l.push(format!("• … (+{})", lines.len() - 20));
@@ -478,9 +487,20 @@ fn allowed(lines: &[String]) -> bool {
     ));
     let title = wide(t("Allow this?", "هل تسمح بهذا؟"));
     let rtl = if arabic_ui() { MB_RTLREADING | MB_RIGHT } else { MESSAGEBOX_STYLE(0) };
-    unsafe {
+    let name = title.clone();
+    let ask = std::thread::spawn(move || unsafe {
         MessageBoxW(None, PCWSTR(q.as_ptr()), PCWSTR(title.as_ptr()), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND | rtl) == IDYES
+    });
+    while !ask.is_finished() {
+        if !go()
+            && let Ok(w) = unsafe { FindWindowW(w!("#32770"), PCWSTR(name.as_ptr())) }
+            && win::pid(w) == std::process::id()
+        {
+            let _ = unsafe { PostMessageW(Some(w), WM_COMMAND, WPARAM(IDNO.0 as usize), LPARAM(0)) };
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
+    ask.join().unwrap_or(false)
 }
 
 fn short(s: &str, n: usize) -> String {

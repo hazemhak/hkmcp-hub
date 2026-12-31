@@ -81,6 +81,13 @@ pub fn browse(url: &str) {
 
 // ---- out of the way of the work ----
 
+/// Whether the chat stays above all other windows.
+pub fn on_top(on: bool) {
+    if let Some(w) = window(&CHAT) {
+        let place = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        let _ = unsafe { SetWindowPos(w, Some(place), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+    }
+}
 /// Moves the chat when it covers a place that is about to be clicked. Called by the thread that works.
 pub fn clear(x: i32, y: i32) {
     let Some(w) = window(&CHAT) else { return };
@@ -383,8 +390,8 @@ fn update() {
                 // While it works the chat stays in sight for the person, and out of the pictures for the model.
                 unsafe {
                     let _ = SetWindowDisplayAffinity(c.window, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
-                    let _ = SetWindowPos(c.window, Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 }
+                on_top(on);
                 if !on {
                     set_text(c.state, idle());
                 }
