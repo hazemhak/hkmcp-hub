@@ -1,6 +1,7 @@
 //! What the person at the computer sees: the tray icon, the frame while an app works, and one window for the settings.
 //! The same thread listens for the stop hotkey, for a person's own mouse and keyboard, and for changes of windows.
 use crate::{
+    brain, chat,
     config::{Config, DIR},
     input::MARK,
     net::{self, Answer, Pair, Trouble, Wish},
@@ -59,7 +60,7 @@ static ANSWERED: LazyLock<Answer> = LazyLock::new(|| Arc::new(Mutex::new(None)))
 pub fn t(english: &'static str, arabic: &'static str) -> &'static str {
     if arabic_ui() { arabic } else { english }
 }
-fn arabic_ui() -> bool {
+pub fn arabic_ui() -> bool {
     static A: LazyLock<bool> = LazyLock::new(|| unsafe { GetUserDefaultUILanguage() } & 0x3FF == 1);
     *A
 }
@@ -146,6 +147,7 @@ pub fn main(args: &[String]) {
         SHARED.config.store(Arc::new(Config::load()));
         create(&class);
         net::start();
+        brain::start();
         if let (Some(hub), Some(code)) = (value("--hub"), value("--code")) {
             if let Some(n) = value("--name") {
                 let mut c = Config::clone(&SHARED.config.load());
@@ -153,13 +155,13 @@ pub fn main(args: &[String]) {
                 let _ = c.save();
             }
             net::wish(Wish::Pair(Pair { hub, code, fingerprint: value("--fingerprint").unwrap_or_default(), answer: Box::new(|_| {}) }));
-        } else if !has("--tray") || !SHARED.config.load().paired() {
+        } else if !has("--tray") || !SHARED.config.load().paired() && !brain::ready() {
             post(SHOW);
         }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             let form = UI.with_borrow(|u| u.form.as_ref().map(|f| f.window));
-            if form.is_some_and(|f| IsDialogMessageW(f, &m).as_bool()) {
+            if form.is_some_and(|f| IsDialogMessageW(f, &m).as_bool()) || chat::keys(&m) {
                 continue;
             }
             let _ = TranslateMessage(&m);
@@ -199,7 +201,7 @@ thread_local! {
     static UI: RefCell<Ui> = RefCell::default();
 }
 
-fn instance() -> HINSTANCE {
+pub fn instance() -> HINSTANCE {
     unsafe { GetModuleHandleW(None) }.unwrap_or_default().into()
 }
 
@@ -266,6 +268,7 @@ fn mood_text() -> String {
             t("Somebody watches this screen from the dashboard", "شخص يشاهد هذه الشاشة من لوحة التحكم").into()
         }
         _ if SHARED.online.load(SeqCst) => t("Connected and ready", "متصل وجاهز").into(),
+        _ if brain::ready() && !SHARED.config.load().paired() => t("Ready. Works without a hub", "جاهز. يعمل دون خادم").into(),
         _ => SHARED.news.load().to_string(),
     }
 }
@@ -307,7 +310,7 @@ fn update_all(now: bool) {
     }
     listen(busy || SHARED.watched.load(SeqCst), busy);
     let shown = busy || mood == Mood::Manual || SHARED.watched.load(SeqCst);
-    let text = if shown && SHARED.policy.load().indicator {
+    let text = if shown && (SHARED.policy.load().indicator || SHARED.chat_works()) {
         format!("{}   •   Ctrl+Alt+F12 {}", mood_text(), t("stops it", "لإيقافه"))
     } else {
         String::new()
@@ -422,7 +425,7 @@ unsafe extern "system" fn hidden(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
                 let _ = KillTimer(Some(w), 1);
                 update_all(true);
             }
-            SHOW => open_form(),
+            SHOW => open(),
             RELOAD => {
                 SHARED.config.store(Arc::new(Config::load()));
                 net::wish(Wish::Again);
@@ -437,7 +440,7 @@ unsafe extern "system" fn hidden(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
             ANSWER => answered(),
             TRAY => match l.0 as u32 {
                 WM_RBUTTONUP | WM_CONTEXTMENU => menu(w),
-                WM_LBUTTONUP => open_form(),
+                WM_LBUTTONUP => open(),
                 _ => {}
             },
             WM_WTSSESSION_CHANGE => {
@@ -478,6 +481,8 @@ unsafe fn menu(w: HWND) {
         }
         add(3, t("Stop everything now\tCtrl+Alt+F12", "أوقف كل شيء الآن\tCtrl+Alt+F12"), SHARED.stopped.load(SeqCst));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
+        add(6, t("Chat…", "المحادثة…"), false);
+        add(7, t("AI models…", "نماذج الذكاء الاصطناعي…"), false);
         add(4, t("Settings…", "الإعدادات…"), false);
         add(5, t("Quit", "إنهاء"), false);
         let mut p = POINT::default();
@@ -497,6 +502,8 @@ unsafe fn menu(w: HWND) {
             }
             3 => SHARED.stop(t("Stopped at the tray icon", "أُوقف من أيقونة شريط المهام")),
             4 => open_form(),
+            6 => chat::open(),
+            7 => chat::open_models(),
             5 => post(QUIT),
             _ => {}
         }
@@ -608,16 +615,22 @@ unsafe extern "system" fn frame(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESU
 const CONNECT: usize = 101;
 const SAVE: usize = 102;
 const FORGET: usize = 103;
+const CHAT: usize = 110;
+const MODELS: usize = 111;
 const UNLOCK: usize = 104;
 
-fn text_of(w: HWND) -> String {
+pub fn text_of(w: HWND) -> String {
     win::text_of(w).trim().to_string()
 }
-fn set_text(w: HWND, s: &str) {
+pub fn set_text(w: HWND, s: &str) {
     let s = wide(s);
     let _ = unsafe { SetWindowTextW(w, PCWSTR(s.as_ptr())) };
 }
 
+/// The window that somebody most likely wants.
+fn open() {
+    if brain::ready() { chat::open() } else { open_form() }
+}
 fn open_form() {
     if let Some(w) = UI.with_borrow(|u| u.form.as_ref().map(|f| f.window)) {
         unsafe {
@@ -632,7 +645,7 @@ fn open_form() {
         let s = |n: i32| n * dpi / 96;
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         let rtl = if arabic_ui() { WS_EX_LAYOUTRTL } else { WINDOW_EX_STYLE::default() };
-        let mut r = RECT { left: 0, top: 0, right: s(460), bottom: s(556) };
+        let mut r = RECT { left: 0, top: 0, right: s(460), bottom: s(596) };
         let _ = AdjustWindowRectEx(&mut r, style, false, rtl);
         let (cx, cy) = (r.right - r.left, r.bottom - r.top);
         let (x, y) = ((GetSystemMetrics(SM_CXSCREEN) - cx) / 2, ((GetSystemMetrics(SM_CYSCREEN) - cy) / 2).max(0));
@@ -693,6 +706,8 @@ fn open_form() {
         button(t("Save", "حفظ"), [150, 504], 110, SAVE, false);
         button(t("Forget the hub", "نسيان الخادم"), [270, 504], 170, FORGET, false);
         let unlock = button("", [300, 325], 140, UNLOCK, false);
+        button(t("Chat on this computer…", "محادثة على هذا الكمبيوتر…"), [20, 544], 205, CHAT, false);
+        button(t("AI models…", "نماذج الذكاء الاصطناعي…"), [235, 544], 205, MODELS, false);
         UI.with_borrow_mut(|u| u.form = Some(Form { window: win, font: f, hub, name, code, boxes, auto, status, connect, unlock, unlock_text }));
         show_status();
         show_unlock();
@@ -878,6 +893,8 @@ unsafe extern "system" fn form(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESUL
                         }
                     }
                     UNLOCK => change_unlock(w),
+                    CHAT => chat::open(),
+                    MODELS => chat::open_models(),
                     // The Escape key.
                     2 => drop(DestroyWindow(w)),
                     _ => {}

@@ -2,7 +2,7 @@
 use crate::{
     config::{Config, hex},
     exec, input, live,
-    shared::{Job, SHARED},
+    shared::{Job, SHARED, for_chat},
     sys, uia, unlock, update, win,
 };
 use futures_util::{SinkExt, StreamExt};
@@ -463,6 +463,7 @@ fn picture(s: &Shot) -> crate::shared::Res<hkcua_protocol::Image> {
 fn worker(jobs: &mpsc::Receiver<Arc<Job>>) {
     let mut ui = uia::Uia::new().ok();
     while let Ok(j) = jobs.recv() {
+        for_chat(j.chat.is_some());
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             if ui.is_none() {
                 ui = uia::Uia::new().ok();
@@ -476,7 +477,10 @@ fn worker(jobs: &mpsc::Receiver<Arc<Job>>) {
         };
         // Released before the answer, so that the next request finds a clean keyboard.
         SHARED.end(&j.id);
-        SHARED.tell(m);
+        match &j.chat {
+            Some(c) => drop(c.send(m)),
+            None => SHARED.tell(m),
+        }
     }
 }
 

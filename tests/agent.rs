@@ -742,3 +742,171 @@ async fn speed() {
     println!("BENCH on {} {} with {}", i["info"]["os"], i["info"]["arch"], i["info"]["monitors"][0]);
     println!("BENCH working: memory {:.1} MB", i["status"]["agent_memory"].as_f64().unwrap() / 1048576.0);
 }
+
+/// Stands in for an AI provider: gives prepared answers and keeps what it was asked.
+struct Provider {
+    address: String,
+    asked: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+}
+impl Provider {
+    async fn new(answers: Vec<Value>) -> Self {
+        use axum::{Json, Router, routing};
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+        let (all, left) = (asked.clone(), std::sync::Arc::new(std::sync::Mutex::new(answers.into_iter())));
+        let app = Router::new()
+            .route("/v1/models", routing::get(async || Json(json!({"data": [{"id": "small"}, {"id": "large"}]}))))
+            .route(
+                "/v1/chat/completions",
+                routing::post(async move |Json(b): Json<Value>| {
+                    all.lock().unwrap().push(b);
+                    let a = left.lock().unwrap().next().unwrap_or(json!({"content": "Nothing prepared."}));
+                    let end = if a["tool_calls"].is_array() { "tool_calls" } else { "stop" };
+                    let v = json!({"choices": [{"delta": a, "finish_reason": end}]});
+                    ([("content-type", "text/event-stream")], format!("data: {v}\n\ndata: [DONE]\n\n"))
+                }),
+            )
+            // Pictures are larger than the usual limit.
+            .layer(axum::extract::DefaultBodyLimit::max(64 << 20));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/v1", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        Self { address, asked }
+    }
+    /// The results that the model got for its calls, in the last question.
+    fn results(&self) -> Vec<String> {
+        let all = self.asked.lock().unwrap();
+        let m = all.last().map(|b| b["messages"].as_array().unwrap().clone()).unwrap_or_default();
+        m.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap().to_string()).collect()
+    }
+}
+fn call_of(name: &str, args: Value) -> Value {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    json!({"tool_calls": [{"index": 0, "id": format!("c{n}"), "function": {"name": name, "arguments": args.to_string()}}]})
+}
+
+/// An agent without a hub, that somebody writes to. A second agent stands in for the person: it opens the windows of
+/// the first one, types and clicks there.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn chat_without_a_hub() {
+    let name = json!({"name": "Name", "role": "edit"});
+    let run = |a: Value| call_of("computer_execute", json!({"actions": a}));
+    let p = Provider::new(vec![
+        run(json!([{"action": "open_app", "name": exe("HKCUA_LAB")}, {"action": "wait_for_window", "title": "HKCUA Lab"}, {"action": "type", "text": "from the chat", "target": name, "clear": true}, {"action": "click", "target": "Save"}])),
+        call_of("computer_state", json!({})),
+        call_of("computer_screenshot", json!({})),
+        json!({"content": "Saved it. تم الحفظ"}),
+        run(json!([{"action": "clipboard_get"}])),
+        json!({"content": "Then not."}),
+        run(json!([{"action": "open_app", "name": "powershell"}])),
+        json!({"content": "Not possible."}),
+        run(json!([{"action": "repeat", "times": 100, "steps": [{"action": "type", "text": "x".repeat(500), "target": {"name": "Notes", "role": "edit"}, "clear": true}]}])),
+    ])
+    .await;
+    let mut d = Desk::new().await;
+    d.pair("person").await;
+    d.start("alone", &[]);
+
+    // Nothing is set up yet, so it shows its settings. From there to the AI models.
+    let w = "HK Computer Use Agent";
+    d.ok("person", json!([{"action": "wait_for_window", "title": w, "timeout_ms": 15000}, {"action": "click", "target": {"name": "AI models…", "role": "button", "window": w}}, {"action": "wait_for_window", "title": "AI models"}])).await;
+    picture_of(&d, "AI models").await;
+    let s = d.tool("computer_state", json!({"computer_id": "person", "window": "AI models"})).await;
+    println!("{s:#}");
+    let models = |t: Value| {
+        let mut t = t;
+        t["window"] = json!("AI models");
+        t
+    };
+    d.ok("person", json!([
+        {"action": "set_value", "target": models(json!({"role": "combobox", "index": 0})), "value": "My own provider (OpenAI-compatible)"},
+        {"action": "wait_for", "element": models(json!({"name": "Address, such as https://api.example.com/v1"}))},
+        {"action": "type", "text": p.address, "target": models(json!({"name": "Address, such as https://api.example.com/v1", "role": "edit"})), "clear": true},
+        {"action": "click", "target": models(json!({"name": "Save", "role": "button"}))},
+        {"action": "wait_for", "element": models(json!({"name": "It works. Models to choose from: 2", "role": "text"})), "timeout_ms": 10000}
+    ])).await;
+    picture_of(&d, "AI models").await;
+    d.ok(
+        "person",
+        json!([{"action": "click", "target": models(json!({"name": "Open the chat", "role": "button"}))}, {"action": "wait_for_window", "title": CHAT}]),
+    )
+    .await;
+    let s = d.tool("computer_state", json!({"computer_id": "person", "window": CHAT})).await;
+    println!("{s:#}");
+
+    // A whole task: a program, the windows, a picture, and the answer.
+    write(&d, "Write something and save it").await;
+    seen(&d, "Saved it. تم الحفظ").await;
+    d.said("person", "Saved 1: from the chat").await;
+    let r = p.results();
+    println!("{r:#?}");
+    assert!(r.len() == 3 && r[0].contains("\"ok\":true") && r[1].contains("Saved 1: from the chat"), "{r:#?}");
+    {
+        let all = p.asked.lock().unwrap();
+        let last = all.last().unwrap();
+        assert_eq!((&last["model"], &last["messages"][1]["content"]), (&json!("small"), &json!("Write something and save it")));
+        let m = last["messages"].as_array().unwrap().last().unwrap();
+        assert!(m["content"][1]["image_url"]["url"].as_str().unwrap().len() > 10_000, "a picture");
+    }
+    picture_of(&d, CHAT).await;
+
+    // The clipboard needs a yes, and a no is a no.
+    write(&d, "Read my clipboard").await;
+    d.ok("person", json!([{"action": "click", "target": {"name": "No", "role": "button", "window": w}, "timeout_ms": 10000}])).await;
+    seen(&d, "Then not.").await;
+    assert!(p.results().last().unwrap().contains("did not allow"), "{:?}", p.results());
+    // Shells stay out of reach.
+    write(&d, "Open a shell").await;
+    seen(&d, "Not possible.").await;
+    assert!(p.results().last().unwrap().contains("blocked_app"), "{:?}", p.results());
+
+    // The stop key ends the chat's work and the answer.
+    write(&d, "Write a lot").await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let n = p.asked.lock().unwrap().len();
+    tokio::task::spawn_blocking(|| lab("hotkey")).await.unwrap();
+    // The key stopped both agents, and only a person lets the first one go on.
+    let id = d.one("person").await["id"].as_str().unwrap().to_string();
+    d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "resume"})).await;
+    seen(&d, "Stopped.").await;
+    assert_eq!(p.asked.lock().unwrap().len(), n, "no question after the stop");
+
+    // Closing it keeps the conversation.
+    d.ok("person", json!([{"action": "window", "op": "close", "title": CHAT}, {"action": "wait_for_window", "title": CHAT, "gone": true}])).await;
+    d.start("alone", &[]);
+    d.ok("person", json!([{"action": "wait_for_window", "title": CHAT}])).await;
+    seen(&d, "Saved it.").await;
+}
+const CHAT: &str = "Chat with this computer";
+async fn write(d: &Desk, text: &str) {
+    d.ok("person", json!([{"action": "type", "text": text, "target": {"name": "Your message", "role": "edit", "window": CHAT}, "clear": true}, {"action": "click", "target": {"name": "Send", "role": "button", "window": CHAT}}])).await;
+}
+/// Waits until the conversation has this in it.
+async fn seen(d: &Desk, text: &str) {
+    let mut last = Value::Null;
+    for _ in 0..60 {
+        last = d.run("person", json!([{"action": "read", "target": {"role": "document", "window": CHAT}, "timeout_ms": 1000}])).await;
+        if last["results"][0]["result"].as_str().is_some_and(|t| t.contains(text)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let s = d.tool("computer_state", json!({"computer_id": "person", "window": CHAT, "include": ["windows", "elements"]})).await;
+    panic!("\"{text}\" is not in the chat: {last:#}\n{s:#}");
+}
+/// Keeps a picture of a window, and prints it, because only the log of a test can be read everywhere.
+async fn picture_of(d: &Desk, window: &str) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let r = call(&d.c, "computer_screenshot", json!({"computer_id": "person", "window": window, "max_side": 640})).await.unwrap();
+    let data = r.content.iter().find_map(|c| c.as_image()).unwrap().data.clone();
+    if let Ok(dir) = std::env::var("HKCUA_PICTURES") {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(PathBuf::from(dir).join(format!("{}.jpg", window.replace(' ', "-"))), STANDARD.decode(&data).unwrap()).unwrap();
+    }
+    if std::env::var("HKCUA_PRINT").is_ok() {
+        for l in data.as_bytes().chunks(4000) {
+            println!("PICTURE {window}| {}", std::str::from_utf8(l).unwrap());
+        }
+    }
+}

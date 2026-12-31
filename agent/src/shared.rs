@@ -42,14 +42,25 @@ pub struct Job {
     pub until: Instant,
     /// 0, or why it has to end.
     over: AtomicU8,
+    /// Set for work from the chat on this computer: the answer goes there and not to the hub.
+    pub chat: Option<mpsc::Sender<ToHub>>,
 }
 const CANCELLED: u8 = 1;
 const STOPPED: u8 = 2;
 const LOST: u8 = 3;
 impl Job {
     pub fn new(id: String, request: Request, who: String, limit: Duration) -> Self {
-        Self { id, request, who, until: Instant::now() + limit, over: AtomicU8::new(0) }
+        Self { id, request, who, until: Instant::now() + limit, over: AtomicU8::new(0), chat: None }
     }
+}
+
+thread_local! {
+    /// This thread works for the chat on this computer now.
+    static CHAT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Says for whom this thread works from now on.
+pub fn for_chat(on: bool) {
+    CHAT.set(on);
 }
 
 pub struct Shared {
@@ -124,9 +135,15 @@ impl Shared {
         self.tell(ToHub::Note { kind: kind.into(), text: text.into() });
     }
 
+    /// The rules for what this thread does. The hub's rules are for the apps that come over the hub. The chat belongs to
+    /// the person at the computer, so only what that person allows counts, and shells stay out of reach.
+    pub fn rules(&self) -> Arc<Policy> {
+        static OWN: LazyLock<Arc<Policy>> = LazyLock::new(|| Arc::new(Policy { user_quiet_ms: 1000, ..Policy::default() }));
+        if CHAT.get() { OWN.clone() } else { self.policy.load_full() }
+    }
     /// What both the hub and this computer allow.
     pub fn permissions(&self) -> Permissions {
-        self.policy.load().permissions.and(self.config.load().permissions)
+        self.rules().permissions.and(self.config.load().permissions)
     }
 
     pub fn mood(&self) -> Mood {
@@ -185,7 +202,7 @@ impl Shared {
     /// Takes a request in. From here on it can be cancelled.
     pub fn begin(&self, j: Job) {
         // Somebody may be typing right now.
-        if self.policy.load().pause_on_user
+        if self.rules().pause_on_user
             && let Some(ms) = input::person_idle_ms()
         {
             self.person_at.fetch_max(now_us().saturating_sub(ms * 1000), SeqCst);
@@ -206,11 +223,16 @@ impl Shared {
     pub fn busy(&self) -> bool {
         !self.open.lock().unwrap().is_empty()
     }
+    /// The running work comes from the chat on this computer.
+    pub fn chat_works(&self) -> bool {
+        self.open.lock().unwrap().first().is_some_and(|j| j.chat.is_some())
+    }
     pub fn who(&self) -> Option<String> {
         self.open.lock().unwrap().first().map(|j| j.who.clone())
     }
     fn finish(&self, id: Option<&str>, why: u8) {
-        for j in self.open.lock().unwrap().iter().filter(|j| id.is_none_or(|id| id == j.id)) {
+        // The chat does not need the hub.
+        for j in self.open.lock().unwrap().iter().filter(|j| id.is_none_or(|id| id == j.id) && (why != LOST || j.chat.is_none())) {
             let _ = j.over.compare_exchange(0, why, SeqCst, SeqCst);
         }
         self.ring();
@@ -269,7 +291,7 @@ impl Shared {
         Ok(())
     }
     fn quiet(&self) -> bool {
-        let p = self.policy.load();
+        let p = self.rules();
         let at = self.person_at.load(SeqCst);
         !p.pause_on_user || at == 0 || now_us().saturating_sub(at) >= u64::from(p.user_quiet_ms) * 1000
     }

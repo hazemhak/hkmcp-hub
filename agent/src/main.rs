@@ -8,9 +8,13 @@ mod ai;
 #[cfg(windows)]
 mod apps;
 #[cfg(windows)]
+mod brain;
+#[cfg(windows)]
 mod browser;
 #[cfg(windows)]
 mod capture;
+#[cfg(windows)]
+mod chat;
 #[cfg(windows)]
 mod clip;
 #[cfg(windows)]
@@ -42,6 +46,8 @@ mod uia;
 mod unlock;
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+mod voice;
 #[cfg(windows)]
 mod win;
 

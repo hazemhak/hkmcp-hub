@@ -1,6 +1,6 @@
 [package]
 name = "hkcua"
-version = "0.13.0"
+version = "0.14.0"
 edition = "2024"
 rust-version = "1.94"
 description = "HK Computer Use Agent: lets a HKMCP Hub control this Windows computer"
@@ -39,6 +39,9 @@ windows = { version = "0.101", features = [
     "Graphics_Capture",
     "Graphics_DirectX",
     "Graphics_DirectX_Direct3D11",
+    "Media_Core",
+    "Media_SpeechSynthesis",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Direct3D",
@@ -47,6 +50,8 @@ windows = { version = "0.101", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Speech",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Security_Credentials",
@@ -73,6 +78,7 @@ windows = { version = "0.101", features = [
     "Win32_System_WinRT_Graphics_Capture",
     "Win32_UI_Accessibility",
     "Win32_UI_Controls",
+    "Win32_UI_Controls_RichEdit",
     "Win32_UI_HiDpi",
     "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",

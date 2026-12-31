@@ -19,7 +19,7 @@ const PICTURES: usize = 2;
 /// Letters of a conversation that are sent. Older messages are left out then.
 const LONGEST: usize = 400_000;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// The person's ChatGPT plan, after signing in.
@@ -128,7 +128,11 @@ pub enum Turn {
     Person(String),
     /// As the provider wrote it, because some parts only mean something to it and have to come back unchanged.
     Model(Vec<Value>),
-    Result { id: String, text: String, jpeg: Option<String> },
+    Result {
+        id: String,
+        text: String,
+        jpeg: Option<String>,
+    },
 }
 #[derive(Debug, Clone, Default)]
 pub struct Reply {
@@ -230,8 +234,7 @@ pub fn body(s: &Setup, system: &str, all: &[Turn], tools: &[Tool]) -> Value {
     show(&mut m, &mut late);
     let mut b = json!({"model": s.model, "messages": m, "stream": true});
     if !tools.is_empty() {
-        b["tools"] =
-            tools.iter().map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.help, "parameters": t.schema}})).collect();
+        b["tools"] = tools.iter().map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.help, "parameters": t.schema}})).collect();
     }
     b
 }
@@ -248,9 +251,8 @@ pub fn agent(whole: Option<Duration>) -> ureq::Agent {
         .timeout_global(whole)
         .user_agent(concat!("HKCUA/", env!("CARGO_PKG_VERSION")));
     #[cfg(windows)]
-    let c = c.tls_config(
-        ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build(),
-    );
+    let c =
+        c.tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build());
     c.build().into()
 }
 pub fn network(e: ureq::Error) -> Trouble {
@@ -437,7 +439,10 @@ impl Reader for Responses {
                 return Ok(true);
             }
             "response.incomplete" => {
-                return Err(Trouble::Other(format!("The answer is not complete: {}", v["response"]["incomplete_details"]["reason"].as_str().unwrap_or("no reason given"))));
+                return Err(Trouble::Other(format!(
+                    "The answer is not complete: {}",
+                    v["response"]["incomplete_details"]["reason"].as_str().unwrap_or("no reason given")
+                )));
             }
             "response.failed" | "error" => {
                 let e = [&v["response"]["error"], &v["error"], v].into_iter().find(|e| e["message"].is_string() || e["code"].is_string()).unwrap_or(v);
@@ -673,9 +678,17 @@ pub mod tests {
         assert_eq!((text.as_str(), r.calls.clone()), ("I look", vec![Call { id: "c1".into(), name: "look".into(), args: "{\"a\":1}".into() }]));
         let sent = asked.lock().unwrap()[0].clone();
         assert!(sent.starts_with("POST /responses ") && sent.to_lowercase().contains("authorization: bearer k-1"), "{sent}");
-        assert_eq!((&b["store"], &b["stream"], &b["tools"][0]["type"], &b["tools"][0]["tools"][0]["name"]), (&json!(false), &json!(true), &json!("namespace"), &json!("look")));
+        assert_eq!(
+            (&b["store"], &b["stream"], &b["tools"][0]["type"], &b["tools"][0]["tools"][0]["name"]),
+            (&json!(false), &json!(true), &json!("namespace"), &json!("look"))
+        );
         // What comes back has no numbers of things that OpenAI did not keep, but everything else.
-        let next = body(&s, "", &[Turn::Person("Hi".into()), Turn::Model(r.raw), Turn::Result { id: "c1".into(), text: "ok".into(), jpeg: Some("QQ==".into()) }], &tools());
+        let next = body(
+            &s,
+            "",
+            &[Turn::Person("Hi".into()), Turn::Model(r.raw), Turn::Result { id: "c1".into(), text: "ok".into(), jpeg: Some("QQ==".into()) }],
+            &tools(),
+        );
         assert_eq!(next["input"][1], json!({"type": "reasoning", "encrypted_content": "abc", "summary": []}));
         assert_eq!((&next["input"][2]["namespace"], &next["input"][2]["id"]), (&json!("windows"), &Value::Null));
         assert_eq!(next["input"][3]["output"][1]["image_url"], "data:image/jpeg;base64,QQ==");
@@ -687,7 +700,9 @@ pub mod tests {
         let d = |v: Value| json!({"choices": [{"delta": v}]});
         let text = events(&[
             d(json!({"role": "assistant", "content": "On it"})),
-            d(json!({"tool_calls": [{"index": 0, "id": "a", "extra_content": {"google": {"thought_signature": "sig"}}, "function": {"name": "look", "arguments": "{\"x\""}}]})),
+            d(
+                json!({"tool_calls": [{"index": 0, "id": "a", "extra_content": {"google": {"thought_signature": "sig"}}, "function": {"name": "look", "arguments": "{\"x\""}}]}),
+            ),
             d(json!({"tool_calls": [{"index": 0, "function": {"arguments": ":1}"}}]})),
             d(json!({"tool_calls": [{"index": 1, "id": "b", "function": {"name": "look", "arguments": ""}}]})),
             json!({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]}),
@@ -719,7 +734,10 @@ pub mod tests {
         assert!(matches!(go(&s, &json!({})).0, Err(Trouble::Limit(_))));
         assert_eq!(asked.lock().unwrap().len(), 4);
         // In the middle of an answer too.
-        let failed = events(&[json!({"type": "response.output_text.delta", "delta": "x"}), json!({"type": "response.failed", "response": {"error": {"code": "subscription_sharing_usage_limit_exceeded"}}})]);
+        let failed = events(&[
+            json!({"type": "response.output_text.delta", "delta": "x"}),
+            json!({"type": "response.failed", "response": {"error": {"code": "subscription_sharing_usage_limit_exceeded"}}}),
+        ]);
         let cut = events(&[json!({"type": "response.output_text.delta", "delta": "x"})]);
         let (base, _) = server(vec![(200, failed), (200, cut)]);
         let s = setup(Kind::Chatgpt, &base);
@@ -777,7 +795,11 @@ pub mod tests {
     #[test]
     fn speech_goes_there_and_comes_back() {
         let sound = json!({"candidates": [{"content": {"parts": [{"inlineData": {"data": "AQD//w=="}}]}}]});
-        let (base, asked) = server(vec![(200, json!({"text": " hello "}).to_string()), (200, json!({"choices": [{"message": {"content": "مرحبا"}}]}).to_string()), (200, sound.to_string())]);
+        let (base, asked) = server(vec![
+            (200, json!({"text": " hello "}).to_string()),
+            (200, json!({"choices": [{"message": {"content": "مرحبا"}}]}).to_string()),
+            (200, sound.to_string()),
+        ]);
         assert_eq!(transcribe(&setup(Kind::Openai, &base), b"RIFFx").unwrap(), "hello");
         assert_eq!(transcribe(&setup(Kind::Gemini, &base), b"RIFFx").unwrap(), "مرحبا");
         assert_eq!(speak(&base, "k", "hi").unwrap(), [1, -1]);

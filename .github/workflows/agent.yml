@@ -156,6 +156,7 @@ jobs:
           $env:HKCUA_EXE = "$PWD\tests-out\HKCUA.exe"
           $env:HKCUA_LAB = "$PWD\tests-out\lab.exe"
           $env:HKCUA_PICTURES = "$PWD\pictures"
+          if ('${{ matrix.os }}' -eq 'windows-2025') { $env:HKCUA_PRINT = '1' }
           & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock
           $tests = $LASTEXITCODE
           # Last, because it locks the desktop and changes the password. This machine is thrown away.

@@ -203,7 +203,7 @@ impl Chord {
     pub fn check(&self) -> Res {
         let win = self.has(VK_LWIN) || self.has(VK_RWIN);
         let (ctrl, shift) = (self.has(VK_CONTROL), self.has(VK_SHIFT));
-        let shells = SHARED.policy.load().allow_shells;
+        let shells = SHARED.rules().allow_shells;
         if !shells && (win && (self.0.contains(&0x52) || self.0.contains(&0x58)) || ctrl && shift && self.has(VK_ESCAPE)) {
             return fail("blocked_app", "This shortcut opens a system tool. Use open_app, or let an administrator allow shells for this computer in the hub.");
         }

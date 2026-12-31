@@ -2,7 +2,7 @@
 use crate::{
     apps,
     browser::{Browser, Node},
-    capture, clip,
+    capture, chat, clip,
     input::{self, Event},
     picture,
     shared::{Fail, Job, Res, SHARED, fail},
@@ -94,13 +94,17 @@ fn describe(t: &Target) -> String {
 
 pub fn run(uia: &Uia, job: &Job) -> Outcome {
     let started = Instant::now();
+    // Nobody types there any more once it is the turn of the work.
+    if SHARED.turn(job).is_ok() {
+        chat::step_aside();
+    }
     let r: &Request = &job.request;
     let of = r.actions.len() as u32;
     let mut x = Run { uia, job, mode: r.mode, times: Times::default(), notes: vec![], images: vec![], front: None, lost: Duration::ZERO, last_ok: true };
     let mut done = 0;
     let mut end = Ok(());
     for (i, s) in r.actions.iter().enumerate() {
-        if of > 1 {
+        if of > 1 && job.chat.is_none() {
             SHARED.tell(ToHub::Progress { id: job.id.clone(), step: i as u32 + 1, of, label: s.action.name().into() });
         }
         end = x.step(s, &(i + 1).to_string());
@@ -409,6 +413,7 @@ impl Run<'_> {
             }
         }
         let free = |p: (i32, i32)| {
+            chat::clear(p.0, p.1);
             let at = unsafe { WindowFromPoint(POINT { x: p.0, y: p.1 }) };
             win::root(at) == win::root(e.window) || win::pid(at) == win::pid(e.window)
         };
@@ -418,6 +423,7 @@ impl Run<'_> {
     /// A point on the screen that an app named. The program there has to be an allowed one.
     fn check_point(&mut self, x: i32, y: i32) -> Res {
         self.turn()?;
+        chat::clear(x, y);
         let w = unsafe { WindowFromPoint(POINT { x, y }) };
         if w.is_invalid() {
             return fail("invalid_request", format!("There is nothing at {x}, {y}."));
