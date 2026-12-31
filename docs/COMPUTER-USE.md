@@ -5,6 +5,7 @@ Chrome and Edge. You decide what is allowed, watch live, take over, and stop eve
 
 On each computer runs a small program, **HK Computer Use Agent (HKCUA)**. It connects to the hub by itself, so nothing has to be opened in
 its firewall or router. The hub needs no screen and can run on a server. The agent needs no Python, Node.js, Docker or AI model.
+If you like, you can also [chat or talk with it at the computer](#chat-and-talk-without-a-hub), with an AI model of your choice, with or without a hub.
 
 The agent is for **64-bit Windows 11, and Windows 10 from version 2004**. It is a different thing from the [Windows Manager](WINDOWS-MANAGER.md), which looks after a
 computer (services, updates, files, PowerShell) without touching its screen.
@@ -148,6 +149,42 @@ sleeps, or while it is used over Remote Desktop. An account without a password c
 processor cannot load the add-on. Set Windows to keep the computer awake: **Settings, System, Power**.
 
 While it is unlocked, anybody near the screen can use the computer. Read [what it means for security](../SECURITY.md#remote-unlock) first.
+
+## Chat and talk without a hub
+
+The agent can also work on its own. You write or say what you want, an AI model of your choice decides on the steps, and the agent does them.
+It needs no hub, and it works beside one: when an app from the hub is busy, the chat waits, and the other way round.
+
+1. Open HKCUA and press **AI models…**, or choose it in the menu of the icon next to the clock.
+2. Choose what the chat uses, enter the key or sign in, and press **Save**.
+3. Press **Open the chat**. Write, or press **Talk**.
+
+| The chat uses | You need | Understanding your voice |
+|---|---|---|
+| ChatGPT with my subscription | **Sign in…**, which opens ChatGPT's page in your browser | By Windows |
+| OpenAI with an API key | A key from platform.openai.com. OpenAI charges for use | By OpenAI |
+| Google Gemini with an API key | A key from aistudio.google.com | By Gemini |
+| My own provider (OpenAI-compatible) | The address, the name of a model, and a key if the provider wants one. Also for models on your own network, such as Ollama or LM Studio | By Windows |
+
+A Gemini subscription cannot be used, because Google offers no official way for that. The model has to be able to use tools. One that also
+understands pictures can do more.
+
+**Talking** goes in turns: you speak, it works and answers, and then it listens again until you press **End talking**. It does not listen
+while it works or speaks, so you cannot interrupt it by voice. Windows recognises only the languages that are installed for its speech recognition,
+and Arabic is not among them. For Arabic save an OpenAI or Gemini key, even when the chat uses something else: a saved key is then used for listening.
+Answers are read by a voice of Windows. If it has none for the language, Gemini reads them when you saved a key for it. Otherwise they are only shown.
+
+**What it may do**
+
+- The switches under *What apps may do* in the window of the agent count here too. The permissions, blocked programs and approvals in the
+  dashboard do not: they are for apps from the hub.
+- Command windows and system tools are always out of reach, and a locked computer stays locked.
+- Under **AI models…** you choose when a box at the computer asks you first: never, before sensitive actions, or before everything.
+- **Stop** in the chat and **Ctrl+Alt+F12** end the work and the listening at once.
+
+**What goes to the provider**: what you write and say, and what the agent reads on the screen for the task, including pictures. If the chat
+listens or reads with the key of another provider, that one gets the sound or the answer. The hub sees none of it.
+The conversation is not saved and is gone when the agent ends. Read [what it means for security](../SECURITY.md#chat-at-the-computer).
 
 ## Workflows
 

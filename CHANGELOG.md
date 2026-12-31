@@ -1,5 +1,10 @@
 # Changes
 
+## 0.14.0
+
+- **Chat and talk with the agent at the computer.** HK Computer Use Agent now also works on its own, without a hub or beside one. Choose the AI under **AI models…**: ChatGPT with your subscription or an API key, Google Gemini with an API key, or your own OpenAI-compatible provider. How it works and what it may do: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md#chat-and-talk-without-a-hub). What was tested, and what was not, is in [TASKS.md](TASKS.md)
+- Only the agent on the computer needs this version for it
+
 ## 0.13.0
 
 - **Remote unlock.** A locked Windows computer can be unlocked from the dashboard, and by AI apps with `computer_control` when you allow it. The Windows password is entered once at the computer and stays there, encrypted. Off until you turn it on in the hub and at the computer. Apps ask you each time, and the computer locks again after the work. How to set it up and what it means: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md#remote-unlock). What was tested, and what was not, is in [TASKS.md](TASKS.md)

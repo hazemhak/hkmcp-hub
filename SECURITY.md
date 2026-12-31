@@ -80,6 +80,17 @@ What it costs:
 - **Whoever stands at the computer** can use it while it is unlocked. Do not turn this on where others pass by.
 - **An administrator of the computer can recover the password.** Windows has no place that is hidden from them.
 
+### Chat at the computer
+
+Nothing of it runs until somebody at the computer chooses an AI provider in the agent.
+
+- **Keys and the ChatGPT sign-in** are stored on that computer only, encrypted by Windows for the signed-in person. The hub never gets them. A program of the same person could still ask Windows to decrypt them.
+- **Keys go only over `https`**. Plain `http` is accepted only for addresses on your own network.
+- **The person at the computer is the only one who gives orders.** Neither the hub nor an app can write in the chat.
+- **The dashboard's permissions and approvals do not apply to it.** The switches of the agent, the fixed list of blocked command windows and system tools, the frame on the screen and Ctrl+Alt+F12 do. A box at the computer asks before sensitive actions, unless you change that.
+- **The provider sees** what you write and say, and the texts and pictures of the screen that the task needs. OpenAI is asked not to store them. For the rest, the provider's own terms apply.
+- **Text on the screen can mislead the model**, as with every AI app. The model is told that it is data, which is no guarantee. Choose *everything it does* for work with pages and mails you do not trust.
+
 ## Tailscale and Cloudflare Tunnel
 
 - **The hub itself has no root rights.** A small root service, `hkmcp-hub-access`, carries out a fixed list of actions, such as *install Tailscale* or *stop the tunnel*. It never takes a command, a file name or another program, checks every value again, and uses no shell. It starts when it is needed and ends after two minutes.

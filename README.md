@@ -289,6 +289,8 @@ AI apps see the screen and use mouse and keyboard. It needs 64-bit Windows 11, o
 5. Enter both in the window of the agent and press **Connect**.
 6. Look through the tab **Permissions**. **Ctrl+Alt+F12** on the computer stops everything at once.
 
+You can also [chat or talk with the agent](docs/COMPUTER-USE.md#chat-and-talk-without-a-hub) at the computer itself, even without the hub.
+
 Somebody has to be signed in. A locked screen can be unlocked from the hub when you [set that up](docs/COMPUTER-USE.md#remote-unlock). More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
 
 ### Tailscale

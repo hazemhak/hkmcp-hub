@@ -1,7 +1,7 @@
 # HK Computer Use Agent: state of the work
 
 For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md), the rules for code are in
-[AGENTS.md](AGENTS.md). Last update: 2026-12-31, version 0.13.0, not released.
+[AGENTS.md](AGENTS.md). Last update: 2026-12-31, version 0.14.0, not released.
 
 ## Phases
 
@@ -26,6 +26,9 @@ For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER
 - Remote unlock: `agent/unlock` is the credential provider, a DLL that the agent's program contains (`HKCUA_UNLOCK_DLL` at build time; without it the
   agent says that it cannot unlock). `agent/src/unlock.rs` sets it up with administrator rights and carries messages between it and the hub.
   `src/computer/unlock.rs` checks who may, and signs. `protocol/src/unlock.rs` has what is signed.
+- Chat: `brain.rs` keeps the settings (`ai.json`, secrets sealed by Windows) and runs the conversation. Its tools put jobs in the same queue as the
+  hub's, marked `Job.chat`, so one waits for the other. `ai.rs` speaks to the providers, `account.rs` signs in with ChatGPT, `chat.rs` has the
+  two windows, `voice.rs` the microphone and voices, `ears.rs` finds where speech starts and ends. `ai`, `account` and `ears` also build and test on Linux.
 - `input.rs` is the only place that sends input. Everything it sends carries a mark, so whatever has none comes from a person. A stop takes the
   same lock, so nothing is sent after it.
 - Another system would get an agent of its own that speaks the same protocol. `Info.os`, `Info.features` and `Info.arch` tell the hub what it can do.
@@ -36,6 +39,9 @@ For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER
 - **Resolution, not only quality, goes down** when the connection is slow, and a still picture is refined afterwards.
 - **No agent in development builds of the hub.** Only Windows can build it, so `agent-dist/` is filled by the release workflow.
 - **The agent cannot unlock anything itself.** The sign-in screen checks the hub's signature over its own random number, so neither a program of the same person nor a replayed message can.
+- **Two ways to talk to providers, not three.** OpenAI's Responses for a key and for ChatGPT's subscription, Chat Completions for Gemini and all others.
+- **Voice goes in turns**, not through Gemini's Live API. So it works with every provider, and the same rules and approvals hold as for written messages.
+- **The subscription of ChatGPT** takes no sound and no OpenAI computer tool, so Windows does the listening and the agent's own tools do the work.
 - **The minimum in the setup is Windows build 19041**, Windows 10 version 2004. Older ones cannot leave the agent's frame out of pictures.
 
 ## Tests
