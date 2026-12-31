@@ -36,12 +36,12 @@ LangString OldWindows ${LANG_ARABIC} "يحتاج هذا البرنامج إلى 
 LangString Keep ${LANG_ENGLISH} "Also delete the settings, the pairing with the hub and the agent's browser profile?"
 LangString Keep ${LANG_ARABIC} "هل تريد أيضًا حذف الإعدادات والربط بالخادم وملف المتصفح الخاص بالبرنامج؟"
 
-; Deletes the program. An antivirus or Windows may hold the file for a moment.
-!macro Remove
+; Deletes a file. An antivirus or Windows may hold it for a moment.
+!macro Remove FILE
   StrCpy $0 0
   ${Do}
-    Delete "$INSTDIR\HKCUA.exe"
-    ${IfNot} ${FileExists} "$INSTDIR\HKCUA.exe"
+    Delete "${FILE}"
+    ${IfNot} ${FileExists} "${FILE}"
       ${ExitDo}
     ${EndIf}
     Sleep 250
@@ -68,7 +68,7 @@ Section "$(Program)" Main
   ; An older version ends first. Settings are in another folder and stay.
   ${If} ${FileExists} "$INSTDIR\HKCUA.exe"
     ExecWait '"$INSTDIR\HKCUA.exe" --quit'
-    !insertmacro Remove
+    !insertmacro Remove "$INSTDIR\HKCUA.exe"
   ${EndIf}
   File /oname=HKCUA.exe "${PROGRAM}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -91,8 +91,8 @@ Section Uninstall
   ExecWait '"$INSTDIR\HKCUA.exe" --quit'
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "HKCUA"
   DeleteRegKey HKCU "${KEY}"
-  Delete "$SMPROGRAMS\HK Computer Use Agent.lnk"
-  !insertmacro Remove
+  !insertmacro Remove "$SMPROGRAMS\HK Computer Use Agent.lnk"
+  !insertmacro Remove "$INSTDIR\HKCUA.exe"
   Delete "$INSTDIR\HKCUA.old"
   Delete "$INSTDIR\HKCUA.new"
   Delete "$INSTDIR\Uninstall.exe"

@@ -56,6 +56,8 @@ Wait-For 'the agent runs' { (Running) -eq 1 }
 Start-Process "$home_\Uninstall.exe" '/S' -Wait
 Wait-For 'the program is gone' { -not (Test-Path $home_) }
 Check 'it has ended' ((Running) -eq 0)
-Check 'no entries stay' (-not (Test-Path $key) -and -not (Test-Path $link) -and -not (Get-ItemProperty $run).PSObject.Properties['HKCUA'])
+Check 'the entry under installed apps is gone' (-not (Test-Path $key))
+Check 'the shortcut is gone' (-not (Test-Path $link))
+Check 'the start with Windows is gone' (-not (Get-ItemProperty $run).PSObject.Properties['HKCUA'])
 Check 'settings stay without a question' ((Get-Content "$data\kept.txt") -eq 'mine')
 Remove-Item $data -Recurse
