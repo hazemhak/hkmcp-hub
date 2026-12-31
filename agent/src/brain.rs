@@ -488,6 +488,15 @@ fn short(s: &str, n: usize) -> String {
     if s.chars().count() > n { s.chars().take(n).collect::<String>() + "…" } else { s }
 }
 fn describe(steps: &[Step]) -> Vec<String> {
+    let mut v = effects(steps);
+    if v.is_empty() {
+        v.push(t("Waits and looks", "ينتظر وينظر").into());
+    }
+    v
+}
+
+/// One line for each step that does something.
+fn effects(steps: &[Step]) -> Vec<String> {
     let name = |x: &Target| {
         let at = x.point().map(|(x, y)| format!("{x}, {y}"));
         let s = [&x.name, &x.selector, &x.id, &x.reference, &x.role].into_iter().flatten().next().cloned();
@@ -516,20 +525,18 @@ fn describe(steps: &[Step]) -> Vec<String> {
                 (t("Arranges the window", "يرتب النافذة"), format!("{op:?} {}", short(title.as_deref().unwrap_or_default(), 80)).to_lowercase())
             }
             Action::If { then, otherwise, .. } => {
-                v.extend(describe(then).into_iter().chain(describe(otherwise)).map(|s| format!("{} {s}", t("If it fits:", "إذا انطبق:"))));
+                v.extend(effects(then).into_iter().map(|s| format!("{} {s}", t("If it fits:", "إذا انطبق:"))));
+                v.extend(effects(otherwise).into_iter().map(|s| format!("{} {s}", t("If not:", "وإلا:"))));
                 continue;
             }
             Action::Repeat { times, steps, .. } => {
-                v.extend(describe(steps).into_iter().map(|s| format!("{} {times}× {s}", t("Up to", "حتى"))));
+                v.extend(effects(steps).into_iter().map(|s| format!("{} {times}× {s}", t("Up to", "حتى"))));
                 continue;
             }
             // Waiting and looking change nothing.
             _ => continue,
         };
         v.push(format!("{what} {on}").trim().into());
-    }
-    if v.is_empty() {
-        v.push(t("Waits and looks", "ينتظر وينظر").into());
     }
     v
 }
@@ -607,11 +614,12 @@ mod tests {
         assert_eq!((s.key(Kind::Gemini).as_str(), s.ready(), s.model(Kind::Gemini)), ("g-key", true, "gemini-3.8-flash"));
         let steps: Vec<Step> = serde_json::from_value(json!([
             {"action": "open_app", "name": "notepad"}, {"action": "wait", "ms": 5},
-            {"action": "if", "test": {"window": "x"}, "then": [{"action": "click", "target": "Save"}]},
+            {"action": "if", "test": {"window": "x"}, "then": [{"action": "click", "target": "Save"}], "else": [{"action": "key", "keys": "esc"}]},
             {"action": "browser_eval", "script": "alert(1)"}
         ]))
         .unwrap();
         let d = describe(&steps);
-        assert!(d.len() == 3 && d[0].ends_with("notepad") && d[1].ends_with("\"Save\"") && d[2].ends_with("alert(1)"), "{d:?}");
+        assert!(d.len() == 4 && d[0].ends_with("notepad") && d[1].ends_with("\"Save\"") && d[2].ends_with("esc") && d[3].ends_with("alert(1)"), "{d:?}");
+        assert_eq!(describe(&steps[1..2]).len(), 1);
     }
 }
