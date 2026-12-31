@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-30, version 0.11.0.
+Only what was really run is listed as tested. Last update: 2026-12-31, version 0.11.1.
 
 ## Done
 
@@ -51,6 +51,14 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 | Update of an existing hub | A hub made with the released 0.6.0 program, then started with this version: settings, servers, tools, endpoints and keys the same, database copied first | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#ssh-manager-and-windows-manager) | Targets met on test machines, except the combined Windows status over SSH (315 ms, target 300) |
 
+**The Windows Manager's script and antivirus programs**
+
+| What | How | Result |
+|---|---|---|
+| Microsoft Defender turned on, Windows Server 2022 and 2025 | The way before (encoded, from memory) and the new file, with PowerShell 5.1 and 7, local, over SSH, and with PowerShell as login shell. Microsoft's harmless test text was blocked in both ways, so the protection was working | Defender blocks neither way |
+| A blocked file, and a policy against scripts | Defender with a file it blocks, and the policy, on the same computers: what PowerShell and SFTP say. The hub's messages for it with a stand-in | Pass |
+| The task that installs updates | The real task as SYSTEM, with a stand-in for the installation. Task and file are gone afterwards | Pass |
+
 **Tailscale and Cloudflare Tunnel**
 
 | What | How | Result |
@@ -76,6 +84,8 @@ Only what was really run is listed as tested. Last update: 2026-12-30, version 0
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
 
 ## Not tested
+
+- **Antivirus programs other than Microsoft Defender** with the Windows Manager's script. The block that was reported on 2026-12-30 could not be repeated, so it is not proven that the new way ends it
 
 - **The computer use agent on an ordinary Windows 11 computer at home** with an Intel or AMD processor and a graphics card. The Windows 11 test machine has an ARM processor and no graphics card
 - **Several screens, and screens with scaling** such as 150 %. The test machines have one screen without scaling

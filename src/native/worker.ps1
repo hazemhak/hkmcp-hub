@@ -1,5 +1,11 @@
-# The hub's side of a kept-open PowerShell session. Works on Windows PowerShell 5.1 and PowerShell 7.
-# Reads one Base64 line per request and answers with lines that start with the session's marker.
+# HKMCP Hub, Windows Manager: https://github.com/hazemhak/hkmcp-hub
+#
+# The hub puts this file here and runs it when you connect this computer to its Windows Manager. It carries out what the hub
+# asks: reading the state of the computer, and commands that you or an app you allowed send. It works only while the hub is
+# connected, opens no port, and starts nothing by itself. To remove it, remove the computer from the hub and delete the folder.
+#
+# Works on Windows PowerShell 5.1 and PowerShell 7. The first line that comes in is the session's marker. Then every line is
+# one request as JSON, and every answer is a line that starts with the marker.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $utf8 = New-Object Text.UTF8Encoding $false
@@ -21,7 +27,7 @@ $out = New-Object IO.StreamWriter ([Console]::OpenStandardOutput()), $utf8, 6553
 [Console]::SetOut([IO.TextWriter]::Null)
 function Say($kind, $value) {
     $json = ConvertTo-Json -InputObject $value -Compress -Depth 8
-    $out.WriteLine($marker + ' ' + $kind + ' ' + [Convert]::ToBase64String($utf8.GetBytes($json)))
+    $out.WriteLine($marker + ' ' + $kind + ' ' + $json)
     $out.Flush()
 }
 function Fresh {
@@ -38,6 +44,8 @@ function Env0 {
     foreach ($k in @($now.Keys)) { if (-not $envs.Contains($k)) { [Environment]::SetEnvironmentVariable($k, $null) } }
     foreach ($k in $envs.Keys) { if ($now[$k] -cne $envs[$k]) { [Environment]::SetEnvironmentVariable($k, $envs[$k]) } }
 }
+$marker = $in.ReadLineAsync().Result
+if (-not $marker) { [Environment]::Exit(0) }
 $envs = [Environment]::GetEnvironmentVariables()
 $start = [Environment]::CurrentDirectory
 $scripts = @{}
@@ -55,7 +63,7 @@ while (-not $quit) {
     $line = $in.ReadLineAsync()
     if ($text -eq '') { Say 'p' 1; continue }
     if ($text -eq 'stop') { continue }
-    $q = ConvertFrom-Json $utf8.GetString([Convert]::FromBase64String($text))
+    $q = ConvertFrom-Json $text
     $p = [Management.Automation.PowerShell]::Create()
     $user = $null -eq $q.key
     try {

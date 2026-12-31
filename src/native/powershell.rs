@@ -5,8 +5,8 @@
 use super::{
     Fail, Native, Shell,
     conn::{Collect, Host, Link, Output},
+    script,
 };
-use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -19,11 +19,6 @@ use std::{
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines};
 use tokio_util::sync::CancellationToken;
 
-/// No `$` and no inner quotes, so cmd.exe and PowerShell as login shells both pass it on unchanged. No execution policy is
-/// changed: the code comes over the input, as if someone typed it.
-const BOOT: &str = "& ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))))";
-const FLAGS: [&str; 7] = ["-NoLogo", "-NoProfile", "-NonInteractive", "-InputFormat", "None", "-OutputFormat", "Text"];
-const WORKER: &str = include_str!("worker.ps1");
 /// A worker is replaced after this many commands, so that nothing can pile up in it.
 const RECYCLE: u32 = 300;
 
@@ -45,6 +40,8 @@ pub struct Pools {
     idle: Mutex<Vec<Worker>>,
     pub started: AtomicU32,
     open: Arc<AtomicU32>,
+    /// Held while the script file is checked or written.
+    pub writing: tokio::sync::Mutex<()>,
 }
 struct Open(Arc<AtomicU32>);
 impl Drop for Open {
@@ -85,7 +82,7 @@ impl Worker {
             let Some(rest) = l.find(&self.marker).map(|i| &l[i + self.marker.len()..]) else { continue };
             let mut p = rest.trim().splitn(2, ' ');
             let (Some(kind), Some(data)) = (p.next().and_then(|k| k.chars().next()), p.next()) else { continue };
-            if let Some(v) = B64.decode(data.trim()).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+            if let Ok(v) = serde_json::from_str(data.trim()) {
                 return Some((kind, v));
             }
         }
@@ -114,6 +111,9 @@ fn failure(f: &Value) -> Fail {
             .into_iter()
             .find(|c| code.split(',').next() == Some(c));
         return Fail::new(code.unwrap_or("failed"), msg);
+    }
+    if script::is_block(id) {
+        return Fail::new("blocked", "The antivirus on this computer blocked one of the hub's PowerShell commands. Look at the antivirus' history there.");
     }
     let denied = matches!(hr, 0x8007_0005 | 0x8007_0522)
         || matches!(f["category"].as_str(), Some("PermissionDenied" | "SecurityError"))
@@ -149,28 +149,19 @@ impl Native {
 
     async fn start_worker(self: &Arc<Self>, h: &Arc<Host>, key: &str, exe: &str) -> Result<Worker, Fail> {
         let t = h.target.load_full();
+        let path = self.put_script(h).await?;
         let (rx, tx, link, child): (Box<dyn AsyncRead + Send + Unpin>, Box<dyn AsyncWrite + Send + Unpin>, _, _) = if t.local {
-            let mut c = tokio::process::Command::new(exe);
-            c.args(FLAGS).arg("-Command").arg(BOOT);
-            for (k, _) in std::env::vars_os() {
-                if k.to_string_lossy().to_uppercase().starts_with("HKMCP_") {
-                    c.env_remove(k);
-                }
-            }
-            #[cfg(windows)]
-            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-            let mut c = c
+            let mut c = script::local(exe, &path)
                 .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::null())
-                .kill_on_drop(true)
                 .spawn()
                 .map_err(|_| missing(exe))?;
             (Box::new(c.stdout.take().expect("piped")), Box::new(c.stdin.take().expect("piped")), None, Some(c))
         } else {
             let link = self.link(h).await?;
             let c = self.channel(h).await?;
-            c.exec(true, format!("{exe} {} -Command \"{BOOT}\"", FLAGS.join(" "))).await.map_err(|_| Fail::new("closed", "the connection was lost"))?;
+            c.exec(true, script::command(exe, &path)).await.map_err(|_| Fail::new("closed", "the connection was lost"))?;
             let (r, w) = tokio::io::split(c.into_stream());
             (Box::new(r), Box::new(w), Some(link), None)
         };
@@ -187,14 +178,16 @@ impl Native {
             link,
             _child: child,
         };
-        let boot = B64.encode(format!("$marker = '{marker}'\n{WORKER}"));
         let hello = async {
-            w.send(&boot).await.ok()?;
+            w.send(&marker).await.ok()?;
             w.next().await
         };
         match tokio::time::timeout(Duration::from_secs(30), hello).await {
             Ok(Some(('h', v))) => w.hello = v,
-            Ok(_) => return Err(missing(exe)),
+            Ok(_) => {
+                drop(w);
+                return Err(self.why_silent(h, exe, &path).await.unwrap_or_else(|| missing(exe)));
+            }
             Err(_) => return Err(Fail::new("timeout", "PowerShell did not start within 30 seconds.")),
         }
         h.shells.started.fetch_add(1, Ordering::Relaxed);
@@ -306,7 +299,7 @@ impl Native {
         mut out: impl FnMut(bool, &[u8]),
     ) -> Result<(Value, Option<Worker>), Fail> {
         let lost = || Fail::new("closed", "The PowerShell session ended before it answered. The command may have run.");
-        w.send(&B64.encode(q.to_string())).await.map_err(|_| lost())?;
+        w.send(&q.to_string()).await.map_err(|_| lost())?;
         let hard = tokio::time::sleep(timeout + Duration::from_secs(8));
         tokio::pin!(hard);
         let mut stopping = false;
@@ -365,5 +358,10 @@ pub async fn collected(n: &Arc<Native>, h: &Arc<Host>, who: &str, c: Command<'_>
 }
 
 fn missing(exe: &str) -> Fail {
-    Fail::new("no_powershell", format!("{exe} could not be started. The computer needs PowerShell 5.1 or 7, and the account must be allowed to run it."))
+    Fail::new(
+        "no_powershell",
+        format!(
+            "{exe} could not be started. The computer needs PowerShell 5.1 or 7, and the account must be allowed to run it. An antivirus can also stop it."
+        ),
+    )
 }

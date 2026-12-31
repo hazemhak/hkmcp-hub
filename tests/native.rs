@@ -888,6 +888,39 @@ async fn powershell_sessions() {
     assert!(c["connections"][0]["powershell_sessions"].as_u64().unwrap() >= 1, "{c}");
 }
 
+/// The hub's script is a plain file, and a block by an antivirus or a policy is said and not gone around.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_blocked_powershell_script() {
+    let bin = tempfile::tempdir().unwrap();
+    let (log, says) = (bin.path().join("log"), bin.path().join("says"));
+    for n in ["powershell", "pwsh"] {
+        let p = bin.path().join(n);
+        std::fs::write(&p, format!("#!/bin/sh\necho \"{n} $*\" >> {}\ncat {} >&2\nexit 1\n", log.display(), says.display())).unwrap();
+        std::process::Command::new("chmod").arg("755").arg(&p).status().unwrap();
+    }
+    let sshd = Sshd::with(&format!("SetEnv PATH={}:/usr/bin:/bin", bin.path().display()));
+    let hub = TestHub::new().await;
+    manager_on(&hub, "windows").await;
+    for (text, code, starts) in [
+        ("At line:1\n + FullyQualifiedErrorId : ScriptContainedMali\nciousContent", "blocked", 2),
+        ("x.ps1 cannot be loaded. See about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.", "policy", 2),
+        // Only a missing program is a reason to try the other PowerShell.
+        ("sh: powershell: not found", "no_powershell", 4),
+    ] {
+        std::fs::write(&says, text).unwrap();
+        let _ = std::fs::remove_file(&log);
+        let (_, v) = hub.admin.call(Method::POST, "/native/test", Some(sshd.target("windows", "pc"))).await;
+        assert_eq!(v["error"]["code"], code, "{v}");
+        let ran = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(ran.lines().count(), starts, "{ran}");
+        assert!(ran.contains("-File") && !ran.contains("-Command") && !ran.contains("Bypass"), "{ran}");
+        let file = ran.lines().next().unwrap().split("-File ").nth(1).unwrap();
+        assert_eq!(std::fs::read_to_string(file).unwrap(), include_str!("../src/native/worker.ps1"));
+        // Someone else's change does not stay.
+        std::fs::write(file, "'changed'").unwrap();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_backup_moves_the_servers() {
     let (mut hub, sshd) = (TestHub::new().await, Sshd::new());

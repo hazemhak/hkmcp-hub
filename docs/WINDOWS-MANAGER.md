@@ -67,6 +67,26 @@ Is the computer in the SSH Manager already? **From an SSH server** takes it over
 It starts with **Monitoring**: apps can look, not touch. [What the profiles mean](MANAGERS.md#what-an-ai-app-may-do).
 For *Operator*, fill in the allowed folders, services, applications and scheduled tasks. Empty means none.
 
+## The hub's script and your antivirus
+
+When the hub connects, it puts one PowerShell script on the computer and runs it. The script is plain text with an explanation at the top, so that you
+and your antivirus can read it:
+
+| Account | File |
+|---|---|
+| Administrator | `C:\Program Files\HKMCP Windows Manager\HKMCP-Windows-Manager.ps1`, which only administrators can change |
+| Ordinary account | The same folder name in the account's own folder |
+| *This computer, where the hub runs* | `C:\ProgramData\HKMCP-Hub\windows-manager\HKMCP-Windows-Manager.ps1` |
+
+An antivirus may still stop it, because a program that takes PowerShell commands from another computer is something it should look at. Then:
+
+1. Open the antivirus' history on that computer. In Windows: *Windows Security, Virus & threat protection, Protection history*. Check that it names this file.
+2. Read the file if you like. It is the same as [worker.ps1](../src/native/worker.ps1) of your hub's version.
+3. If you trust it, allow **only this file** in the antivirus, then choose **Test and detect system** again.
+
+Do not turn the antivirus off, and do not allow all of PowerShell: harmful programs use it too. The hub never changes antivirus settings, and does not
+look for another way when it is blocked. After you remove the computer from the hub, you can delete the folder.
+
 ## Good to know
 
 - **Windows Updates**: *Look for updates* asks Windows. Windows does not install updates from a remote session, so the hub then uses a scheduled task
@@ -85,6 +105,9 @@ For *Operator*, fill in the allowed folders, services, applications and schedule
 | Connection refused | `Get-Service sshd` on the computer: is it running? |
 | Connection timeout | The firewall, or the network is set to *Public*. Sleeping computers do not answer |
 | Authentication failed | See *Choose the account*. For keys of administrators, the file and its rights. The log is in Event Viewer: *Applications and Services Logs, OpenSSH, Operational* |
+| Blocked by the antivirus | See [The hub's script and your antivirus](#the-hubs-script-and-your-antivirus) |
+| Scripts are not allowed | A policy of the organisation forbids PowerShell scripts. The hub does not go around it |
+| File transfer is off | Turn on the line `Subsystem sftp sftp-server.exe` in `C:\ProgramData\ssh\sshd_config`, then `Restart-Service sshd` |
 | PowerShell not found | PowerShell is not in the path of the SSH session. Set *PowerShell version* under *Advanced settings* |
 | The account is not an administrator | Use an administrator account to change services, updates and software |
 | PowerShell is restricted by a policy | The organisation limits scripts. The hub does not go around it and shows what still works |

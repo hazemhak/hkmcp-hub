@@ -11,6 +11,7 @@ pub mod ops;
 pub mod policy;
 pub mod posix;
 pub mod powershell;
+pub mod script;
 pub mod target;
 pub mod terminal;
 pub mod windows;
@@ -184,6 +185,8 @@ pub struct Native {
     reloading: tokio::sync::Mutex<()>,
     pub jobs: jobs::Jobs,
     terminals: terminal::Terminals,
+    /// Where the script for the hub's own computer goes.
+    scripts: std::path::PathBuf,
     decided: tokio::sync::watch::Sender<u64>,
     pub stop: CancellationToken,
 }
@@ -304,7 +307,7 @@ fn fill(m: Manager, p: &Preset, a: &Map<String, Value>) -> Result<(String, Vec<(
 }
 
 impl Native {
-    pub fn new(db: SqlitePool, key: MasterKey, settings: Arc<ArcSwap<Settings>>, events: broadcast::Sender<Event>) -> Arc<Self> {
+    pub fn new(db: SqlitePool, key: MasterKey, data_dir: &std::path::Path, settings: Arc<ArcSwap<Settings>>, events: broadcast::Sender<Event>) -> Arc<Self> {
         Arc::new(Self {
             db,
             key,
@@ -314,6 +317,7 @@ impl Native {
             reloading: Default::default(),
             jobs: Default::default(),
             terminals: Default::default(),
+            scripts: data_dir.join("windows-manager"),
             decided: tokio::sync::watch::channel(0).0,
             stop: CancellationToken::new(),
         })

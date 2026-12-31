@@ -401,14 +401,20 @@ try { $lines = @(& $work) } catch {
     $key = 'HKLM:\SOFTWARE\HKMCP Hub'
     $list = ($ids | ForEach-Object { "'" + ([Guid]$_).ToString() + "'" }) -join ','
     $code = "`$ids = @($list)`ntry { `$t = @(& { $work }) -join [char]10 } catch { `$t = 'FAILED ' + `$_.Exception.Message }`n[void](New-Item '$key' -Force -ErrorAction SilentlyContinue); Set-ItemProperty '$key' '$name' `$t"
-    $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))
-    [void](Register-ScheduledTask -TaskName $name -Action $act -User 'SYSTEM' -RunLevel Highest)
+    # A readable file, in a folder that only administrators can write to.
+    $dir = Join-Path $env:ProgramFiles 'HKMCP Windows Manager'
+    $file = Join-Path $dir ($name + '.ps1')
+    [void](New-Item -ItemType Directory -Path $dir -Force)
     try {
+        Set-Content -LiteralPath $file -Value $code -Encoding UTF8
+        $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "' + $file + '"')
+        [void](Register-ScheduledTask -TaskName $name -Action $act -User 'SYSTEM' -RunLevel Highest)
         Start-ScheduledTask -TaskName $name
         do { Start-Sleep 3; $v = (Get-ItemProperty $key -Name $name -ErrorAction SilentlyContinue).$name } until ($v -or (Get-ScheduledTask -TaskName $name).State -ne 'Running')
         if (-not $v) { Start-Sleep 2; $v = (Get-ItemProperty $key -Name $name -ErrorAction SilentlyContinue).$name }
     } finally {
-        Unregister-ScheduledTask -TaskName $name -Confirm:$false
+        Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
         Remove-ItemProperty $key -Name $name -ErrorAction SilentlyContinue
     }
     if (-not $v) { throw 'The task ended without a result.' }
