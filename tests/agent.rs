@@ -251,12 +251,15 @@ async fn native_programs() {
     }
     d.rules(&id, |r| r["blocked_apps"] = json!([])).await;
     // A command window that somebody else opened is out of reach too.
-    let mut shell = Command::new("cmd").args(["/c", "start", "HKCUA shell", "cmd", "/k", "title HKCUA shell"]).spawn().unwrap();
-    let _ = shell.wait();
+    let mut shell = Command::new("cmd");
+    // CREATE_NEW_CONSOLE
+    let mut shell = std::os::windows::process::CommandExt::creation_flags(&mut shell, 0x10).args(["/k", "title HKCUA shell"]).spawn().unwrap();
     d.ok("desk", json!([{"action": "wait_for_window", "title": "HKCUA shell", "timeout_ms": 10000}])).await;
     let (code, why) = d.fails("desk", json!([{"action": "focus_window", "title": "HKCUA shell"}, {"action": "type", "text": "exit"}])).await;
     assert!(code == "blocked_app", "{code}: {why}");
-    let _ = Command::new("taskkill").args(["/f", "/fi", "WINDOWTITLE eq HKCUA shell*"]).output();
+    // By its process. Ending it by its title also ended the program that had started these tests on Windows 11.
+    shell.kill().unwrap();
+    let _ = shell.wait();
 
     d.ok("desk", json!([{"action": "close_app", "name": "lab"}])).await;
 }
@@ -272,6 +275,8 @@ async fn notepad() {
     println!("{v}");
     assert_eq!(v["results"].as_array().unwrap().iter().rev().find(|r| r["action"] == "read").unwrap()["result"], "Hello from HKCUA, مرحبا بكم");
     assert_eq!(v["state"]["app"], "notepad.exe");
+    // A new Notepad of Windows 11 explains itself in front of the text.
+    d.ok("desk", json!([{"action": "click", "target": "Got it", "timeout_ms": 2000, "optional": true}])).await;
     // More after it, and a long text in place of it.
     let long = "The quick brown fox, الثعلب البني السريع. ".repeat(15);
     let read = json!({"action": "read", "target": {"role": "edit"}});

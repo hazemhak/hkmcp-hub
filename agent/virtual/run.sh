@@ -48,7 +48,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host,hv_relaxed,hv_vapic,hv_spinl
   -drive if=none,id=dvd,file=windows.iso,media=cdrom,readonly=on -device ide-cd,drive=dvd,bus=ide.1,bootindex=2 \
   -drive if=none,id=answers,file=answers.iso,media=cdrom,readonly=on -device ide-cd,drive=answers,bus=ide.2 \
   -nic user,model=e1000e -vga std -device qemu-xhci -device usb-tablet -rtc base=localtime \
-  -display none -monitor unix:monitor,server,nowait &
+  -serial file:serial.txt -display none -monitor unix:monitor,server,nowait &
 vm=$!
 trap 'kill $vm $server ${hands:-} 2>/dev/null || true; rm -rf "$work"' EXIT
 start=$SECONDS
@@ -81,6 +81,10 @@ while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start))
   sleep 10
   now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1 || true)"
   if [ "$now" != "$said" ]; then said="$now"; echo "$((SECONDS - start)) s: $now"; fi
+  # It says something every 20 seconds while it tests.
+  lines="$(wc -l <server.log)"
+  if [ "$lines" != "${before:-}" ]; then before="$lines"; heard=$SECONDS; fi
+  if [ -e web/setup.txt ] && [ $((SECONDS - heard)) -gt 300 ]; then echo "Nothing heard for 5 minutes."; break; fi
   # The setup of Windows hangs now and then, always in the same place and before anything of ours is there.
   if [ -z "$said" ] && [ $((SECONDS - start)) -gt 1000 ] && [ -z "${AGAIN:-}" ]; then
     screen 480x
@@ -96,7 +100,12 @@ done
 if [ ! -e web/done.txt ]; then
   echo "No result."
   screen 640x
+  echo "What the machine said over its serial port:"
+  tr -d '\r' <serial.txt | tail -c 6000 || true
 fi
-cat web/setup.txt web/unlock.txt web/tests.txt 2>/dev/null || true
+for f in setup tests unlock; do
+  if [ -e web/$f.txt ]; then cat web/$f.txt; elif [ -e web/so-far-$f.txt ]; then echo "$f, so far:"; cat web/so-far-$f.txt; fi
+done
+cat web/running.txt 2>/dev/null || true
 echo "Setup, tests and remote unlock ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
 [ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0 0" ]
