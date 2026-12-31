@@ -82,7 +82,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 | Setup | Install, start menu, start with Windows, upgrade over a running agent, settings kept, portable version, removal, on the same four systems | Pass |
 | Hub | 7 tests with a stand-in for the agent: pairing codes that work once, revoked and wrong tokens, permissions, approvals, workflows, live view, history without typed text | Pass |
 | Dashboard | 2 tests in Chrome with the same stand-in, and every page looked at in light, dark, English, Arabic and phone size | Pass |
-| Remote unlock | A locked desktop with a real agent and hub, on Windows Server 2022 and 2025: unlock, lock again after the time, after an emergency stop, a changed Windows password (one try, then deleted), the new password, turned off without anything left, no password in the history. Unlocking took 100 to 210 ms. The same steps on Windows 10 22H2 in a virtual machine, also signing in by hand at the keyboard: 220 to 280 ms | Pass, except the last check on Windows 10, which waits for another run |
+| Remote unlock | A locked desktop with a real agent and hub, on Windows Server 2022 and 2025: unlock, lock again after the time, after an emergency stop, a changed Windows password (one try, then deleted), the new password, turned off without anything left, no password in the history. Unlocking took 100 to 210 ms. The same steps on Windows 10 22H2 in a virtual machine, also signing in by hand at the keyboard: 220 to 280 ms | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
 
 ## Not tested
