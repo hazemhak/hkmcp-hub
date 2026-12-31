@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn unlocking_is_off_for_everybody_who_does_not_know_it() {
-        // Rules and agents from before 0.13 have no such field.
+        // Rules and agents from before 0.14 have no such field.
         let p: Permissions = serde_json::from_value(json!({"view": true, "input": true, "apps": true, "clipboard": true, "browser": true})).unwrap();
         assert!(!p.unlock && p.view);
         assert!(!Permissions { unlock: true, ..p }.and(p).unlock);

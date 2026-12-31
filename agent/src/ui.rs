@@ -744,7 +744,7 @@ fn show_unlock() {
 }
 fn change_unlock(w: HWND) {
     if !SHARED.config.load().paired() || SHARED.config.load().unlock_key.is_empty() {
-        said(t("Connect this computer to a hub of version 0.13 or newer first.", "اربط هذا الكمبيوتر أولًا بخادم إصداره 0.13 أو أحدث."));
+        said(t("Connect this computer to a hub of version 0.14 or newer first.", "اربط هذا الكمبيوتر أولًا بخادم إصداره 0.14 أو أحدث."));
         return;
     }
     let on = SHARED.config.load().permissions.unlock && unlock::state() == Unlock::Ready;

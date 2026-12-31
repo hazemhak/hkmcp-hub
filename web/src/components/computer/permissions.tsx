@@ -161,7 +161,7 @@ function UnlockState({ computer: c }: { computer: Computer }) {
   const { t } = useI18n();
   if (!c.info.features) return null;
   if (c.info.unlock === "ready" && c.info.permissions.unlock) return <Notice>{t("It is set up at the computer.")}</Notice>;
-  if (c.info.unlock === "unsupported") return <Notice tone="warning">{t("The agent there cannot do this. It needs agent 0.13 or newer, on a computer with an Intel or AMD processor.")}</Notice>;
+  if (c.info.unlock === "unsupported") return <Notice tone="warning">{t("The agent there cannot do this. It needs agent 0.14 or newer, on a computer with an Intel or AMD processor.")}</Notice>;
   return (
     <Notice tone="warning">
       {c.info.unlock === "refused" && <p>{t("Windows did not accept the stored password, so it was deleted. It probably changed.")}</p>}

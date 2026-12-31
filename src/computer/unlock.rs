@@ -64,7 +64,7 @@ impl Computers {
             Unlock::Unsupported => {
                 return Err(Fail::new(
                     "unlock_not_set_up",
-                    format!("The agent on {} cannot unlock it. It needs version 0.13 or newer, on a computer with an Intel or AMD processor.", c.name),
+                    format!("The agent on {} cannot unlock it. It needs version 0.14 or newer, on a computer with an Intel or AMD processor.", c.name),
                 ));
             }
             _ => {

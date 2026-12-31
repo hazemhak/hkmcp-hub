@@ -2289,7 +2289,7 @@ export const ar: Record<string, string> = {
   "Only when it was unlocked from here. An emergency stop locks it at once.": "فقط إذا أُلغي القفل من هنا. الإيقاف الطارئ يقفله فورًا.",
   "AI apps can unlock this computer without asking you. Anybody near its screen can use it until it locks again.": "تستطيع تطبيقات الذكاء الاصطناعي إلغاء قفل هذا الحاسوب دون سؤالك. ويمكن لأي شخص قرب شاشته استخدامه حتى يُقفل مجددًا.",
   "It is set up at the computer.": "تم إعداده على الحاسوب.",
-  "The agent there cannot do this. It needs agent 0.13 or newer, on a computer with an Intel or AMD processor.": "الوكيل هناك لا يستطيع ذلك. يلزم الوكيل 0.13 أو أحدث على حاسوب بمعالج Intel أو AMD.",
+  "The agent there cannot do this. It needs agent 0.14 or newer, on a computer with an Intel or AMD processor.": "الوكيل هناك لا يستطيع ذلك. يلزم الوكيل 0.14 أو أحدث على حاسوب بمعالج Intel أو AMD.",
   "Windows did not accept the stored password, so it was deleted. It probably changed.": "لم يقبل Windows كلمة المرور المحفوظة، فحُذفت. ربما تغيّرت.",
   "One step is left at the computer: open HKCUA there, press “Turn on…” next to Remote unlock, and enter the Windows password (not the PIN). It stays on that computer, encrypted.": "بقيت خطوة واحدة على الحاسوب: افتح HKCUA هناك، واضغط «تشغيل…» بجانب إلغاء القفل عن بُعد، وأدخل كلمة مرور Windows (وليس رقم PIN). تبقى على ذلك الحاسوب مشفّرة.",
 };
