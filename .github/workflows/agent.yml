@@ -117,6 +117,8 @@ jobs:
           $env:HKCUA_EXE = "$PWD\tests-out\HKCUA.exe"
           $env:HKCUA_LAB = "$PWD\tests-out\lab.exe"
           $env:HKCUA_PICTURES = "$PWD\pictures"
+          # The ARM machines open a window of WSL at some time, in front of the tests.
+          $null = Start-Job { while ($true) { Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 } }
           & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture
           exit $LASTEXITCODE
       - if: always()

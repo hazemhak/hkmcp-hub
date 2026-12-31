@@ -3,6 +3,7 @@
 ## 0.11.2
 
 - **Updates from the dashboard.** This is the first release that is signed, so hubs from this version on can install new versions with **Update now**. Install this one by hand once
+- The setup of HK Computer Use Agent waits until the old program has ended, so updating or removing it cannot leave it behind. Programs that open slowly get 30 seconds instead of 15
 
 It also has everything from 0.11.1, which was only a test version:
 
