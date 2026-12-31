@@ -7,7 +7,7 @@ and offers their tools to assistants such as Claude, ChatGPT, Cursor, VS Code an
 You manage it in a web dashboard, in English or Arabic.
 
 [**Download the latest release**](https://github.com/hazemhak/hkmcp-hub/releases/latest) ·
-[Install](#install) · [First steps](#first-steps) · [Update](#update) · [Help](#help) · [What changed](CHANGELOG.md)
+[Install](#install) · [First steps](#first-steps) · [Set up each service](#set-up-each-service) · [Update](#update) · [Help](#help) · [What changed](CHANGELOG.md)
 
 ![The Overview page: six servers online, 41 tools, and charts of requests and response times](docs/images/overview.webp)
 
@@ -136,26 +136,213 @@ Each release has a `SHA256SUMS` file. Put it next to the download and run `sha25
 
 1. **Open the setup address** that the installer or the log showed, and create the administrator account. Later the
    dashboard is at `http://<your server>:8030`.
-2. **Add tools.** Use any of these:
-   - **Services Library**: find a service and press **Connect**. Services marked *Just sign in* only need your login.
-     Those marked *One-time setup*, such as Google and Slack, first need a client ID from the provider. The page shows the steps.
-   - **MCP Marketplace**: pick a server and press **Install**.
-   - **MCP Servers**: press **Add a server** for your own, or **Import** to take over the list from another client.
-   - **SSH Manager** and **Windows Manager**: turn one on and add a machine. See [docs/MANAGERS.md](docs/MANAGERS.md).
-3. **Try them** in **MCP Playground**.
-4. **Connect your assistant.** Open **Groups and Endpoints** and press **Connect a client**. The hub writes the
-   configuration for you.
+2. **Turn on what you need.** [Set up each service](#set-up-each-service) has all steps, also those on the other computers.
+3. **Try the tools** in **MCP Playground**.
+4. **[Connect your AI app](#connect-an-ai-app)**, such as Claude or ChatGPT.
 
-| Client | Signs in with |
+## Set up each service
+
+Turn on only what you need. This is what each one needs before it works:
+
+| Service | Prepare first |
 |---|---|
-| Claude Code, Cursor, VS Code | API key or OAuth |
-| Claude on the web, desktop and phone | OAuth. Needs a public https address |
-| ChatGPT | OAuth. Needs a public https address |
-| Hermes Agent | API key |
-| Any other client for Streamable HTTP | The header `Authorization: Bearer <key>` |
+| [Services Library](#services-library) | An account at the service. For Google, Slack, GitHub and a few others also a client ID |
+| [MCP Marketplace and own servers](#mcp-marketplace-and-your-own-servers) | Node.js, uv or Docker on the hub's computer, if the server uses it |
+| [SSH Manager and terminals](#ssh-manager-and-terminals) | An SSH server on the Linux machine or NAS |
+| [Windows Manager](#windows-manager) | OpenSSH Server on the Windows computer |
+| [Computer Use Manager](#computer-use-manager) | An `https` address for the hub, and the agent on a Windows 11 computer |
+| [Tailscale](#tailscale) | A free Tailscale account |
+| [Cloudflare Tunnel](#cloudflare-tunnel) | A domain that uses Cloudflare |
+| [Claude, ChatGPT and other AI apps](#connect-an-ai-app) | An API key, or a public `https` address |
 
-**Claude connects but sees no tools?** It was approved as *Read-only*, and no tool is confirmed as read-only yet. Open
-**Connections**, press **Allow all tools** at the app, and start a new chat.
+### Services Library
+
+**Services marked *Just sign in*:**
+
+1. Open **Services Library**, find the service and press **Connect**, then **Go to sign-in**.
+2. Sign in on the service's own page and allow access. You come back to the hub, and its tools are ready.
+
+**Services marked *One-time setup*** (Google, Slack, GitHub, Asana, HubSpot, Dropbox, Box, Canva, Zoom, Microsoft 365) want to know your hub first:
+
+1. Press **Connect**. The window shows the steps for this service and a **Return address**.
+2. Open the provider's page from there, create the app or client, and enter the return address exactly as shown.
+3. Copy the **Client ID** and **Client secret** into the hub and press **Go to sign-in**.
+
+**Google** is one entry for Gmail, Calendar, Drive and the others. Tick the ones you want. The link in the window opens Google's setup, which
+also turns the services on. You do this once for all of them.
+
+**The page after the login does not load?** That is expected when you open the hub at an address such as `http://192.168.1.21:8030`.
+Copy the whole address of that page and paste it into the hub.
+
+Services marked *Needs a domain and https* work only after you gave the hub [its own https address](#your-own-https-address).
+
+### MCP Marketplace and your own servers
+
+1. Install what the server needs, on the computer the hub runs on and for all users: [Node.js](https://nodejs.org) for `npx`,
+   [uv](https://docs.astral.sh/uv/getting-started/installation/) for `uvx`, [Docker](https://docs.docker.com/get-started/get-docker/) for `docker`.
+   Remote servers need nothing. The hub's Docker image already has Node.js and uv.
+2. Open **MCP Marketplace**, choose a server and press **Install**. Fill in the keys it asks for, press **Review**, read the command, and press **Approve and install**.
+3. For a server that is not in the catalog, open **MCP Servers** and press **Add a server**: a local program, a remote address, or a REST API.
+   Press **Test connection**, then **Add server**. **Import** takes over the list from Claude, Cursor or VS Code.
+
+For a server in your home network, turn on **Allow private network addresses** in its settings.
+
+### SSH Manager and terminals
+
+For Linux servers, Raspberry Pi and NAS. Nothing but SSH is needed on them.
+
+**1. Turn on SSH on the other machine.** On Ubuntu, Debian and Raspberry Pi OS:
+
+```
+sudo apt update && sudo apt install -y openssh-server
+sudo systemctl enable --now ssh
+```
+
+With the Ubuntu firewall also `sudo ufw allow OpenSSH`. On a **Synology**: **Control Panel**, **Terminal & SNMP**, *Enable SSH service*, and for files
+**Control Panel**, **File Services**, **FTP**, *Enable SFTP service*. Use an account of the *administrators* group.
+
+**2. Add it to the hub.**
+
+1. Open **SSH Manager**, press **Turn on**, then **Add server** in the tab **Servers**.
+2. Enter a name, the IP address, the user name, and the password or key. Press **Test Connection**.
+3. The hub shows a fingerprint. Compare it with the one on the other machine, tick the box and press **Trust this key**:
+   ```
+   for k in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $k; done
+   ```
+4. Press **Save and Connect**.
+
+**3. Open a terminal.** Choose the server and its tab **Terminal**. Only administrators of the hub have it.
+
+**4. Decide what AI apps may do**, with **Permissions** on the server's page. At first they can only look.
+
+Sign in with a key, `sudo`, other ports: [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md).
+
+### Windows Manager
+
+For Windows 10 (version 1809 or newer), 11, and Server 2019 or newer. The hub reaches them through OpenSSH Server, which is a part of Windows.
+
+**1. Install OpenSSH Server on the Windows computer.** Right-click **Start**, open **Terminal (Admin)**, on Windows 10 **Windows PowerShell (Admin)**, and run:
+
+```powershell
+Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Start-Service sshd
+Set-Service sshd -StartupType Automatic
+```
+
+The first line can take some minutes, because Windows downloads it from Windows Update. Then check:
+
+```powershell
+Get-Service sshd
+```
+
+It has to say **Running**.
+
+<details>
+<summary>Without commands, in the Windows settings</summary>
+
+1. Open **Start**, type *Optional features* and open it.
+2. Press **View features**, on Windows 10 **Add a feature**. Search for **OpenSSH Server** and install it. You need the *Server*, not the *Client*.
+3. Open **Start**, type *Services* and open the app. Double-click **OpenSSH SSH Server**, set **Startup type** to **Automatic**, press **Start**, then **OK**.
+
+</details>
+
+On Windows Server 2025 it is installed already. Run only the second and third line.
+
+**2. Check the network.** In **Settings**, **Network & internet**, your network must be a **Private network**. On a public one, the Windows 11 firewall blocks SSH.
+
+**3. Find the user name.** Run `whoami`. The name is the part after the `\`. The password is the one of the Windows account, not the PIN.
+Use an administrator account if the hub should change services, updates or software.
+
+**4. Add it to the hub.**
+
+1. Open **Windows Manager**, press **Turn on**, then **Add computer** in the tab **Computers**.
+2. Enter a name, the IP address (`ipconfig` shows it), the user name and the password. Press **Test and detect system**.
+3. The hub shows a fingerprint. Compare it with the one on the Windows computer, in PowerShell as administrator, tick the box and press **Trust this key**:
+   ```powershell
+   Get-ChildItem $env:ProgramData\ssh\ssh_host_*_key.pub | ForEach-Object { ssh-keygen -lf $_ }
+   ```
+4. Press **Save and Connect**.
+
+**5. Decide what AI apps may do**, with **Permissions** on the computer's page. At first they can only look.
+
+| Problem | What to do |
+|---|---|
+| `Add-WindowsCapability` shows an error, such as `0x800F0954` | Windows cannot download it. Turn Windows Update on. In a company, updates often come from its own server: ask its administrator |
+| *Connection refused* | `Get-Service sshd` must say *Running* |
+| *Connection timeout* | The network is *Public*, another firewall blocks port 22, or the computer sleeps |
+| *Authentication failed* with a Microsoft account | [Make a local account for the hub](docs/WINDOWS-MANAGER.md#2-choose-the-account) |
+| The antivirus stops it | [Allow the one script of the hub](docs/WINDOWS-MANAGER.md#the-hubs-script-and-your-antivirus) |
+
+**The hub's own computer**, when the hub runs on Windows, needs no OpenSSH: choose the connection type *This computer, where the hub runs*.
+More: [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md).
+
+### Computer Use Manager
+
+AI apps see the screen and use mouse and keyboard. It needs 64-bit Windows 11 and a small program there, the agent. OpenSSH is not needed for it.
+
+1. Give the hub an [https address](#your-own-https-address). The agent connects over nothing else, except on the hub's own computer.
+   Behind your own reverse proxy, [pass on WebSockets](CONFIGURATION.md#https). On a Synology that is **Custom Header**, **Create**, **WebSocket** in the proxy's entry.
+2. In the dashboard open **Computer Use Manager** and press **Turn on**.
+3. On the Windows computer, open the same page and its tab **Agent Downloads**. Download `HKCUA-Setup-x64.exe` and run it.
+   If Windows does not know the publisher, choose **More info**, then **Run anyway**.
+4. In the dashboard press **Add a computer**. It shows the hub address and a code for 10 minutes.
+5. Enter both in the window of the agent and press **Connect**.
+6. Look through the tab **Permissions**. **Ctrl+Alt+F12** on the computer stops everything at once.
+
+Somebody has to be signed in with the screen unlocked. More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
+
+### Tailscale
+
+Gives the hub an `https` address without a domain. On **Ubuntu** with the `.deb` package the hub does the work:
+
+1. Make a free account at [tailscale.com](https://tailscale.com).
+2. Open **Tailscale** in the dashboard and press **Install Tailscale**, then **Sign in with the browser**.
+3. In the tab **Secure address** turn on **In my Tailscale network** for your own devices. For Claude and ChatGPT also turn on
+   **Also on the internet (Tailscale Funnel)**. The first time, Tailscale asks you to allow it: open the link, allow it, and press the switch again.
+4. When the address shows *Works*, press **Use as the hub's public address**.
+5. Your phone and other computers need Tailscale too, with the same account, unless you turned on Funnel.
+
+On **Windows, macOS, Docker and other Linux**, [install Tailscale](https://tailscale.com/download) yourself on the hub's computer, sign in, and run there one of these:
+
+```
+tailscale serve --bg 8030
+tailscale funnel --bg 8030
+```
+
+The first is for your own devices, the second for everyone. Then enter the address it shows in **Settings**, **Network** as **Public address**,
+and [the proxies to trust](docs/SECURE-ACCESS.md#docker-windows-and-macos).
+
+With Funnel everyone can open the sign-in page. Turn on two-factor sign-in in your account first.
+
+### Cloudflare Tunnel
+
+Gives the hub an `https` address on your own domain. On **Ubuntu** with the `.deb` package:
+
+1. Your domain must [use Cloudflare](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/). A free plan is enough.
+2. Open **Cloudflare Tunnel** in the dashboard and press **Install cloudflared**.
+3. [Create an API token](https://dash.cloudflare.com/profile/api-tokens) with *Account, Cloudflare Tunnel, Edit* and *Zone, DNS, Edit* for your domain. Paste it and press **Save and check**.
+4. Choose a name such as `hub` and your domain, and press **Make the tunnel**.
+5. When the address shows *Works*, press **Use as the hub's public address**.
+
+On other systems, make the tunnel at Cloudflare and let it lead to `http://localhost:8030`. The steps after that are the same as
+[for Tailscale](docs/SECURE-ACCESS.md#docker-windows-and-macos).
+
+### Connect an AI app
+
+Open **Groups and Endpoints**, press **Connect a client** and choose the app. The hub shows the finished steps with your address. In short:
+
+| App | Steps |
+|---|---|
+| Claude (web, desktop, phone) | **Settings**, **Connectors**, add a custom connector with the hub's address, **Connect**, sign in to the hub and approve |
+| ChatGPT | On chatgpt.com open **Plugins**, press plus, add a custom MCP server with the hub's address and OAuth, sign in to the hub and approve |
+| Claude Code | `claude mcp add --transport http hkmcp <address> --header "Authorization: Bearer <key>"` |
+| Cursor, VS Code, Hermes Agent | Press **Create a key**, then copy the shown text into the file the hub names |
+| Any other client for Streamable HTTP | The address, and the header `Authorization: Bearer <key>` |
+
+Claude and ChatGPT come from the internet, so they need a [public https address](#your-own-https-address). The others also work in your home network.
+
+**The app sees no tools?** It was approved as *Read-only*, and no tool is confirmed as read-only yet. Open **Connections**, press
+**Allow all tools** at the app, and start a new chat. After you turn on a manager, let the app read its tool list again. In ChatGPT that is **Refresh** on the connector.
 
 ## Your own https address
 
@@ -163,12 +350,9 @@ Claude and ChatGPT connect from the internet, and a few services only accept a h
 
 | | You need |
 |---|---|
-| **Tailscale Funnel** | A free Tailscale account. No domain, no open port |
-| **Cloudflare Tunnel** | A domain that uses Cloudflare. No open port |
+| [**Tailscale Funnel**](#tailscale) | A free Tailscale account. No domain, no open port |
+| [**Cloudflare Tunnel**](#cloudflare-tunnel) | A domain that uses Cloudflare. No open port |
 | **Your own reverse proxy** | A domain, and ports 80 and 443 open on your router |
-
-For the first two, open **Tailscale** or **Cloudflare Tunnel** in the menu. On Ubuntu the hub sets them up for you.
-For Windows, macOS, Docker and other Linux see [docs/SECURE-ACCESS.md](docs/SECURE-ACCESS.md).
 
 For a reverse proxy, Caddy is the shortest. It also gets the certificate:
 
