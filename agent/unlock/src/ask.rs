@@ -6,7 +6,11 @@ use hkcua_protocol::unlock::{ACCEPTED, BAD_SIGNATURE, HELLO, NONCE, NOT_NOW, REF
 use std::{sync::mpsc::Receiver, time::Duration};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, E_ABORT, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree, NTSTATUS, WAIT_OBJECT_0},
+        Foundation::{
+            CloseHandle, E_ABORT, E_FAIL, ERROR_ACCOUNT_DISABLED, ERROR_ACCOUNT_RESTRICTION, ERROR_INVALID_PASSWORD, ERROR_IO_PENDING, ERROR_LOGON_FAILURE,
+            ERROR_PASSWORD_EXPIRED, ERROR_PASSWORD_MUST_CHANGE, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree, NTSTATUS, WAIT_OBJECT_0,
+            WIN32_ERROR,
+        },
         Security::{
             Authorization::ConvertSidToStringSidW,
             Credentials::{
@@ -14,7 +18,7 @@ use windows::{
                 STATUS_WRONG_PASSWORD,
             },
             Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
-            GetTokenInformation, RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser,
+            GetTokenInformation, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, LogonUserW, RevertToSelf, TOKEN_QUERY, TOKEN_USER, TokenUser,
         },
         Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FlushFileBuffers, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile},
         System::{
@@ -44,6 +48,26 @@ pub fn password_is_wrong(status: NTSTATUS, sub: NTSTATUS) -> bool {
         [STATUS_LOGON_FAILURE, STATUS_WRONG_PASSWORD, STATUS_ACCOUNT_RESTRICTION, STATUS_ACCOUNT_DISABLED, STATUS_PASSWORD_EXPIRED, STATUS_PASSWORD_MUST_CHANGE]
             .contains(s)
     })
+}
+
+/// The same, in the words of `LogonUserW`.
+const WRONG: [WIN32_ERROR; 6] =
+    [ERROR_LOGON_FAILURE, ERROR_INVALID_PASSWORD, ERROR_ACCOUNT_RESTRICTION, ERROR_ACCOUNT_DISABLED, ERROR_PASSWORD_EXPIRED, ERROR_PASSWORD_MUST_CHANGE];
+
+/// Whether Windows accepts the stored password, as it did when it was set up.
+fn right(e: &Entry) -> Result<()> {
+    let mut password = store::password(e).ok_or(E_FAIL)?;
+    password.push(0);
+    let (domain, name) = e.account.split_once('\\').unwrap_or((".", &e.account));
+    let (domain, name) = (wide(domain), wide(name));
+    let mut token = HANDLE::default();
+    let r = unsafe {
+        LogonUserW(PCWSTR(name.as_ptr()), PCWSTR(domain.as_ptr()), PCWSTR(password.as_ptr()), LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, &mut token)
+    };
+    store::wipe(&mut password);
+    r?;
+    drop(Handle(token));
+    Ok(())
 }
 
 struct Handle(HANDLE);
@@ -193,6 +217,14 @@ fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
         // Slow, so that nobody can try many.
         std::thread::sleep(Duration::from_secs(1));
         return end(BAD_SIGNATURE, NTSTATUS(0));
+    }
+    // Tried here first. When Windows refuses it on the sign-in screen, that shows a message which waits for a person,
+    // and nothing can sign in until then.
+    if let Err(why) = right(&e) {
+        if WRONG.iter().any(|w| w.to_hresult() == why.code()) {
+            store::refuse(&e.sid);
+        }
+        return end(REFUSED, NTSTATUS(why.code().0));
     }
     let Some(news) = asked.begin(e) else { return end(NOT_NOW, NTSTATUS(0)) };
     match news.recv_timeout(Duration::from_secs(20)) {

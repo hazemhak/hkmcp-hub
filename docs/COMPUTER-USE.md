@@ -146,7 +146,8 @@ each time under **Pending approvals**. You can turn that question off for a comp
 
 It needs a computer that is **awake**, with you **still signed in**. It does not work after a restart, after signing out, while the computer
 sleeps, or while it is used over Remote Desktop. An account without a password cannot be unlocked this way, and computers with an ARM
-processor cannot load the add-on. Set Windows to keep the computer awake: **Settings, System, Power**.
+processor cannot load the add-on. Where Windows asks for Ctrl+Alt+Del before signing in, as Windows Server and some company computers do,
+it does not work either. Set Windows to keep the computer awake: **Settings, System, Power**.
 
 While it is unlocked, anybody near the screen can use the computer. Read [what it means for security](../SECURITY.md#remote-unlock) first.
 

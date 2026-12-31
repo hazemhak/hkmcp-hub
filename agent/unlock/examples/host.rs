@@ -1,6 +1,6 @@
 //! Loads the add-on as Windows' sign-in screen does, brings it a signed request as the agent does, and ends with an error
-//! when it does not offer to sign in. Nobody is signed in. For test computers only: it writes an entry with a made-up
-//! password for the person who runs it, needs administrator rights for that, and removes it.
+//! when it does not offer to sign in. Nobody is signed in. For test computers only: it writes an entry with the
+//! password in HKCUA_PASSWORD for the person who runs it, needs administrator rights for that, and removes it.
 //!   host <hkcua_unlock.dll> <SID of the person>
 #![allow(non_snake_case)]
 #[cfg(windows)]
@@ -42,12 +42,12 @@ fn main() -> windows::core::Result<()> {
         sid: sid.clone(),
         computer: "host".into(),
         key: key.verifying_key().to_bytes().iter().map(|b| format!("{b:02x}")).collect(),
-        account: r"HOST\nobody".into(),
+        account: format!(r"{}\{}", std::env::var("COMPUTERNAME").unwrap(), std::env::var("USERNAME").unwrap()),
         agent: std::env::current_exe().unwrap().display().to_string(),
         refused: false,
     };
     assert!(store::read(&sid).is_none(), "remote unlock is set up here");
-    store::write(&entry, &"made up".encode_utf16().collect::<Vec<_>>())?;
+    store::write(&entry, &std::env::var("HKCUA_PASSWORD").expect("HKCUA_PASSWORD").encode_utf16().collect::<Vec<_>>())?;
     let agent = std::thread::spawn(move || {
         let mut session = 0;
         unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) }.unwrap();
