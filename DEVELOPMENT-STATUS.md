@@ -1,7 +1,7 @@
 # HK Computer Use Agent: state of the work
 
 For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md), the rules for code are in
-[AGENTS.md](AGENTS.md). Last update: 2026-12-30, version 0.11.0, not released.
+[AGENTS.md](AGENTS.md). Last update: 2026-12-31, version 0.12.0, not released.
 
 ## Phases
 
@@ -12,7 +12,7 @@ For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER
 | 3. Agent (`agent/`) | Done |
 | 4. Dashboard (`web/src/components/computer/`) | Done, English and Arabic |
 | 5. Setup, portable version, checksums, workflows | Done. The release workflow with the agent in it has not run yet |
-| 6. Tests and measurements on real Windows | Done, on Windows 11 (ARM64 machine), Server 2022 and 2025 |
+| 6. Tests and measurements on real Windows | Done, on Windows 11 (ARM64 machine), Server 2022 and 2025, and Windows 10 22H2 |
 | 7. Guides | Done |
 
 ## How it fits together
@@ -49,7 +49,7 @@ All but the first two of those for Windows run in `.github/workflows/agent.yml`,
 
 ## Results
 
-All 8 desktop tests and the setup test pass on the three systems. The numbers are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent),
+All 8 desktop tests and the setup test pass on the four systems. The numbers are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent),
 and what was tested and what was not is in [TASKS.md](TASKS.md).
 
 ## What the real desktops taught
@@ -59,10 +59,10 @@ and what was tested and what was not is in [TASKS.md](TASKS.md).
   `type_late` types letter by letter.
 - Setting the value of a list through UI Automation does not tell the program. The agent clicks the entry.
 - Showing the frame and starting to listen for a person's input delays the first input by about 10 ms. Both stay for 2 seconds after a request.
-- GitHub's Windows 11 machines show the first-run page of Windows in front. The workflow closes it.
+- GitHub's Windows 11 machines show the first-run page of Windows in front. The workflow closes it, and keeps their window of WSL from opening.
+- The old agent's window is gone a moment before its process, and Windows keeps the file until then. `--quit` waits for the process.
 
 ## Open
 
-- Try it on an ordinary Windows 11 computer: graphics card, several screens, scaling, Remote Desktop
-- A signing key for the repository (BUILD.md, "Sign a release"). Without it the dashboard cannot send updates to agents
-- Release 0.11.0: start "Release files" when the owner asks for it
+- Try it on ordinary Windows 10 and 11 computers: graphics card, several screens, scaling, Remote Desktop
+- An update of the agent from the dashboard with a real signed release

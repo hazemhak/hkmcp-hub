@@ -88,7 +88,7 @@ Once:
    and the password offline. Without them no installed hub can be updated from the dashboard again.
 2. On GitHub, open the repository's **Settings, Secrets and variables, Actions**.
    - Tab **Variables**: `HKMCP_UPDATE_PUBKEY`, the second line of `hkmcp.pub`. It starts with `RW`.
-   - Tab **Secrets**: `MINISIGN_KEY`, the whole text of `hkmcp.key`, and `MINISIGN_PASSWORD`.
+   - Tab **Secrets**: `MINISIGN_KEY`, the text of `hkmcp.key` (its key is one line of 212 characters), and `MINISIGN_PASSWORD`.
 3. Make a release with the workflow below and install that one by hand. Hubs from then on update from the dashboard.
 
 By hand, without GitHub: set `HKMCP_UPDATE_PUBKEY=RW...` before every `build.sh`, on Windows too, then run

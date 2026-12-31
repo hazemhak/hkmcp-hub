@@ -201,8 +201,8 @@ Your data stays in every case. Before a new version changes the database, the hu
 and Cloudflare Tunnel pages use.
 
 **System Updates** in the dashboard tells you when there is a new version. Press **Check now**, or turn on *Look for new
-versions* in **Settings**, **Updates**. It can also install updates by itself, but only from releases signed with a key,
-and the releases here are not signed yet. [CONFIGURATION.md](CONFIGURATION.md#signed-updates) explains how that works.
+versions* in **Settings**, **Updates**. From 0.11.2 on, releases are signed and **Update now** installs them.
+If you have an older version, install 0.11.2 or newer by hand once. [CONFIGURATION.md](CONFIGURATION.md#signed-updates) explains how that works.
 
 To see your version: `hkmcp-hub --version`, or the bottom of the dashboard's menu.
 

@@ -1,6 +1,16 @@
 # Changes
 
-## 0.11.1
+## 0.12.0
+
+- **HK Computer Use Agent for Windows 10.** The same setup now works on 64-bit Windows 10 from version 2004 (build 19041) on, and on Windows 11. Older ones are refused, because they cannot leave the agent's frame out of pictures of the screen. What was tested, and what was not, is in [TASKS.md](TASKS.md)
+- Removing the agent tries again when another program holds its shortcut for a moment
+
+## 0.11.2
+
+- **Updates from the dashboard.** This is the first release that is signed, so hubs from this version on can install new versions with **Update now**. Install this one by hand once
+- The setup of HK Computer Use Agent waits until the old program has ended, so updating or removing it cannot leave it behind. Programs that open slowly get 30 seconds instead of 15
+
+It also has everything from 0.11.1, which was only a test version:
 
 - **Windows Manager and antivirus programs.** The hub's PowerShell script is now a readable file on the computer, instead of encoded text that runs from memory, which antivirus programs often stop. When one blocks it, the hub says so. See [The hub's script and your antivirus](docs/WINDOWS-MANAGER.md#the-hubs-script-and-your-antivirus)
 - The Windows Manager now needs SFTP on the computer, which is on by default in Windows' SSH server, and respects a policy that forbids PowerShell scripts
