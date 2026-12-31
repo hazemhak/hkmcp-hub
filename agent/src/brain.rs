@@ -476,7 +476,7 @@ fn allowed(lines: &[String]) -> bool {
         t("The AI model wants to do this on your computer. Do you allow it?", "يريد نموذج الذكاء الاصطناعي فعل هذا على جهازك. هل تسمح؟"),
         l.join("\n")
     ));
-    let title = wide("HK Computer Use Agent");
+    let title = wide(t("Allow this?", "هل تسمح بهذا؟"));
     let rtl = if arabic_ui() { MB_RTLREADING | MB_RIGHT } else { MESSAGEBOX_STYLE(0) };
     unsafe {
         MessageBoxW(None, PCWSTR(q.as_ptr()), PCWSTR(title.as_ptr()), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND | rtl) == IDYES

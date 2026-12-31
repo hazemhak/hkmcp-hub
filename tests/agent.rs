@@ -853,7 +853,9 @@ async fn chat_without_a_hub() {
 
     // The clipboard needs a yes, and a no is a no.
     write(&d, "Read my clipboard").await;
-    d.ok("person", json!([{"action": "click", "target": {"name": "No", "role": "button", "window": w}, "timeout_ms": 10000}])).await;
+    d.ok("person", json!([{"action": "wait_for_window", "title": "Allow this?"}])).await;
+    picture_of(&d, "Allow this?").await;
+    d.ok("person", json!([{"action": "click", "target": {"name": "No", "role": "button", "window": "Allow this?"}, "timeout_ms": 10000}])).await;
     seen(&d, "Then not.").await;
     assert!(p.results().last().unwrap().contains("did not allow"), "{:?}", p.results());
     // Shells stay out of reach.
@@ -886,7 +888,7 @@ async fn write(d: &Desk, text: &str) {
 async fn seen(d: &Desk, text: &str) {
     let mut last = Value::Null;
     for _ in 0..60 {
-        last = d.run("person", json!([{"action": "read", "target": {"role": "document", "window": CHAT}, "timeout_ms": 1000}])).await;
+        last = d.run("person", json!([{"action": "read", "target": {"role": "document", "index": 0, "window": CHAT}, "timeout_ms": 1000}])).await;
         if last["results"][0]["result"].as_str().is_some_and(|t| t.contains(text)) {
             return;
         }
