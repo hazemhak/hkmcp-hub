@@ -56,6 +56,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 | What | How | Result |
 |---|---|---|
 | Microsoft Defender turned on, Windows Server 2022 and 2025 | The way before (encoded, from memory) and the new file, with PowerShell 5.1 and 7, local, over SSH, and with PowerShell as login shell. Microsoft's harmless test text was blocked in both ways, so the protection was working | Defender blocks neither way |
+| Avast | Reported by the owner on 2026-12-31, not run by the tests: Avast blocked the way before in 0.11.0 (IDP.HELU.CMD.Generic24, a command line detection), and *Test and detect system* works with 0.11.1 and Avast on | Works |
 | A blocked file, and a policy against scripts | Defender with a file it blocks, and the policy, on the same computers: what PowerShell and SFTP say. The hub's messages for it with a stand-in | Pass |
 | The task that installs updates | The real task as SYSTEM, with a stand-in for the installation. Task and file are gone afterwards | Pass |
 
@@ -85,7 +86,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 
 ## Not tested
 
-- **Antivirus programs other than Microsoft Defender** with the Windows Manager's script. The block that was reported on 2026-12-30 could not be repeated, so it is not proven that the new way ends it
+- **Antivirus programs other than Microsoft Defender and Avast** with the Windows Manager's script
 
 - **The computer use agent on an ordinary Windows 11 computer at home** with an Intel or AMD processor and a graphics card. The Windows 11 test machine has an ARM processor and no graphics card
 - **Several screens, and screens with scaling** such as 150 %. The test machines have one screen without scaling
