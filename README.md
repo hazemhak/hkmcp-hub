@@ -17,7 +17,7 @@ You manage it in a web dashboard, in English or Arabic.
 - **Marketplace.** The official MCP Registry, kept up to date and searchable without internet. Optional npm, GitHub, Docker and private registries. Nothing runs before an administrator approves the exact command.
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
 - **SSH Manager and Windows Manager.** Look after Linux servers, NAS, Raspberry Pi and Windows computers from the dashboard, and let AI apps help within limits you set. Every machine starts with *look, not touch*, and risky steps wait for your approval. For a Linux server you trust to an app completely, one switch gives it [full control](docs/MANAGERS.md#full-control-of-one-ssh-server). Nothing is installed on the other machines. [How to start](docs/MANAGERS.md)
-- **Computer Use Manager.** AI apps see and use your Windows 11 computers: programs, mouse, keyboard, Chrome and Edge, a whole task in one call. You set the limits, watch live, take over, and stop everything with Ctrl+Alt+F12. A small program on the computer does the work. [How to start](docs/COMPUTER-USE.md)
+- **Computer Use Manager.** AI apps see and use your Windows 10 and 11 computers: programs, mouse, keyboard, Chrome and Edge, a whole task in one call. You set the limits, watch live, take over, and stop everything with Ctrl+Alt+F12. A small program on the computer does the work. [How to start](docs/COMPUTER-USE.md)
 - **Terminals.** Full terminals on your Linux servers, in the browser and as many as you like, for programs such as mc, htop, vim and tmux. Each can keep running when you close the browser. [More](docs/SSH-MANAGER.md#terminal)
 - **Tailscale and Cloudflare Tunnel.** Give the hub a secure `https` address without opening a port. With Tailscale Funnel you need no domain. On Ubuntu the dashboard installs and manages both, and shows all your Tailscale devices. On other systems it explains the steps. [How to start](docs/SECURE-ACCESS.md)
 - **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/research`, each with its own tools, users and limits.
@@ -268,7 +268,7 @@ More answers are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Still stuck? Open 
 | [BUILD.md](BUILD.md) | Build and test it yourself |
 | [docs/MANAGERS.md](docs/MANAGERS.md) | SSH Manager and Windows Manager: permissions, approvals, connecting apps |
 | [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md), [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md) | Add a Linux server or a Windows computer, step by step |
-| [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md) | Computer Use Manager: connect a Windows 11 computer, limits, what it cannot do |
+| [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md) | Computer Use Manager: connect a Windows 10 or 11 computer, limits, what it cannot do |
 | [docs/SECURE-ACCESS.md](docs/SECURE-ACCESS.md) | Tailscale and Cloudflare Tunnel: a secure https address, with or without a domain |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Measured speed and memory |
 | [DEVELOPMENT-STATUS.md](DEVELOPMENT-STATUS.md) | State of the computer use agent, for whoever goes on with it |

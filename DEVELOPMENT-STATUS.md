@@ -32,7 +32,7 @@ For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER
 - **Normal browser windows are not opened to the DevTools protocol.** Chrome refuses it for the default profile, and any program on the computer could then read all its sessions. The agent starts a window with a profile of its own.
 - **Resolution, not only quality, goes down** when the connection is slow, and a still picture is refined afterwards.
 - **No agent in development builds of the hub.** Only Windows can build it, so `agent-dist/` is filled by the release workflow.
-- **The minimum in the setup is Windows build 20348**, which is Server 2022, because the tests run there. Supported is Windows 11.
+- **The minimum in the setup is Windows build 19041**, Windows 10 version 2004. Older ones cannot leave the agent's frame out of pictures.
 
 ## Tests
 
