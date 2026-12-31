@@ -47,7 +47,7 @@ pub fn blocked(path: &str) -> Fail {
     )
 }
 pub fn is_block(id: &str) -> bool {
-    id.contains("ScriptContainedMaliciousContent")
+    id.contains("ScriptContainedMaliciousContent") || id.contains("containsavirus")
 }
 
 /// Where the script may go, best first. An administrator's file must be where other programs of the same person cannot change
@@ -72,6 +72,14 @@ fn shown(wire: &str) -> String {
 }
 fn denied(e: &SftpError) -> bool {
     matches!(e, SftpError::Status(s) if s.status_code == StatusCode::PermissionDenied)
+}
+/// Whether the account can make files in this folder at all.
+async fn may_write(s: &SftpSession, dir: &str) -> bool {
+    let p = format!("{dir}/check-{}.tmp", crate::crypto::new_id());
+    let Ok(mut f) = s.open_with_flags(p.as_str(), OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE).await else { return false };
+    let _ = f.shutdown().await;
+    let _ = s.remove_file(p).await;
+    true
 }
 async fn write(s: &SftpSession, p: &str) -> Result<(), SftpError> {
     let mut f = s.open_with_flags(p, OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::TRUNCATE).await?;
@@ -121,9 +129,11 @@ impl Native {
             }
             match write(&s, &p).await {
                 Ok(()) => return Ok(shown(&p)),
+                // Only this file is refused: something guards it, and another folder would go around that.
+                Err(e) if denied(&e) && may_write(&s, dir).await => return Err(blocked(&shown(&p))),
                 Err(e) => {
                     refused |= denied(&e);
-                    last = Some(format!("The hub could not write its script {}: {e}", shown(&p)));
+                    last = Some(format!("The hub could not write its script {}: {e}. An antivirus can stop this.", shown(&p)));
                 }
             }
         }
@@ -134,7 +144,7 @@ impl Native {
     pub async fn why_silent(self: &Arc<Self>, h: &Arc<Host>, exe: &str, path: &str) -> Option<Fail> {
         let mut all = Collect::new(16 << 10);
         let exit = if h.target.load().local {
-            if !tokio::fs::try_exists(path).await.unwrap_or(false) {
+            if tokio::fs::read(path).await.is_err() {
                 return Some(blocked(path));
             }
             let c = local(exe, path).stdin(std::process::Stdio::null()).output();
@@ -144,8 +154,8 @@ impl Native {
             o.status.code()
         } else {
             let wire = if path.as_bytes().get(1) == Some(&b':') { format!("/{}", path.replace('\\', "/")) } else { path.into() };
-            let gone = self.sftp(h).await.ok()?.metadata(wire).await;
-            if matches!(gone, Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile) {
+            // It was there a moment ago. An antivirus removes a file, or keeps every program from opening it.
+            if matches!(self.sftp(h).await.ok()?.read(wire).await, Err(SftpError::Status(_))) {
                 return Some(blocked(path));
             }
             // The script ends at once when nothing comes in, and what kept it from starting is in the error output.

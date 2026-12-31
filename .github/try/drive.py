@@ -73,4 +73,8 @@ for k, exe in [(r"HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell", "powersh
     subprocess.check_call(["reg", "add", k, "/v", "EnableScripts", "/t", "REG_DWORD", "/d", "0", "/f"], stdout=subprocess.DEVNULL)
     r = subprocess.run(SSH + [f'{exe} {F} -ExecutionPolicy RemoteSigned -File "{P}"'], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=40)
     print("WHY policy", exe, r.returncode, r.stdout[-600:], r.stderr[-900:], flush=True)
+r = subprocess.run(["sftp"] + SSH[1:-1] + [SSH[-1] + ":/C:/Program Files/HKMCP Windows Manager/bad.ps1", T + r"\got"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=40)
+print("WHY sftp read", r.returncode, r.stdout[-300:], r.stderr[-300:], flush=True)
+for k in [r"HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell", r"HKLM\SOFTWARE\Policies\Microsoft\PowerShellCore"]:
+    subprocess.call(["reg", "delete", k, "/v", "EnableScripts", "/f"])
 raise SystemExit(bad)
