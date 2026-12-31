@@ -150,7 +150,7 @@ Turn on only what you need. This is what each one needs before it works:
 | [MCP Marketplace and own servers](#mcp-marketplace-and-your-own-servers) | Node.js, uv or Docker on the hub's computer, if the server uses it |
 | [SSH Manager and terminals](#ssh-manager-and-terminals) | An SSH server on the Linux machine or NAS |
 | [Windows Manager](#windows-manager) | OpenSSH Server on the Windows computer |
-| [Computer Use Manager](#computer-use-manager) | An `https` address for the hub, and the agent on a Windows 11 computer |
+| [Computer Use Manager](#computer-use-manager) | An `https` address for the hub, and the agent on a Windows 10 or 11 computer |
 | [Tailscale](#tailscale) | A free Tailscale account |
 | [Cloudflare Tunnel](#cloudflare-tunnel) | A domain that uses Cloudflare |
 | [Claude, ChatGPT and other AI apps](#connect-an-ai-app) | An API key, or a public `https` address |
@@ -278,7 +278,7 @@ More: [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md).
 
 ### Computer Use Manager
 
-AI apps see the screen and use mouse and keyboard. It needs 64-bit Windows 11 and a small program there, the agent. OpenSSH is not needed for it.
+AI apps see the screen and use mouse and keyboard. It needs 64-bit Windows 11, or Windows 10 from version 2004 on, and a small program there, the agent. OpenSSH is not needed for it.
 
 1. Give the hub an [https address](#your-own-https-address). The agent connects over nothing else, except on the hub's own computer.
    Behind your own reverse proxy, [pass on WebSockets](CONFIGURATION.md#https). On a Synology that is **Custom Header**, **Create**, **WebSocket** in the proxy's entry.
