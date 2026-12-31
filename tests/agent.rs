@@ -601,6 +601,13 @@ async fn remote_unlock() {
         let t = Instant::now();
         let v = control("unlock").await;
         println!("BENCH unlock, {what}, ms: {}\n{v}", t.elapsed().as_millis());
+        if v["ok"] != true {
+            // Who was in front, and whether the sign-in screen has the add-on.
+            println!("{}", d.one("desk").await["status"]);
+            for args in [["/m", "hkcua*"], ["/fi", "imagename eq LogonUI.exe"], ["/fi", "imagename eq LockApp.exe"]] {
+                println!("{}", String::from_utf8_lossy(&Command::new("tasklist").args(args).output().unwrap().stdout));
+            }
+        }
         v
     };
 

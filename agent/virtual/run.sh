@@ -66,6 +66,7 @@ hands() {
   while :; do
     if [ -e web/type-password.txt ]; then
       rm web/type-password.txt
+      screen 480x
       for k in esc '' t e s t e r '' ret; do
         if [ -n "$k" ]; then echo "sendkey $k" | socat - unix:monitor >/dev/null || true; sleep 0.3; else sleep 3; fi
       done
@@ -79,6 +80,16 @@ while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start))
   sleep 10
   now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1 || true)"
   if [ "$now" != "$said" ]; then said="$now"; echo "$((SECONDS - start)) s: $now"; fi
+  # The setup of Windows hangs now and then, always in the same place and before anything of ours is there.
+  if [ -z "$said" ] && [ $((SECONDS - start)) -gt 1000 ] && [ -z "${AGAIN:-}" ]; then
+    screen 480x
+    echo "The setup of Windows hangs. Once more."
+    kill $vm $server $hands
+    trap - EXIT
+    rm -rf "$work"
+    cd /
+    AGAIN=1 exec "$here/run.sh" "$1" "$files"
+  fi
   if [ $((SECONDS - start - shown)) -ge 240 ]; then shown=$((SECONDS - start)); screen 320x; fi
 done
 if [ ! -e web/done.txt ]; then

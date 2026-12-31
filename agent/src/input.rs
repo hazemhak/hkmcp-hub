@@ -173,6 +173,14 @@ pub fn tap_nothing() {
     raw(&[Event::Key(0xE8, true), Event::Key(0xE8, false)]);
 }
 
+/// Takes the picture of the locked screen away, as any key of a person does. What is behind it is the sign-in screen.
+pub fn past_the_picture() {
+    if crate::unlock::locked() && !sys::elsewhere() && win::front().is_some_and(|w| win::program(w).eq_ignore_ascii_case("LockApp.exe")) {
+        let _h = HELD.lock().unwrap();
+        raw(&[Event::Key(0x20, true), Event::Key(0x20, false)]);
+    }
+}
+
 /// The events that type a text. Line breaks and tabs are keys, all other characters go in as they are, in any script.
 pub fn text(t: &str) -> Vec<Vec<Event>> {
     let mut v = vec![];

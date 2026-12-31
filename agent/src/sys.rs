@@ -90,6 +90,11 @@ pub static ELEVATED: LazyLock<bool> = LazyLock::new(|| elevated(unsafe { GetCurr
 
 /// The desktop is locked, or Windows shows a prompt that programs cannot reach.
 pub fn locked() -> bool {
+    crate::unlock::locked() || elsewhere()
+}
+/// Input goes to the desktop of the sign-in screen or of a prompt. While the picture of the locked screen is in front it
+/// still goes to the person's own desktop, because Windows shows that picture there.
+pub fn elsewhere() -> bool {
     unsafe {
         let Ok(d) = OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_ACCESS_FLAGS(1)) else { return true };
         let mut b = [0u16; 64];
