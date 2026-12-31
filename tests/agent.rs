@@ -668,7 +668,8 @@ async fn remote_unlock() {
     // The password changed. One try, then it is forgotten, so that Windows does not lock the account.
     let new = "Bb2-changed-while-locked";
     let me = std::env::var("USERNAME").unwrap();
-    let change = format!("$p = Start-Process net -ArgumentList 'user','{me}','{new}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
+    // As with Ctrl+Alt+Del, so that what Windows encrypted for this person stays readable.
+    let change = format!("([ADSI]'WinNT://./{me},user').ChangePassword('{password}', '{new}')");
     assert!(Command::new("powershell").args(["-NoProfile", "-Command", &change]).status().unwrap().success());
     let v = unlock("old password").await;
     assert_eq!(v["error"]["code"], "unlock_refused", "{v}");
