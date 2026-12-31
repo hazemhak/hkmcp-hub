@@ -40,7 +40,7 @@ jobs:
       # The add-on for the sign-in screen comes first, because the program contains it.
       - name: The program, as it is released
         run: |
-          cargo build --release --locked -p hkcua-unlock
+          cargo build --release --locked -p hkcua-unlock --lib --example host
           export HKCUA_UNLOCK_DLL="$(pwd -W)/target/release/hkcua_unlock.dll"
           ls -l "$HKCUA_UNLOCK_DLL"
           cargo build --release --locked -p hkcua --bins --example lab
@@ -59,7 +59,7 @@ jobs:
           cargo test --locked --features test-tools --test agent --no-run --message-format=json | grep '"name":"agent"' | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | sed 's/\\\\/\//g' >path.txt
           cat path.txt
           cp "$(cat path.txt)" tests-out/agent-test.exe
-          cp target/debug/hkmcp-hub.exe target/debug/mock-mcp.exe target/release/HKCUA.exe target/release/examples/lab.exe tests-out/
+          cp target/debug/hkmcp-hub.exe target/debug/mock-mcp.exe target/release/HKCUA.exe target/release/examples/lab.exe target/release/examples/host.exe target/release/hkcua_unlock.dll tests-out/
           pwd -W >tests-out/where.txt
           ls -l tests-out
         shell: bash
@@ -142,6 +142,12 @@ jobs:
       - name: Install, upgrade and remove it
         shell: pwsh
         run: agent/installer/test-install.ps1 agent-dist
+      - name: The add-on for the sign-in screen, in a program that stands in for it
+        if: always() && !endsWith(matrix.os, '-arm')
+        shell: pwsh
+        run: |
+          & tests-out/host.exe "$PWD\tests-out\hkcua_unlock.dll" ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+          exit $LASTEXITCODE
       - name: Test on this desktop
         if: always()
         shell: pwsh
@@ -161,6 +167,8 @@ jobs:
           # Last, because it locks the desktop and changes the password. This machine is thrown away.
           $env:HKCUA_PASSWORD = 'Aa1-' + [guid]::NewGuid()
           net user $env:USERNAME $env:HKCUA_PASSWORD | Out-Null
+          # Windows Server asks for Ctrl+Alt+Del before it shows the ways to sign in, and only a person can press that.
+          Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System DisableCAD 1 -Type DWord
           & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture remote_unlock
           exit ($tests + $LASTEXITCODE)
       - if: always()

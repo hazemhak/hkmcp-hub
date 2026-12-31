@@ -155,7 +155,7 @@ pub fn ask(id: String) {
 }
 const REFUSED_TEXT: &str = "Windows did not accept the stored password, so it was deleted and is not tried again. It probably changed. A person has to enter the new one at the computer, in the window of the agent.";
 fn silent<T>() -> Res<T> {
-    fail("unlock_failed", "The sign-in screen of the computer does not answer. The computer may show another person's sign-in, or be used over Remote Desktop.")
+    fail("unlock_failed", "The sign-in screen of the computer does not answer. The computer may show another person's sign-in, ask for Ctrl+Alt+Del, or be used over Remote Desktop.")
 }
 /// The sign-in screen may still be starting.
 fn open() -> Res<File> {
