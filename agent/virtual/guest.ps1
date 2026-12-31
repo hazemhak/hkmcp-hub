@@ -41,17 +41,20 @@ New-Item -ItemType Directory -Force "$where/target/debug" | Out-Null
 Copy-Item tests-out\hkmcp-hub.exe, tests-out\mock-mcp.exe "$where/target/debug/"
 $env:HKCUA_EXE = 'C:\run\tests-out\HKCUA.exe'
 $env:HKCUA_LAB = 'C:\run\tests-out\lab.exe'
-cmd /c 'tests-out\agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock >tests.txt 2>&1'
-$tests = $LASTEXITCODE
-# Last, because it changes the password.
+# One that hangs ends after a while, because what it said until then is needed. Programs that the tests started may still
+# hold the file, so a copy is sent.
+function Test($what, $minutes, $name) {
+    $p = Start-Process cmd "/c tests-out\agent-test.exe --ignored --test-threads 1 --nocapture $what >$name 2>&1" -WindowStyle Hidden -PassThru
+    $null = $p.Handle
+    $code = if ($p.WaitForExit($minutes * 60000)) { $p.ExitCode } else { 'hung'; taskkill /f /im agent-test.exe | Out-Null }
+    cmd /c "type $name >sent.txt"
+    Send sent.txt $name
+    $code
+}
 $env:HKCUA_PASSWORD = 'tester'
 $env:HKCUA_TYPIST = "$web/type-password.txt"
-cmd /c 'tests-out\agent-test.exe --ignored --test-threads 1 --nocapture remote_unlock >unlock.txt 2>&1'
-$unlock = $LASTEXITCODE
-# Programs that the tests started may still hold the file, so a copy is sent.
-cmd /c 'type tests.txt >sent.txt'
-Send sent.txt tests.txt
-cmd /c 'type unlock.txt >sent.txt'
-Send sent.txt unlock.txt
+$unlock = Test 'remote_unlock' 8 'unlock.txt'
+Get-Process HKCUA, lab -ErrorAction SilentlyContinue | Stop-Process -Force
+$tests = Test '--skip remote_unlock' 15 'tests.txt'
 "$setup $tests $unlock" | Set-Content done.txt
 Send done.txt done.txt

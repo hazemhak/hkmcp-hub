@@ -40,7 +40,6 @@ use windows::{
             Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState},
             RemoteDesktop::{ProcessIdToSessionId, WTS_CURRENT_SESSION, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx},
             Shutdown::LockWorkStation,
-            SystemInformation::{GetNativeSystemInfo, PROCESSOR_ARCHITECTURE_AMD64, SYSTEM_INFO},
             Threading::{GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, INFINITE, OpenProcessToken, WaitForSingleObject},
         },
         UI::{
@@ -57,10 +56,8 @@ const PROVIDERS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Authenticati
 const CLASSES: &str = r"SOFTWARE\Classes\CLSID";
 
 fn supported() -> bool {
-    let mut s = SYSTEM_INFO::default();
-    unsafe { GetNativeSystemInfo(&mut s) };
     // The sign-in screen of an ARM computer cannot load it.
-    !DLL.is_empty() && unsafe { s.Anonymous.Anonymous.wProcessorArchitecture } == PROCESSOR_ARCHITECTURE_AMD64
+    !DLL.is_empty() && !crate::sys::arm()
 }
 
 /// Whether the hub can unlock this computer for the person who runs the agent.
@@ -72,7 +69,7 @@ pub fn state() -> Unlock {
     match my_sid().and_then(|s| store::read(&s)) {
         Some(e) if e.refused => Unlock::Refused,
         // Set up for the hub that this computer belongs to now.
-        Some(e) if e.key == c.unlock_key && Some(&e.computer) == c.computer_id().as_ref() => Unlock::Ready,
+        Some(e) if e.key == c.unlock_key && e.computer == c.computer => Unlock::Ready,
         _ => Unlock::Off,
     }
 }
@@ -367,8 +364,8 @@ fn quote(a: &str) -> String {
 /// Asks for the password and stores it. 0 when it worked, 2 when the person did not want to.
 pub fn turn_on(password_file: Option<&str>, quiet: bool) -> i32 {
     let c = SHARED.config.load();
-    let (Some(id), Some(sid), true) = (c.computer_id(), my_sid(), supported() && !c.unlock_key.is_empty()) else { return 3 };
-    let mut a = vec!["--unlock-setup", "--sid", &sid, "--computer", &id, "--hub-key", &c.unlock_key, "--hub", &c.hub];
+    let (Some(sid), true) = (my_sid(), supported() && !c.unlock_key.is_empty() && !c.computer.is_empty()) else { return 3 };
+    let mut a = vec!["--unlock-setup", "--sid", &sid, "--computer", &c.computer, "--hub-key", &c.unlock_key, "--hub", &c.hub];
     if let Some(f) = password_file {
         a.extend(["--password-file", f]);
     }

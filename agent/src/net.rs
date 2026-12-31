@@ -245,13 +245,14 @@ async fn talk(
         match m {
             ToAgent::Welcome { computer_id, token, name, policy, newer, unlock_key } => {
                 let key = unlock_key.unwrap_or_default();
-                if token.is_some() || SHARED.config.load().unlock_key != key {
-                    let mut c = Config::clone(&SHARED.config.load());
+                let old = SHARED.config.load_full();
+                if token.is_some() || old.unlock_key != key || old.computer != computer_id {
+                    let mut c = Config::clone(&old);
                     if let Some(t) = token {
                         (c.hub, c.fingerprint) = (hub.into(), pin.into());
                         c.set_token(Some(&format!("{computer_id}.{t}")));
                     }
-                    c.unlock_key = key;
+                    (c.unlock_key, c.computer) = (key, computer_id);
                     if let Err(e) = c.save() {
                         break Err(Trouble::Refused(format!("{} {e}", crate::ui::t("The settings could not be saved.", "تعذّر حفظ الإعدادات."))));
                     }

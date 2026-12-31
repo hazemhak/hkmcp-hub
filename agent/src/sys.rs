@@ -13,8 +13,8 @@ use windows::{
                 HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
             },
             StationsAndDesktops::{CloseDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS, GetUserObjectInformationW, OpenInputDesktop, UOI_NAME},
-            SystemInformation::{GetNativeSystemInfo, GlobalMemoryStatusEx, MEMORYSTATUSEX, PROCESSOR_ARCHITECTURE_ARM64, SYSTEM_INFO},
-            Threading::{GetCurrentProcess, GetProcessTimes, GetSystemTimes, OpenProcessToken},
+            SystemInformation::{GlobalMemoryStatusEx, IMAGE_FILE_MACHINE_ARM64, MEMORYSTATUSEX},
+            Threading::{GetCurrentProcess, GetProcessTimes, GetSystemTimes, IsWow64Process2, OpenProcessToken},
         },
         UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     },
@@ -139,17 +139,19 @@ pub fn monitors() -> Vec<Monitor> {
     handles().into_iter().enumerate().map(|(i, m)| monitor(m, i as u32)).collect()
 }
 
+/// Whether Windows itself is for ARM. `GetNativeSystemInfo` tells programs for x64 that it is not.
+pub fn arm() -> bool {
+    let (mut own, mut native) = Default::default();
+    unsafe { IsWow64Process2(GetCurrentProcess(), &mut own, Some(&mut native)) }.is_ok() && native == IMAGE_FILE_MACHINE_ARM64
+}
 pub fn info() -> Info {
     let c = crate::shared::SHARED.config.load();
-    let mut s = SYSTEM_INFO::default();
-    unsafe { GetNativeSystemInfo(&mut s) };
-    let arm = unsafe { s.Anonymous.Anonymous.wProcessorArchitecture } == PROCESSOR_ARCHITECTURE_ARM64;
     Info {
         protocol: PROTOCOL,
         name: c.name.clone(),
         agent_version: VERSION.into(),
         os: os(),
-        arch: if arm { "ARM64 (the agent runs as x64)" } else { "x64" }.into(),
+        arch: if arm() { "ARM64 (the agent runs as x64)" } else { "x64" }.into(),
         user: var("USERNAME"),
         elevated: *ELEVATED,
         monitors: monitors(),

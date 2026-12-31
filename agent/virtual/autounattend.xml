@@ -19,7 +19,7 @@
         <InstallTo><DiskID>0</DiskID><PartitionID>1</PartitionID></InstallTo>
       </OSImage></ImageInstall>
       <UserData><AcceptEula>true</AcceptEula></UserData>
-      <!-- This machine has no security chip. Windows 10 does not look at these. -->
+      <!-- This machine has no security chip. Only for Windows 11: see run.sh. -->
       <RunSynchronous>
         <RunSynchronousCommand wcm:action="add"><Order>1</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassTPMCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
         <RunSynchronousCommand wcm:action="add"><Order>2</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassSecureBootCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
