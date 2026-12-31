@@ -41,6 +41,6 @@ fn main() {
 }
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("HKCUA only runs on Windows 11.");
+    eprintln!("HKCUA only runs on Windows 10 and 11.");
     std::process::exit(1);
 }

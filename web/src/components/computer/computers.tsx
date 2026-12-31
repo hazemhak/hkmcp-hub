@@ -245,7 +245,7 @@ export function PairDialog({ known, onClose, onDownloads }: { known: Computer[];
   const local = !!code && /^http:\/\/(localhost|127\.|\[::1\])/.test(code.url);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-xl" title={t("Add a computer")} description={t("The agent needs Windows 11 on a 64-bit computer. Nothing has to be opened in its firewall or router.")} footer={<Button onClick={onClose}>{added ? t("Done") : t("Close")}</Button>}>
+      <DialogContent className="max-w-xl" title={t("Add a computer")} description={t("The agent needs Windows 10 or 11 on a 64-bit computer. Nothing has to be opened in its firewall or router.")} footer={<Button onClick={onClose}>{added ? t("Done") : t("Close")}</Button>}>
         {error ? (
           <Notice tone="bad">
             <p>{error}</p>

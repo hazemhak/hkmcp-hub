@@ -60,7 +60,7 @@ export function NoComputers({ children }: { children?: ReactNode }) {
   return (
     <Card>
       <Empty icon={MonitorIcon} title={t("No computers yet")}>
-        <p>{t("Install the agent HKCUA on a computer with Windows 11, and connect it with a code that works once.")}</p>
+        <p>{t("Install the agent HKCUA on a computer with Windows 10 or 11, and connect it with a code that works once.")}</p>
         {children}
       </Empty>
     </Card>

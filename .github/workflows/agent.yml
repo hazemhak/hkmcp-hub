@@ -43,7 +43,10 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
           HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
       # The dashboard is not part of this test.
+      # A Windows of its own has no Visual C++ files.
       - name: The hub and the test
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
           mkdir -p web/dist agent-dist tests-out
           cargo build --locked --features test-tools --bins
@@ -76,6 +79,23 @@ jobs:
           rm -f "$RUNNER_TEMP/key"
       - uses: actions/upload-artifact@v4
         with: { name: agent, path: agent-dist }
+  # GitHub has no machine with Windows 10, so this one is installed first. Releases do not wait for it.
+  windows-10:
+    needs: package
+    if: ${{ !inputs.sign }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: agent-tests, path: files/tests-out }
+      - uses: actions/download-artifact@v5
+        with: { name: agent, path: files/agent-dist }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip
+          sudo chmod 666 /dev/kvm
+          agent/windows10/run.sh files
   desktop:
     needs: package
     strategy:

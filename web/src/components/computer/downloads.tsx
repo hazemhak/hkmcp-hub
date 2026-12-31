@@ -32,7 +32,7 @@ export function Downloads() {
       {(d) => (
         <div className="space-y-4">
           <Card>
-            <CardHeader title={t("Agent for Windows 11 (x64)")} hint={t("One program. It needs no Python, Node.js, Docker or AI model.")}>
+            <CardHeader title={t("Agent for Windows 10 and 11 (x64)")} hint={t("One program. It needs no Python, Node.js, Docker or AI model.")}>
               {d.version && <Badge>{t("Version {v}", { v: d.version })}</Badge>}
             </CardHeader>
             {d.files.length ? (

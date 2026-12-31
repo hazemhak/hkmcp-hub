@@ -31,19 +31,19 @@ LangString Program ${LANG_ENGLISH} "The agent"
 LangString Program ${LANG_ARABIC} "البرنامج"
 LangString Auto ${LANG_ENGLISH} "Start with Windows"
 LangString Auto ${LANG_ARABIC} "التشغيل مع ويندوز"
-LangString OldWindows ${LANG_ENGLISH} "This program needs 64-bit Windows 11."
-LangString OldWindows ${LANG_ARABIC} "يحتاج هذا البرنامج إلى ويندوز 11 بمعمارية 64 بت."
+LangString OldWindows ${LANG_ENGLISH} "This program needs 64-bit Windows 11, or Windows 10 version 2004 or newer."
+LangString OldWindows ${LANG_ARABIC} "يحتاج هذا البرنامج إلى ويندوز 11 أو ويندوز 10 الإصدار 2004 أو أحدث، بمعمارية 64 بت."
 LangString Keep ${LANG_ENGLISH} "Also delete the settings, the pairing with the hub and the agent's browser profile?"
 LangString Keep ${LANG_ARABIC} "هل تريد أيضًا حذف الإعدادات والربط بالخادم وملف المتصفح الخاص بالبرنامج؟"
 
 Function .onInit
-  ; 20348 is Windows Server 2022, which the tests run on. Windows 11 starts at 22000.
+  ; Windows 10 version 2004. Older ones cannot leave the agent's frame out of pictures of the screen.
   ${IfNot} ${RunningX64}
   ${AndIfNot} ${IsNativeARM64}
     MessageBox MB_ICONSTOP "$(OldWindows)" /SD IDOK
     Abort
   ${EndIf}
-  ${IfNot} ${AtLeastBuild} 20348
+  ${IfNot} ${AtLeastBuild} 19041
     MessageBox MB_ICONSTOP "$(OldWindows)" /SD IDOK
     Abort
   ${EndIf}
