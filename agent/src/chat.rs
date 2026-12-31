@@ -277,13 +277,9 @@ fn idle() -> &'static str {
     t("Your message", "رسالتك")
 }
 fn hello() {
-    write(
-        t(
-            "Say what you want done on this computer, by typing or by talking. Ctrl+Alt+F12 stops everything at once.",
-            "قل ما تريد فعله على هذا الكمبيوتر، كتابةً أو بالكلام. يوقف Ctrl+Alt+F12 كل شيء فورًا.",
-        ),
-        Look::Step,
-    );
+    let what = t("Say what you want done on this computer, by typing or by talking.", "قل ما تريد فعله على هذا الكمبيوتر، كتابةً أو بالكلام.");
+    let stop = if ui::hotkey() { t("Ctrl+Alt+F12 stops everything at once.", "يوقف Ctrl+Alt+F12 كل شيء فورًا.") } else { "" };
+    write(format!("{what} {stop}").trim(), Look::Step);
 }
 fn arrange(c: &Chat) {
     let mut r = RECT::default();

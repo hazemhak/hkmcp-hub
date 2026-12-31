@@ -807,8 +807,10 @@ async fn chat_without_a_hub() {
     ])
     .await;
     let mut d = Desk::new().await;
-    d.pair("person").await;
+    // Windows gives the stop key to the first program that asks for it.
     d.start("alone", &[]);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    d.pair("person").await;
 
     // Nothing is set up yet, so it shows its settings. From there to the AI models.
     let w = "HK Computer Use Agent";
@@ -875,9 +877,6 @@ async fn chat_without_a_hub() {
     tokio::time::sleep(Duration::from_secs(4)).await;
     let n = p.asked.lock().unwrap().len();
     tokio::task::spawn_blocking(|| lab("hotkey")).await.unwrap();
-    // The key stopped both agents, and only a person lets the first one go on.
-    let id = d.one("person").await["id"].as_str().unwrap().to_string();
-    d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "resume"})).await;
     seen(&d, "Stopped.").await;
     assert_eq!(p.asked.lock().unwrap().len(), n, "no question after the stop");
 
