@@ -100,13 +100,16 @@ pub fn main(args: &[String]) {
         let other = || FindWindowW(PCWSTR(class.as_ptr()), None).ok().filter(|w| !w.is_invalid());
         if has("--quit") {
             if let Some(w) = other() {
+                use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+                let mut pid = 0;
+                GetWindowThreadProcessId(w, Some(&mut pid));
+                let process = OpenProcess(PROCESS_SYNCHRONIZE, false, pid);
                 let _ = PostMessageW(Some(w), QUIT, WPARAM(0), LPARAM(0));
-                // The installer waits for this program, so this waits for the other one.
-                for _ in 0..50 {
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                    if other().is_none() {
-                        break;
-                    }
+                // The installer waits for this program, so this waits for the other one. Its window is gone a moment
+                // before the process, and until then Windows keeps the file locked.
+                if let Ok(p) = process {
+                    WaitForSingleObject(p, 10_000);
+                    let _ = windows::Win32::Foundation::CloseHandle(p);
                 }
             }
             return;

@@ -759,7 +759,8 @@ impl Run<'_> {
                 if !wait {
                     return Ok(None);
                 }
-                let w = self.until(limit(15_000), |_| {
+                // The first start of a program can take long on a slow computer.
+                let w = self.until(limit(30_000), |_| {
                     let all = win::list();
                     let own = |w: &HWND| (s.pid != 0 && win::pid(*w) == s.pid) || s.exe.as_ref().is_some_and(|e| win::program(*w) == *e);
                     // A program that runs already may show its window again instead of a new one.
