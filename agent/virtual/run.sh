@@ -101,7 +101,7 @@ if [ ! -e web/done.txt ]; then
   echo "No result."
   screen 640x
   echo "What the machine said over its serial port:"
-  tr -d '\r' <serial.txt | tail -c 20000 || true
+  tr -d '\r' <serial.txt | tail -c 6000 || true
 fi
 for f in setup tests unlock; do
   if [ -e web/$f.txt ]; then cat web/$f.txt; elif [ -e web/so-far-$f.txt ]; then echo "$f, so far:"; cat web/so-far-$f.txt; fi
