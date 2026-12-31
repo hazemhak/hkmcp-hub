@@ -107,7 +107,8 @@ pub fn run(uia: &Uia, job: &Job) -> Outcome {
         if of > 1 && job.chat.is_none() {
             SHARED.tell(ToHub::Progress { id: job.id.clone(), step: i as u32 + 1, of, label: s.action.name().into() });
         }
-        end = x.step(s, &(i + 1).to_string());
+        // Windows shows its picture of the locked screen on the person's own desktop, so input would arrive there.
+        end = if crate::unlock::locked() { fail("locked", "The computer is locked.") } else { x.step(s, &(i + 1).to_string()) };
         if end.is_err() {
             break;
         }

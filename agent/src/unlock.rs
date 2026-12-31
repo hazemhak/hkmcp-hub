@@ -140,7 +140,7 @@ pub fn ask(id: String) {
             _ => return fail("unlock_not_set_up", "Unlocking is not set up on this computer. A person has to do it there, in the window of the agent."),
         }
         if !locked() {
-            return if crate::sys::locked() {
+            return if crate::sys::elsewhere() {
                 fail("locked", "The computer is not locked, but shows a prompt of Windows that only a person at the computer can answer.")
             } else {
                 fail("not_locked", "The computer is not locked.")
@@ -155,18 +155,29 @@ pub fn ask(id: String) {
 }
 const REFUSED_TEXT: &str = "Windows did not accept the stored password, so it was deleted and is not tried again. It probably changed. A person has to enter the new one at the computer, in the window of the agent.";
 fn silent<T>() -> Res<T> {
-    fail("unlock_failed", "The sign-in screen of the computer does not answer. The computer may show another person's sign-in, or be used over Remote Desktop.")
+    fail(
+        "unlock_failed",
+        "The sign-in screen of the computer does not answer. The computer may show another person's sign-in, ask for Ctrl+Alt+Del, or be used over Remote Desktop.",
+    )
 }
 /// The sign-in screen may still be starting.
 fn open() -> Res<File> {
     let mut session = 0;
     unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session)? };
-    let until = Instant::now() + Duration::from_secs(8);
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut knock = Instant::now() + Duration::from_secs(1);
     loop {
         // Whoever is at the other end may see who this is, and nothing more.
         match File::options().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION.0).open(pipe(session)) {
             Ok(f) => return Ok(f),
-            Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(200)),
+            Err(_) if Instant::now() < until => {
+                // Windows asks for the ways to sign in only once its picture is gone.
+                if knock < Instant::now() {
+                    crate::input::past_the_picture();
+                    knock += Duration::from_secs(2);
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
             Err(_) => return silent(),
         }
     }
@@ -188,8 +199,13 @@ pub fn prove(id: String, signature: Vec<u8>) {
                 let _ = tx.send(f.read_exact(&mut b).map(|()| b));
             });
             let until = Instant::now() + Duration::from_secs(25);
+            let mut knock = Instant::now() + Duration::from_secs(2);
             while Instant::now() < until {
-                if !locked() && !crate::sys::locked() {
+                if knock < Instant::now() {
+                    crate::input::past_the_picture();
+                    knock += Duration::from_secs(2);
+                }
+                if !crate::sys::locked() {
                     return Ok(());
                 }
                 match said.recv_timeout(Duration::from_millis(100)) {
