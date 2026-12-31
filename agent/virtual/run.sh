@@ -17,6 +17,8 @@ curl -fsSL --retry 3 -o windows.iso "$link" &
 iso=$!
 curl -fsSL --retry 3 -o web/chrome.msi https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi
 cp "$here/autounattend.xml" cd/
+# Without a security chip Windows 11 refuses. The setup of Windows 10 hung in the one run that had these lines.
+if [ "$1" = 10 ]; then sed -i '/<!-- This machine has no/,/<\/RunSynchronous>/d' cd/autounattend.xml; fi
 genisoimage -quiet -J -r -o answers.iso cd
 cp "$here/guest.ps1" web/
 cp "$here/../installer/test-install.ps1" "$files/"
@@ -83,6 +85,6 @@ if [ ! -e web/done.txt ]; then
   echo "No result."
   screen 640x
 fi
-cat web/setup.txt web/tests.txt web/unlock.txt 2>/dev/null || true
+cat web/setup.txt web/unlock.txt web/tests.txt 2>/dev/null || true
 echo "Setup, tests and remote unlock ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
 [ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0 0" ]
