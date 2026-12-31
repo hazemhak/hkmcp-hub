@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-31, version 0.11.1.
+Only what was really run is listed as tested. Last update: 2026-12-31, version 0.11.2.
 
 ## Done
 
@@ -56,6 +56,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 | What | How | Result |
 |---|---|---|
 | Microsoft Defender turned on, Windows Server 2022 and 2025 | The way before (encoded, from memory) and the new file, with PowerShell 5.1 and 7, local, over SSH, and with PowerShell as login shell. Microsoft's harmless test text was blocked in both ways, so the protection was working | Defender blocks neither way |
+| Avast | Reported by the owner on 2026-12-31, not run by the tests: Avast blocked the way before in 0.11.0 (IDP.HELU.CMD.Generic24, a command line detection), and *Test and detect system* works with 0.11.1 and Avast on | Works |
 | A blocked file, and a policy against scripts | Defender with a file it blocks, and the policy, on the same computers: what PowerShell and SFTP say. The hub's messages for it with a stand-in | Pass |
 | The task that installs updates | The real task as SYSTEM, with a stand-in for the installation. Task and file are gone afterwards | Pass |
 
@@ -85,12 +86,12 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 
 ## Not tested
 
-- **Antivirus programs other than Microsoft Defender** with the Windows Manager's script. The block that was reported on 2026-12-30 could not be repeated, so it is not proven that the new way ends it
+- **Antivirus programs other than Microsoft Defender and Avast** with the Windows Manager's script
 
 - **The computer use agent on an ordinary Windows 11 computer at home** with an Intel or AMD processor and a graphics card. The Windows 11 test machine has an ARM processor and no graphics card
 - **Several screens, and screens with scaling** such as 150 %. The test machines have one screen without scaling
 - **ChatGPT and Hermes with the computer use agent.** The tests use the official MCP library
-- **A signed update of the agent from the dashboard.** The repository has no signing key yet. The checks of version and signature have tests, the exchange of the program has not
+- **A signed update of the agent from the dashboard.** The checks of version and signature have tests, the exchange of the program has not
 - **The agent at a locked screen, at administrator prompts and over Remote Desktop.** It refuses these by design, and that was not tried on a real desktop
 
 - **Tailscale Funnel and Serve over https with a real Tailscale account**, and the certificate. Headscale does not have them. The commands follow Tailscale's program, and a stand-in was used
@@ -111,10 +112,10 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 - **Registering at the 136 services added in 0.5.0.** Only their public sign-in details were read. Some may still refuse the hub
 - **A complete login at a real provider.** The library entries follow the providers' documents. Only the Google entry was used with a real account, by the owner
 - **One Google login for several Google services.** Google's documents list the permissions of each service, and the hub asks for all of them at once. Google's login page accepted eight services at once, and its MCP servers then refused seven of them with status 403 until they were turned on in the Google Cloud project. The owner then reported on 2026-12-29 that it works. Which services and tools were tried is not recorded. If not, connect the services one by one
-- **An update from a real signed GitHub release.** None exists until there is a signing key
+- **An update from a real signed GitHub release.** 0.11.2 is the first one, so the next release can show it
 - **`hkmcp-hub update` on Windows** as an installed service
 
 ## Open
 
-- [ ] Make a signing key and build with it, so that hubs can update themselves
+- [ ] Try an update from one signed release to the next
 - [ ] Try the packages on the real server and on your own Windows computer

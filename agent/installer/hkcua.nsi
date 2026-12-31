@@ -36,6 +36,19 @@ LangString OldWindows ${LANG_ARABIC} "يحتاج هذا البرنامج إلى 
 LangString Keep ${LANG_ENGLISH} "Also delete the settings, the pairing with the hub and the agent's browser profile?"
 LangString Keep ${LANG_ARABIC} "هل تريد أيضًا حذف الإعدادات والربط بالخادم وملف المتصفح الخاص بالبرنامج؟"
 
+; Deletes the program. An antivirus or Windows may hold the file for a moment.
+!macro Remove
+  StrCpy $0 0
+  ${Do}
+    Delete "$INSTDIR\HKCUA.exe"
+    ${IfNot} ${FileExists} "$INSTDIR\HKCUA.exe"
+      ${ExitDo}
+    ${EndIf}
+    Sleep 250
+    IntOp $0 $0 + 1
+  ${LoopUntil} $0 >= 40
+!macroend
+
 Function .onInit
   ; 20348 is Windows Server 2022, which the tests run on. Windows 11 starts at 22000.
   ${IfNot} ${RunningX64}
@@ -53,8 +66,10 @@ Section "$(Program)" Main
   SectionIn RO
   SetOutPath "$INSTDIR"
   ; An older version ends first. Settings are in another folder and stay.
-  IfFileExists "$INSTDIR\HKCUA.exe" 0 +2
+  ${If} ${FileExists} "$INSTDIR\HKCUA.exe"
     ExecWait '"$INSTDIR\HKCUA.exe" --quit'
+    !insertmacro Remove
+  ${EndIf}
   File /oname=HKCUA.exe "${PROGRAM}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\HK Computer Use Agent.lnk" "$INSTDIR\HKCUA.exe"
@@ -77,7 +92,7 @@ Section Uninstall
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "HKCUA"
   DeleteRegKey HKCU "${KEY}"
   Delete "$SMPROGRAMS\HK Computer Use Agent.lnk"
-  Delete "$INSTDIR\HKCUA.exe"
+  !insertmacro Remove
   Delete "$INSTDIR\HKCUA.old"
   Delete "$INSTDIR\HKCUA.new"
   Delete "$INSTDIR\Uninstall.exe"

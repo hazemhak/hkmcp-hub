@@ -69,7 +69,7 @@ jobs:
           MINISIGN_PASSWORD: ${{ inputs.sign && secrets.MINISIGN_PASSWORD || '' }}
         run: |
           if [ -n "$MINISIGN_KEY" ]; then
-            umask 077 && printf '%s\n' "$MINISIGN_KEY" >"$RUNNER_TEMP/key" && umask 022
+            scripts/signing-key-file.sh "$RUNNER_TEMP/key"
             export MINISIGN_KEY_FILE="$RUNNER_TEMP/key"
           fi
           packaging/agent.sh tests-out/HKCUA.exe agent-dist
@@ -97,7 +97,14 @@ jobs:
           $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
           New-Item $k -Force | Out-Null
           Set-ItemProperty $k DisablePrivacyExperience 1 -Type DWord
+          # They also open a window of WSL, again and at any time, which then lies in front of the tests. Ending it is too late:
+          # the terminal keeps its window. So on these throwaway machines wsl.exe starts a program that ends at once.
+          Get-CimInstance Win32_Process -Filter "Name='wsl.exe'" | ForEach-Object { "wsl: $($_.CommandLine), started by $((Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue).Name)" }
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k Debugger 'C:\Windows\System32\systray.exe'
           Get-Process WWAHost, wsl, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | ForEach-Object { "closed $($_.Name)"; Stop-Process $_ -Force }
+          Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*wsl*' | Stop-Process -Force
           Start-Sleep 3
           Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
       - name: Install, upgrade and remove it
