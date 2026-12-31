@@ -1,5 +1,11 @@
 # Changes
 
+## 0.13.0
+
+- **Remote unlock.** A locked Windows computer can be unlocked from the dashboard, and by AI apps with `computer_control` when you allow it. The Windows password is entered once at the computer and stays there, encrypted. Off until you turn it on in the hub and at the computer. Apps ask you each time, and the computer locks again after the work. How to set it up and what it means: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md#remote-unlock). What was tested, and what was not, is in [TASKS.md](TASKS.md)
+- **Lock** in the menu of a computer, and as an action for apps
+- Both the hub and the agent on the computer need this version for it
+
 ## 0.12.0
 
 - **HK Computer Use Agent for Windows 10.** The same setup now works on 64-bit Windows 10 from version 2004 (build 19041) on, and on Windows 11. Older ones are refused, because they cannot leave the agent's frame out of pictures of the screen. What was tested, and what was not, is in [TASKS.md](TASKS.md)
