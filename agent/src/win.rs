@@ -57,7 +57,7 @@ pub fn base(path: &str) -> String {
 /// Whether a program may be started or controlled, by its file name.
 pub fn permitted(program: &str) -> Res {
     let n = base(program);
-    let p = SHARED.policy.load();
+    let p = SHARED.rules();
     let has = |l: &[String]| l.contains(&n);
     let ext = n.rsplit_once('.').map_or("", |x| x.1);
     if has(&p.blocked_apps) {
@@ -199,7 +199,7 @@ pub fn check(w: HWND) -> Res {
     let p = owner(w);
     let name = image(p).map(|i| base(&i)).unwrap_or_default();
     // The desktop and the taskbar belong to nobody's list.
-    if !matches!(class(w).as_str(), "Shell_TrayWnd" | "Progman" | "WorkerW") || !SHARED.policy.load().blocked_apps.is_empty() {
+    if !matches!(class(w).as_str(), "Shell_TrayWnd" | "Progman" | "WorkerW") || !SHARED.rules().blocked_apps.is_empty() {
         permitted(&name)?;
     }
     if *sys::ELEVATED {

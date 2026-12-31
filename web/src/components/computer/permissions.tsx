@@ -45,6 +45,30 @@ export function Permissions({ computer: c, actions }: { computer: Computer; acti
           ))}
         </div>
       </Card>
+      <Card className="space-y-3 p-4">
+        <h2 className="text-sm font-semibold">{t("Remote unlock")}</h2>
+        <div className="divide-y">
+          <Row label={t("Unlock this computer from the hub")} hint={t("For you and for AI apps. It works while the computer is awake and its user is still signed in, not after a restart.")}>
+            {(id) => <Switch id={id} disabled={off} checked={r.permissions.unlock} onCheckedChange={(unlock) => set({ permissions: { ...r.permissions, unlock } })} />}
+          </Row>
+          {r.permissions.unlock && (
+            <>
+              <Row label={t("Ask me each time an AI app wants to unlock it")} hint={t("Also when the other actions need no approval.")}>
+                {(id) => <Switch id={id} disabled={off} checked={r.unlock_approval} onCheckedChange={(unlock_approval) => set({ unlock_approval })} />}
+              </Row>
+              <Row label={t("Lock again after (seconds without work)")} hint={t("Only when it was unlocked from here. An emergency stop locks it at once.")}>
+                {(id) => <Input id={id} className="w-28" type="number" min={15} max={3600} value={Number.isNaN(r.relock_secs) ? "" : r.relock_secs} onChange={(e) => set({ relock_secs: e.target.valueAsNumber })} />}
+              </Row>
+            </>
+          )}
+        </div>
+        {r.permissions.unlock && (
+          <>
+            <UnlockState computer={c} />
+            {!r.unlock_approval && <Notice tone="warning">{t("AI apps can unlock this computer without asking you. Anybody near its screen can use it until it locks again.")}</Notice>}
+          </>
+        )}
+      </Card>
       <Card className="space-y-4 p-4">
         <h2 className="text-sm font-semibold">{t("Which programs")}</h2>
         <Field label={t("Only these programs")} hint={t("When this list has entries, AI apps can start and control nothing else.")}>
@@ -129,5 +153,19 @@ export function Permissions({ computer: c, actions }: { computer: Computer; acti
         </div>
       )}
     </fieldset>
+  );
+}
+
+/** What is left to do at the computer itself. The password is typed there and never comes here. */
+function UnlockState({ computer: c }: { computer: Computer }) {
+  const { t } = useI18n();
+  if (!c.info.features) return null;
+  if (c.info.unlock === "ready" && c.info.permissions.unlock) return <Notice>{t("It is set up at the computer.")}</Notice>;
+  if (c.info.unlock === "unsupported") return <Notice tone="warning">{t("The agent there cannot do this. It needs agent 0.14 or newer, on a computer with an Intel or AMD processor.")}</Notice>;
+  return (
+    <Notice tone="warning">
+      {c.info.unlock === "refused" && <p>{t("Windows did not accept the stored password, so it was deleted. It probably changed.")}</p>}
+      <p>{t("One step is left at the computer: open HKCUA there, press “Turn on…” next to Remote unlock, and enter the Windows password (not the PIN). It stays on that computer, encrypted.")}</p>
+    </Notice>
   );
 }

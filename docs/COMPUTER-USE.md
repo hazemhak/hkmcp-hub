@@ -5,6 +5,7 @@ Chrome and Edge. You decide what is allowed, watch live, take over, and stop eve
 
 On each computer runs a small program, **HK Computer Use Agent (HKCUA)**. It connects to the hub by itself, so nothing has to be opened in
 its firewall or router. The hub needs no screen and can run on a server. The agent needs no Python, Node.js, Docker or AI model.
+If you like, you can also [chat or talk with it at the computer](#chat-and-talk-without-a-hub), with an AI model of your choice, with or without a hub.
 
 The agent is for **64-bit Windows 11, and Windows 10 from version 2004**. It is a different thing from the [Windows Manager](WINDOWS-MANAGER.md), which looks after a
 computer (services, updates, files, PowerShell) without touching its screen.
@@ -52,7 +53,7 @@ need a refresh of its tool list. In ChatGPT: the connector's page, **Refresh**.
 | `computer_execute` | Many actions in one call |
 | `computer_screenshot` | A picture of the screen, a window or a part. The same picture is not sent twice |
 | `computer_workflow` | Save and run lists of actions |
-| `computer_control` | Pause and resume |
+| `computer_control` | Pause and resume, lock and unlock |
 | `computer_stop` | End running work |
 
 **Advanced Mode** (tab Settings) adds ten tools for single actions, such as `computer_click`. Most apps work better without them.
@@ -124,6 +125,68 @@ Limits for single apps, keys and endpoints work as for [every other server](../C
 apps wait until you give control back. For text in another language use the text box below the picture. Choose *Low Bandwidth* on a slow
 connection, and *High Quality* to read small text.
 
+## Remote unlock
+
+A locked computer can be unlocked from the dashboard, and by AI apps when you allow it. It is off until you turn it on in two places.
+
+1. In the dashboard: **Permissions**, choose the computer, turn on **Unlock this computer from the hub**, and save.
+2. At the computer: open HKCUA, press **Turn on…** next to **Remote unlock**, agree to administrator rights, and enter the password of
+   your Windows account. The password, not the PIN. For a Microsoft account it is the password of that account.
+
+Then a locked computer has a button **Unlock** in the dashboard. AI apps use `computer_control` with the action `unlock`, and you approve
+each time under **Pending approvals**. You can turn that question off for a computer.
+
+- **It locks again** after 3 minutes without work, or the time that you set, and at once after an emergency stop. Only when it was unlocked from the hub.
+- **The password stays on that computer**, encrypted. The hub never has it. Every try is in **Activity History**.
+- **When you change your Windows password**, the next unlock fails once. The old password is then deleted and never tried again, so your
+  account is not locked. Enter the new one in the window of the agent.
+- **Signing in by hand stays as it was**: password, PIN, fingerprint and face.
+- **To turn it off**, press **Turn off…** in the window of the agent. That deletes the password and removes the add-on from the sign-in screen.
+  Removing the agent does it too.
+
+It needs a computer that is **awake**, with you **still signed in**. It does not work after a restart, after signing out, while the computer
+sleeps, or while it is used over Remote Desktop. An account without a password cannot be unlocked this way, and computers with an ARM
+processor cannot load the add-on. Where Windows asks for Ctrl+Alt+Del before signing in, as Windows Server and some company computers do,
+it does not work either. Set Windows to keep the computer awake: **Settings, System, Power**.
+
+While it is unlocked, anybody near the screen can use the computer. Read [what it means for security](../SECURITY.md#remote-unlock) first.
+
+## Chat and talk without a hub
+
+The agent can also work on its own. You write or say what you want, an AI model of your choice decides on the steps, and the agent does them.
+It needs no hub, and it works beside one: when an app from the hub is busy, the chat waits, and the other way round.
+
+1. Open HKCUA and press **AI models…**, or choose it in the menu of the icon next to the clock.
+2. Choose what the chat uses, enter the key or sign in, and press **Save**.
+3. Press **Open the chat**. Write, or press **Talk**.
+
+| The chat uses | You need | Understanding your voice |
+|---|---|---|
+| ChatGPT with my subscription | **Sign in…**, which opens ChatGPT's page in your browser | By Windows |
+| OpenAI with an API key | A key from platform.openai.com. OpenAI charges for use | By OpenAI |
+| Google Gemini with an API key | A key from aistudio.google.com | By Gemini |
+| My own provider (OpenAI-compatible) | The address, the name of a model, and a key if the provider wants one. Also for models on your own network, such as Ollama or LM Studio | By Windows |
+
+A Gemini subscription cannot be used, because Google offers no official way for that. The model has to be able to use tools. One that also
+understands pictures can do more.
+
+**Talking** goes in turns: you speak, it works and answers, and then it listens again until you press **End talking**. It does not listen
+while it works or speaks, so you cannot interrupt it by voice. Windows recognises only the languages that are installed for its speech recognition,
+and Arabic is not among them. For Arabic save an OpenAI or Gemini key, even when the chat uses something else: a saved key is then used for listening.
+Answers are read by a voice of Windows. If it has none for the language, Gemini reads them when you saved a key for it. Otherwise they are only shown.
+
+**What it may do**
+
+- The switches under *What apps may do* in the window of the agent count here too. The permissions, blocked programs and approvals in the
+  dashboard do not: they are for apps from the hub.
+- Command windows and system tools are always out of reach, and a locked computer stays locked.
+- Under **AI models…** you choose when a box at the computer asks you first: never, before sensitive actions, or before everything.
+- **Stop** in the chat and **Ctrl+Alt+F12** end the work and the listening at once.
+
+**What goes to the provider**: what you write and say, and what the agent reads on the screen for the task, including pictures. If the chat
+listens or reads with the key of another provider, that one gets the sound or the answer. The hub sees none of it.
+The conversation is not saved and is gone when the agent ends. Read [what it means for security](../SECURITY.md#chat-at-the-computer).
+
 ## Workflows
 
 A workflow is a saved list of actions with a name. AI apps save one with `computer_workflow`, or you write it in the tab **Workflows**.
@@ -138,7 +201,8 @@ with the right signature.
 ## Limits
 
 - **Locked screen, sign-in screen and the Windows administrator prompt** cannot be seen or used. Windows does not allow it, and the agent does not try to
-  get around it. Somebody has to be signed in. Over Remote Desktop the screen locks when you disconnect.
+  get around it. Somebody has to be signed in. A locked computer can be unlocked when you set up [remote unlock](#remote-unlock). Over Remote Desktop
+  the screen locks when you disconnect.
 - **Programs that run as administrator** cannot be controlled, unless the agent itself runs as administrator. Better do that part yourself.
 - **Programs that draw everything themselves**, such as games and some design programs, offer no names of buttons. There an app has to work with pictures.
 - **Frames from another website inside a page**, such as payment forms, are not read directly. The agent uses Windows and the mouse there.

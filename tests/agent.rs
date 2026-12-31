@@ -251,12 +251,15 @@ async fn native_programs() {
     }
     d.rules(&id, |r| r["blocked_apps"] = json!([])).await;
     // A command window that somebody else opened is out of reach too.
-    let mut shell = Command::new("cmd").args(["/c", "start", "HKCUA shell", "cmd", "/k", "title HKCUA shell"]).spawn().unwrap();
-    let _ = shell.wait();
+    // Started like by a person: with the input of this test it would end at once.
+    let start = "(Start-Process cmd -ArgumentList '/k title HKCUA shell' -PassThru).Id";
+    let shell = Command::new("powershell").args(["-NoProfile", "-Command", start]).output().unwrap();
+    let shell = String::from_utf8(shell.stdout).unwrap().trim().to_string();
     d.ok("desk", json!([{"action": "wait_for_window", "title": "HKCUA shell", "timeout_ms": 10000}])).await;
     let (code, why) = d.fails("desk", json!([{"action": "focus_window", "title": "HKCUA shell"}, {"action": "type", "text": "exit"}])).await;
     assert!(code == "blocked_app", "{code}: {why}");
-    let _ = Command::new("taskkill").args(["/f", "/fi", "WINDOWTITLE eq HKCUA shell*"]).output();
+    // By its process. Ending it by its title also ended the program that had started these tests on Windows 11.
+    assert!(Command::new("taskkill").args(["/f", "/pid", &shell]).status().unwrap().success(), "{shell}");
 
     d.ok("desk", json!([{"action": "close_app", "name": "lab"}])).await;
 }
@@ -266,9 +269,19 @@ async fn native_programs() {
 async fn notepad() {
     let mut d = Desk::new().await;
     d.pair("desk").await;
-    let v = d
-        .ok("desk", json!([{"action": "open_app", "name": "notepad"}, {"action": "type", "text": "Hello from HKCUA, مرحبا بكم"}, {"action": "wait_for", "element": {"role": "edit"}, "text": "مرحبا بكم"}, {"action": "read", "target": {"role": "edit"}}]))
-        .await;
+    d.ok("desk", json!([{"action": "open_app", "name": "notepad"}, {"action": "type", "text": "Hello from HKCUA, مرحبا بكم"}])).await;
+    // A new Notepad of Windows 11 explains itself in front of the text, and hides the text from other programs until then.
+    // The note comes in with a movement, so a first click can miss it, as that of a person can.
+    for i in 1..=5 {
+        let v = d.run("desk", json!([{"action": "click", "target": "Got it", "timeout_ms": 2000}])).await;
+        if v["ok"] != true {
+            break;
+        }
+        println!("closed the note of Notepad, click {i}: {v}");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let v =
+        d.ok("desk", json!([{"action": "wait_for", "element": {"role": "edit"}, "text": "مرحبا بكم"}, {"action": "read", "target": {"role": "edit"}}])).await;
     println!("{v}");
     assert_eq!(v["results"].as_array().unwrap().iter().rev().find(|r| r["action"] == "read").unwrap()["result"], "Hello from HKCUA, مرحبا بكم");
     assert_eq!(v["state"]["app"], "notepad.exe");
@@ -564,6 +577,141 @@ async fn live_view_and_manual_control() {
     assert_eq!(v["results"][0]["result"], "Hié", "{v}\nbefore: {before}\nafter: {after}");
 }
 
+/// Locks the desktop and signs in again through the add-on for Windows' sign-in screen. It needs the password of the
+/// person who runs it (HKCUA_PASSWORD), and changes it. HKCUA_TYPIST is an address where the test asks somebody at the
+/// keyboard to type the password.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "locks the desktop"]
+async fn remote_unlock() {
+    let Ok(password) = std::env::var("HKCUA_PASSWORD") else { return println!("SKIPPED: no HKCUA_PASSWORD") };
+    let mut d = Desk::new().await;
+    let id = d.pair("desk").await;
+    if d.one("desk").await["info"]["unlock"] == "unsupported" {
+        return println!("SKIPPED: this computer cannot load the add-on");
+    }
+    let state = async |want: &str| eventually(want, async || d.one("desk").await["info"]["unlock"] == want).await;
+    let control = async |action: &str| d.tool("computer_control", json!({"computer_id": "desk", "action": action})).await;
+    // The person at the computer. Nobody has to agree to administrator rights on a test computer.
+    let person = async |args: Vec<String>| {
+        let mut c = tokio::process::Command::new(exe("HKCUA_EXE"));
+        let c = c.args(args).arg("--quiet").env("HKCUA_DIR", d.tmp.path().join("desk")).kill_on_drop(true);
+        tokio::time::timeout(Duration::from_secs(60), c.status()).await.expect("the setup to end").unwrap().code().unwrap()
+    };
+    let set_up = async |p: &str| {
+        let f = d.tmp.path().join("password.txt");
+        std::fs::write(&f, p).unwrap();
+        let r = person(vec!["--unlock-on".into(), "--password-file".into(), f.display().to_string()]).await;
+        std::fs::remove_file(f).unwrap();
+        r
+    };
+    let registered = || {
+        let k = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{5B1D6D0C-7F0E-4A53-9C5E-2F6A1E0B7D43}";
+        Command::new("reg").args(["query", k]).output().unwrap().status.success()
+    };
+    let unlock = async |what: &str| {
+        // As in real use, the sign-in screen has been there for a while.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let t = Instant::now();
+        let v = control("unlock").await;
+        println!("BENCH unlock, {what}, ms: {}\n{v}", t.elapsed().as_millis());
+        if v["ok"] != true {
+            // Who was in front, and whether the sign-in screen has the add-on.
+            println!("{}", d.one("desk").await["status"]);
+            for args in [["/m", "hkcua*"], ["/fi", "imagename eq LogonUI.exe"], ["/fi", "imagename eq LockApp.exe"]] {
+                println!("{}", String::from_utf8_lossy(&Command::new("tasklist").args(args).output().unwrap().stdout));
+            }
+        }
+        v
+    };
+
+    // Off on both sides until people turn it on.
+    d.rules(&id, |r| {
+        r["unlock_approval"] = json!(false);
+        r["relock_secs"] = json!(20);
+    })
+    .await;
+    assert_eq!(control("unlock").await["error"]["code"], "not_allowed");
+    d.rules(&id, |r| r["permissions"]["unlock"] = json!(true)).await;
+    assert_eq!(control("unlock").await["error"]["code"], "unlock_not_set_up");
+    assert_ne!(set_up("not the password").await, 0);
+    assert!(!registered());
+    assert_eq!(set_up(&password).await, 0);
+    assert!(registered());
+    state("ready").await;
+    // The person who runs the agent cannot read it, not even encrypted.
+    println!("{}", String::from_utf8_lossy(&Command::new("reg").args(["query", r"HKLM\SOFTWARE\HKCUA\Unlock", "/s"]).output().unwrap().stdout));
+
+    // Locked: no work. Unlocked by an app: work. Quiet: locked again.
+    assert_eq!(control("lock").await["ok"], true);
+    d.mood("desk", "locked").await;
+    let (code, why) = d.fails("desk", json!([{"action": "wait", "ms": 1}])).await;
+    assert!(code == "locked" && why.contains("action unlock"), "{why}");
+    let v = unlock("first").await;
+    assert!(v["ok"] == true && v["locks_again_after_secs"] == 20, "{v}");
+    d.open_lab("desk").await;
+    let v = d.ok("desk", json!([{"action": "type", "text": "After the lock", "target": {"name": "Name", "role": "edit"}}, {"action": "read", "target": {"name": "Name", "role": "edit"}}, {"action": "wait", "ms": 25000}])).await;
+    assert_eq!(v["results"][0]["result"], "After the lock", "{v}");
+    let t = Instant::now();
+    assert_eq!(d.one("desk").await["status"]["mood"], "ready", "work keeps it unlocked");
+    while d.one("desk").await["status"]["mood"] != "locked" {
+        assert!(t.elapsed() < Duration::from_secs(40), "it did not lock again");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    println!("locked again after {} s", t.elapsed().as_secs());
+    assert!(t.elapsed() > Duration::from_secs(10));
+
+    // An emergency stop locks at once, and then no app gets in.
+    assert_eq!(unlock("again").await["ok"], true);
+    d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "stop"})).await;
+    d.mood("desk", "stopped").await;
+    assert_eq!(control("unlock").await["error"]["code"], "stopped");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "resume"})).await;
+    d.mood("desk", "locked").await;
+
+    // Signing in by hand works as before, with the add-on in place.
+    if let Ok(typist) = std::env::var("HKCUA_TYPIST") {
+        client().put(typist).body("please").send().await.unwrap().error_for_status().unwrap();
+        d.mood("desk", "ready").await;
+        println!("signed in by hand");
+        // Nothing locks a computer that a person unlocked.
+        tokio::time::sleep(Duration::from_secs(25)).await;
+        assert_eq!(d.one("desk").await["status"]["mood"], "ready");
+        control("lock").await;
+        d.mood("desk", "locked").await;
+    } else {
+        assert_eq!(unlock("after a stop").await["ok"], true);
+        control("lock").await;
+        d.mood("desk", "locked").await;
+    }
+
+    // The password changed. One try, then it is forgotten, so that Windows does not lock the account.
+    let new = "Bb2-changed-while-locked";
+    let me = std::env::var("USERNAME").unwrap();
+    // As with Ctrl+Alt+Del, so that what Windows encrypted for this person stays readable.
+    let change = format!("([ADSI]'WinNT://./{me},user').ChangePassword('{password}', '{new}')");
+    let run = |c: &str| Command::new("powershell").args(["-NoProfile", "-Command", c]).output().unwrap().status.success();
+    // Some computers let only administrators change it.
+    let reset = format!("$p = Start-Process net -ArgumentList 'user','{me}','{new}','/y' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
+    assert!(run(&change) || run(&reset), "the password did not change");
+    let v = unlock("old password").await;
+    assert_eq!(v["error"]["code"], "unlock_refused", "{v}");
+    state("refused").await;
+    assert_eq!(control("unlock").await["error"]["code"], "unlock_refused");
+    assert_eq!(set_up(new).await, 0);
+    state("ready").await;
+    let v = unlock("new password").await;
+    assert_eq!(v["ok"], true, "{v}");
+
+    // Off: nothing of it is left.
+    assert_eq!(person(vec!["--unlock-off".into()]).await, 0);
+    state("off").await;
+    assert!(!registered() && !Command::new("reg").args(["query", r"HKLM\SOFTWARE\HKCUA\Unlock"]).output().unwrap().status.success());
+    assert_eq!(control("unlock").await["error"]["code"], "unlock_not_set_up");
+    let h = d.hub.admin.get("/native/activity?manager=computer").await.to_string();
+    assert!(h.contains("computer_unlock") && !h.contains(&password) && !h.contains(new));
+}
+
 /// The targets of the specification, measured by the agent itself and by the hub. Nothing is asserted here but that
 /// the work was done: the numbers belong to the computer that they were measured on.
 #[tokio::test(flavor = "multi_thread")]
@@ -617,4 +765,175 @@ async fn speed() {
     let i = d.one("desk").await;
     println!("BENCH on {} {} with {}", i["info"]["os"], i["info"]["arch"], i["info"]["monitors"][0]);
     println!("BENCH working: memory {:.1} MB", i["status"]["agent_memory"].as_f64().unwrap() / 1048576.0);
+}
+
+/// Stands in for an AI provider: gives prepared answers and keeps what it was asked.
+struct Provider {
+    address: String,
+    asked: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+}
+impl Provider {
+    async fn new(answers: Vec<Value>) -> Self {
+        use axum::{Json, Router, routing};
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+        let (all, left) = (asked.clone(), std::sync::Arc::new(std::sync::Mutex::new(answers.into_iter())));
+        let app = Router::new()
+            .route("/v1/models", routing::get(async || Json(json!({"data": [{"id": "small"}, {"id": "large"}]}))))
+            .route(
+                "/v1/chat/completions",
+                routing::post(async move |Json(b): Json<Value>| {
+                    all.lock().unwrap().push(b);
+                    let a = left.lock().unwrap().next().unwrap_or(json!({"content": "Nothing prepared."}));
+                    let end = if a["tool_calls"].is_array() { "tool_calls" } else { "stop" };
+                    let v = json!({"choices": [{"delta": a, "finish_reason": end}]});
+                    ([("content-type", "text/event-stream")], format!("data: {v}\n\ndata: [DONE]\n\n"))
+                }),
+            )
+            // Pictures are larger than the usual limit.
+            .layer(axum::extract::DefaultBodyLimit::max(64 << 20));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/v1", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        Self { address, asked }
+    }
+    /// The results that the model got for its calls, in the last question.
+    fn results(&self) -> Vec<String> {
+        let all = self.asked.lock().unwrap();
+        let m = all.last().map(|b| b["messages"].as_array().unwrap().clone()).unwrap_or_default();
+        m.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap().to_string()).collect()
+    }
+}
+fn call_of(name: &str, args: Value) -> Value {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    json!({"tool_calls": [{"index": 0, "id": format!("c{n}"), "function": {"name": name, "arguments": args.to_string()}}]})
+}
+
+/// An agent without a hub, that somebody writes to. A second agent stands in for the person: it opens the windows of
+/// the first one, types and clicks there.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "controls the desktop"]
+async fn chat_without_a_hub() {
+    let name = json!({"name": "Name", "role": "edit"});
+    let run = |a: Value| call_of("computer_execute", json!({"actions": a}));
+    let p = Provider::new(vec![
+        run(json!([{"action": "open_app", "name": exe("HKCUA_LAB")}, {"action": "wait_for_window", "title": "HKCUA Lab"}, {"action": "type", "text": "from the chat", "target": name, "clear": true}, {"action": "click", "target": "Save"}])),
+        call_of("computer_state", json!({})),
+        call_of("computer_screenshot", json!({})),
+        json!({"content": "Saved it. تم الحفظ"}),
+        run(json!([{"action": "clipboard_get"}])),
+        json!({"content": "Then not."}),
+        run(json!([{"action": "clipboard_get"}])),
+        run(json!([{"action": "open_app", "name": "powershell"}])),
+        json!({"content": "Not possible."}),
+        run(json!([{"action": "repeat", "times": 100, "steps": [{"action": "type", "text": "x".repeat(500), "target": {"name": "Notes", "role": "edit"}, "clear": true}]}])),
+    ])
+    .await;
+    let mut d = Desk::new().await;
+    // Windows gives the stop key to the first program that asks for it.
+    d.start("alone", &[]);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    d.pair("person").await;
+
+    // Nothing is set up yet, so it shows its settings. From there to the AI models.
+    let w = "HK Computer Use Agent";
+    d.ok("person", json!([{"action": "wait_for_window", "title": w, "timeout_ms": 15000}, {"action": "click", "target": {"name": "AI models…", "role": "button", "window": w}}, {"action": "wait_for_window", "title": "AI models"}])).await;
+    picture_of(&d, "AI models").await;
+    let s = d.tool("computer_state", json!({"computer_id": "person", "window": "AI models"})).await;
+    println!("{s:#}");
+    let models = |t: Value| {
+        let mut t = t;
+        t["window"] = json!("AI models");
+        t
+    };
+    d.ok("person", json!([
+        {"action": "set_value", "target": models(json!({"role": "combobox", "index": 0})), "value": "My own provider (OpenAI-compatible)"},
+        {"action": "wait_for", "element": models(json!({"name": "Address, such as https://api.example.com/v1"}))},
+        {"action": "type", "text": p.address, "target": models(json!({"name": "Address, such as https://api.example.com/v1", "role": "edit"})), "clear": true},
+        {"action": "click", "target": models(json!({"name": "Save", "role": "button"}))},
+        {"action": "wait_for", "element": models(json!({"name": "It works. Models to choose from: 2", "role": "text"})), "timeout_ms": 10000}
+    ])).await;
+    picture_of(&d, "AI models").await;
+    d.ok(
+        "person",
+        json!([{"action": "click", "target": models(json!({"name": "Open the chat", "role": "button"}))}, {"action": "wait_for_window", "title": CHAT}]),
+    )
+    .await;
+    let s = d.tool("computer_state", json!({"computer_id": "person", "window": CHAT})).await;
+    println!("{s:#}");
+
+    // A whole task: a program, the windows, a picture, and the answer.
+    write(&d, "Write something and save it").await;
+    seen(&d, "Saved it. تم الحفظ").await;
+    d.said("person", "Saved 1: from the chat").await;
+    let r = p.results();
+    println!("{r:#?}");
+    assert!(r.len() == 3 && r[0].contains("\"ok\":true") && r[1].contains("Saved 1: from the chat"), "{r:#?}");
+    {
+        let all = p.asked.lock().unwrap();
+        let last = all.last().unwrap();
+        assert_eq!((&last["model"], &last["messages"][1]["content"]), (&json!("small"), &json!("Write something and save it")));
+        let m = last["messages"].as_array().unwrap().last().unwrap();
+        assert!(m["content"][1]["image_url"]["url"].as_str().unwrap().len() > 10_000, "a picture");
+    }
+    picture_of(&d, CHAT).await;
+
+    // The clipboard needs a yes, and a no is a no.
+    write(&d, "Read my clipboard").await;
+    d.ok("person", json!([{"action": "wait_for_window", "title": "Allow this?"}])).await;
+    picture_of(&d, "Allow this?").await;
+    d.ok("person", json!([{"action": "click", "target": {"name": "No", "role": "button", "window": "Allow this?"}, "timeout_ms": 10000}])).await;
+    seen(&d, "Then not.").await;
+    assert!(p.results().last().unwrap().contains("did not allow"), "{:?}", p.results());
+    // Stopping takes the question away too.
+    write(&d, "Read it again").await;
+    d.ok("person", json!([{"action": "wait_for_window", "title": "Allow this?"}, {"action": "click", "target": {"name": "Stop", "role": "button", "window": CHAT}}, {"action": "wait_for_window", "title": "Allow this?", "gone": true}])).await;
+    seen(&d, "Stopped.").await;
+    // A new chat starts empty. Shells stay out of reach.
+    d.ok("person", json!([{"action": "click", "target": {"name": "New chat", "role": "button", "window": CHAT}}])).await;
+    write(&d, "Open a shell").await;
+    seen(&d, "Not possible.").await;
+    assert!(p.results().last().unwrap().contains("blocked_app"), "{:?}", p.results());
+
+    // The stop key ends the chat's work and the answer.
+    write(&d, "Write a lot").await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let n = p.asked.lock().unwrap().len();
+    tokio::task::spawn_blocking(|| lab("hotkey")).await.unwrap();
+    seen(&d, "Stopped.").await;
+    assert_eq!(p.asked.lock().unwrap().len(), n, "no question after the stop");
+
+    // Closing it keeps the conversation.
+    d.ok("person", json!([{"action": "window", "op": "close", "title": CHAT}, {"action": "wait_for_window", "title": CHAT, "gone": true}])).await;
+    d.start("alone", &[]);
+    d.ok("person", json!([{"action": "wait_for_window", "title": CHAT}])).await;
+    seen(&d, "Not possible.").await;
+}
+const CHAT: &str = "Chat with this computer";
+async fn write(d: &Desk, text: &str) {
+    d.ok("person", json!([{"action": "type", "text": text, "target": {"name": "Your message", "role": "edit", "window": CHAT}, "clear": true}, {"action": "click", "target": {"name": "Send", "role": "button", "window": CHAT}}])).await;
+}
+/// Waits until the conversation has this in it.
+async fn seen(d: &Desk, text: &str) {
+    let mut last = Value::Null;
+    for _ in 0..60 {
+        last = d.run("person", json!([{"action": "read", "target": {"role": "document", "index": 0, "window": CHAT}, "timeout_ms": 1000}])).await;
+        if last["results"][0]["result"].as_str().is_some_and(|t| t.contains(text)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let s = d.tool("computer_state", json!({"computer_id": "person", "window": CHAT, "include": ["windows", "elements"]})).await;
+    panic!("\"{text}\" is not in the chat: {last:#}\n{s:#}");
+}
+/// Keeps a picture of a window.
+async fn picture_of(d: &Desk, window: &str) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let r = call(&d.c, "computer_screenshot", json!({"computer_id": "person", "window": window, "max_side": 640})).await.unwrap();
+    let data = r.content.iter().find_map(|c| c.as_image()).unwrap().data.clone();
+    if let Ok(dir) = std::env::var("HKCUA_PICTURES") {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(PathBuf::from(dir).join(format!("{}.jpg", window.replace(|c: char| !c.is_ascii_alphanumeric(), "-"))), STANDARD.decode(&data).unwrap())
+            .unwrap();
+    }
 }

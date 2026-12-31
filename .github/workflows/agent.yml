@@ -9,6 +9,10 @@ on:
     branches: [main]
     paths: [agent/**, protocol/**, src/computer/**, tests/agent.rs, .github/workflows/agent.yml]
   workflow_dispatch:
+    inputs:
+      only:
+        description: Test only on this virtual computer (10 or 11)
+        type: string
   workflow_call:
     inputs:
       sign:
@@ -34,11 +38,17 @@ jobs:
             target
           key: agent-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
           restore-keys: agent-${{ hashFiles('Cargo.lock') }}
-      - run: cargo fmt -p hkcua -p hkcua-protocol --check && cargo clippy --locked -p hkcua --all-targets -- -D warnings
+      - run: cargo fmt -p hkcua -p hkcua-protocol -p hkcua-unlock --check && cargo clippy --locked -p hkcua -p hkcua-unlock --all-targets -- -D warnings
         shell: bash
-      - run: cargo test --locked -p hkcua -p hkcua-protocol -- --nocapture
+      - run: cargo test --locked -p hkcua -p hkcua-protocol -p hkcua-unlock -- --nocapture
+      # The add-on for the sign-in screen comes first, because the program contains it.
       - name: The program, as it is released
-        run: cargo build --release --locked -p hkcua --bins --example lab
+        run: |
+          cargo build --release --locked -p hkcua-unlock --lib --example host
+          export HKCUA_UNLOCK_DLL="$(pwd -W)/target/release/hkcua_unlock.dll"
+          ls -l "$HKCUA_UNLOCK_DLL"
+          cargo build --release --locked -p hkcua --bins --example lab
+        shell: bash
         env:
           RUSTFLAGS: -C target-feature=+crt-static
           HKMCP_UPDATE_PUBKEY: ${{ vars.HKMCP_UPDATE_PUBKEY }}
@@ -53,7 +63,7 @@ jobs:
           cargo test --locked --features test-tools --test agent --no-run --message-format=json | grep '"name":"agent"' | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | sed 's/\\\\/\//g' >path.txt
           cat path.txt
           cp "$(cat path.txt)" tests-out/agent-test.exe
-          cp target/debug/hkmcp-hub.exe target/debug/mock-mcp.exe target/release/HKCUA.exe target/release/examples/lab.exe tests-out/
+          cp target/debug/hkmcp-hub.exe target/debug/mock-mcp.exe target/release/HKCUA.exe target/release/examples/lab.exe target/release/examples/host.exe target/release/hkcua_unlock.dll tests-out/
           pwd -W >tests-out/where.txt
           ls -l tests-out
         shell: bash
@@ -79,12 +89,18 @@ jobs:
           rm -f "$RUNNER_TEMP/key"
       - uses: actions/upload-artifact@v4
         with: { name: agent, path: agent-dist }
-  # GitHub has no machine with Windows 10, so this one is installed first. Releases do not wait for it.
-  windows-10:
+  # GitHub has no machine with Windows 10, and its Windows 11 has an ARM processor, so these are installed first.
+  # Releases do not wait for them.
+  virtual:
+    name: windows-${{ matrix.windows }}
     needs: package
     if: ${{ !inputs.sign }}
+    strategy:
+      fail-fast: false
+      matrix:
+        windows: ${{ fromJSON(inputs.only && format('[{0}]', inputs.only) || '[10, 11]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -95,9 +111,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip
           sudo chmod 666 /dev/kvm
-          agent/windows10/run.sh files
+          agent/virtual/run.sh ${{ matrix.windows }} files
   desktop:
     needs: package
+    if: ${{ !inputs.only }}
     strategy:
       fail-fast: false
       matrix:
@@ -144,8 +161,21 @@ jobs:
           $env:HKCUA_EXE = "$PWD\tests-out\HKCUA.exe"
           $env:HKCUA_LAB = "$PWD\tests-out\lab.exe"
           $env:HKCUA_PICTURES = "$PWD\pictures"
-          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture
-          exit $LASTEXITCODE
+          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock
+          $tests = $LASTEXITCODE
+          # Last, because it locks the desktop and changes the password. This machine is thrown away.
+          $env:HKCUA_PASSWORD = 'Aa1-' + [guid]::NewGuid()
+          net user $env:USERNAME $env:HKCUA_PASSWORD | Out-Null
+          # Windows Server asks for Ctrl+Alt+Del before it shows the ways to sign in, and only a person can press that.
+          Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System DisableCAD 1 -Type DWord
+          $host_test = 0
+          if ('${{ matrix.os }}' -notlike '*-arm') {
+            # First in a program that stands in for the sign-in screen.
+            & tests-out/host.exe "$PWD\tests-out\hkcua_unlock.dll" ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+            $host_test = $LASTEXITCODE
+          }
+          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture remote_unlock
+          exit (0 + ($tests -ne 0 -or $host_test -ne 0 -or $LASTEXITCODE -ne 0))
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "pictures-${{ matrix.os }}", path: pictures, retention-days: 3, if-no-files-found: ignore }

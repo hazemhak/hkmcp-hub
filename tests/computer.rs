@@ -412,3 +412,70 @@ async fn session(hub: &TestHub) -> (String, String) {
 async fn cookie(hub: &TestHub) -> String {
     session(hub).await.0
 }
+
+async fn control(c: &Client, computer: &str, action: &str) -> Value {
+    json_of(&say(c, "computer_control", json!({"computer_id": computer, "action": action})).await)
+}
+#[tokio::test(flavor = "multi_thread")]
+async fn locking_and_unlocking() {
+    let lab = Lab::new().await;
+    let (_a, id) = lab.pair("Unlockable").await;
+    let (_b, other) = lab.pair("two").await;
+    let c = lab.hub.mcp("", &lab.hub.key(json!({"name": "assistant"})).await).await;
+    let wait = json!([{"action": "wait", "ms": 1}]);
+    eventually("the computer to be locked", async || lab.one("Unlockable").await["status"]["mood"] == "locked").await;
+
+    // Off until an administrator allows it, for people as for apps.
+    assert_eq!(control(&c, "Unlockable", "unlock").await["error"]["code"], "not_allowed");
+    let press = |id: &str, action: &str| {
+        let (path, body) = (format!("/computers/{id}/control"), json!({"action": action}));
+        let admin = &lab.hub.admin;
+        async move { admin.call(Method::POST, &path, Some(body)).await }
+    };
+    assert_ne!(press(&id, "unlock").await.0, 200);
+    let v = exec(&c, "Unlockable", wait.clone()).await;
+    assert!(v["error"]["code"] == "locked" && !v.to_string().contains("computer_control"), "{v}");
+    let v = json_of(&say(&c, "computer_list", json!({})).await).to_string();
+    assert!(v.contains(r#""can_unlock":false"#) && !v.contains(r#""can_unlock":true"#), "{v}");
+
+    // Allowed: a person unlocks it at once.
+    for id in [&id, &other] {
+        lab.rules(id, |r| r["permissions"]["unlock"] = json!(true)).await;
+    }
+    let (s, v) = press(&id, "unlock").await;
+    assert_eq!((s, &v["ok"], &v["locks_again_after_secs"]), (reqwest::StatusCode::OK, &json!(true), &json!(180)), "{v}");
+    eventually("the desktop", async || lab.one("Unlockable").await["status"]["mood"] == "ready").await;
+    assert_eq!(exec(&c, "Unlockable", wait.clone()).await["ok"], true);
+    assert_eq!(control(&c, "Unlockable", "lock").await["ok"], true);
+    eventually("the lock", async || lab.one("Unlockable").await["status"]["mood"] == "locked").await;
+
+    // An app hears how, and has to wait for a yes, also where nothing else needs one.
+    lab.rules(&id, |r| r["approval"] = json!("never")).await;
+    let v = exec(&c, "Unlockable", wait.clone()).await;
+    assert!(v["error"]["message"].as_str().unwrap().contains("action unlock"), "{v}");
+    assert_eq!(control(&c, "Unlockable", "unlock").await["error"]["code"], "approval_required");
+    let w = lab.hub.admin.get("/native/approvals?pending=true&manager=computer").await;
+    let w = w.as_array().unwrap().iter().find(|a| a["op"] == "computer_unlock").cloned().unwrap();
+    assert_eq!(lab.one("Unlockable").await["status"]["mood"], "locked");
+    lab.hub.admin.post(&format!("/native/approvals/{}/decide", w["id"].as_str().unwrap()), json!({"approve": true})).await;
+    assert_eq!(control(&c, "Unlockable", "unlock").await["ok"], true);
+    // One yes is for one time.
+    control(&c, "Unlockable", "lock").await;
+    eventually("the lock", async || lab.one("Unlockable").await["status"]["mood"] == "locked").await;
+    assert_eq!(control(&c, "Unlockable", "unlock").await["error"]["code"], "approval_required");
+    lab.rules(&id, |r| r["unlock_approval"] = json!(false)).await;
+    assert_eq!(control(&c, "Unlockable", "unlock").await["ok"], true);
+    eventually("the desktop", async || lab.one("Unlockable").await["status"]["mood"] == "ready").await;
+    assert_eq!(control(&c, "Unlockable", "unlock").await["note"], "It was not locked.");
+
+    // Nobody has set up the other one, and a stopped one stays as it is.
+    assert_eq!(control(&c, "two", "unlock").await["error"]["code"], "unlock_not_set_up");
+    press(&id, "stop").await;
+    eventually("the stop", async || lab.one("Unlockable").await["status"]["mood"] == "stopped").await;
+    assert_eq!(control(&c, "Unlockable", "unlock").await["error"]["code"], "stopped");
+
+    // Every try is in the history, with who it was.
+    let h = lab.hub.admin.get("/native/activity?manager=computer").await;
+    let of = |op: &str| h["entries"].as_array().unwrap().iter().filter(|e| e["op"] == op).count();
+    assert!(of("computer_unlock") >= 8 && of("computer_lock") == 2, "{h}");
+}

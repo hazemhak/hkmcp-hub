@@ -1,12 +1,13 @@
-import { Hand, Monitor as MonitorIcon, Pause, Play } from "lucide-react";
+import { Hand, Lock, LockOpen, Monitor as MonitorIcon, Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { Empty } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, Tip } from "@/components/ui/controls";
+import { MenuItem } from "@/components/ui/menu";
 import { api, useAction } from "@/lib/api";
-import { type Computer, moodOf, moods } from "@/lib/computer";
+import { canLock, canUnlock, type Computer, moodOf, moods } from "@/lib/computer";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -25,11 +26,11 @@ export function MoodBadge({ computer: c }: { computer: Computer }) {
 export function useControl() {
   const { t } = useI18n();
   const { run, busy } = useAction();
-  const said = { pause: t("Paused"), resume: t("The work can go on"), stop: t("Stopped") };
-  return { busy, control: (c: Computer, action: "pause" | "resume" | "stop") => run(() => api("POST", `/computers/${c.id}/control`, { action }), said[action]) };
+  const said = { pause: t("Paused"), resume: t("The work can go on"), stop: t("Stopped"), lock: t("Locked"), unlock: t("Unlocked") };
+  return { busy, control: (c: Computer, action: keyof typeof said) => run(() => api("POST", `/computers/${c.id}/control`, { action }), said[action]) };
 }
 
-/** Pause or resume, and stop. */
+/** Unlock, pause or resume, and stop. */
 export function Controls({ computer: c }: { computer: Computer }) {
   const { t } = useI18n();
   const { can } = useSession();
@@ -38,6 +39,11 @@ export function Controls({ computer: c }: { computer: Computer }) {
   const held = c.status?.mood === "paused" || c.status?.mood === "stopped";
   return (
     <>
+      {c.status?.mood === "locked" && canUnlock(c) && (
+        <Button size="sm" busy={busy} onClick={() => control(c, "unlock")}>
+          <LockOpen /> {t("Unlock")}
+        </Button>
+      )}
       <Button size="sm" variant="outline" disabled={busy} onClick={() => control(c, held ? "resume" : "pause")}>
         {held ? <Play /> : <Pause />} {held ? t("Resume") : t("Pause")}
       </Button>
@@ -47,6 +53,19 @@ export function Controls({ computer: c }: { computer: Computer }) {
         </Button>
       )}
     </>
+  );
+}
+
+/** Lock or unlock, as an entry of a menu. */
+export function LockItem({ computer: c }: { computer: Computer }) {
+  const { t } = useI18n();
+  const { control } = useControl();
+  const locked = c.status?.mood === "locked";
+  if (!c.online || !(locked ? canUnlock(c) : canLock(c))) return null;
+  return (
+    <MenuItem onSelect={() => void control(c, locked ? "unlock" : "lock")}>
+      {locked ? <LockOpen /> : <Lock />} {locked ? t("Unlock") : t("Lock")}
+    </MenuItem>
   );
 }
 

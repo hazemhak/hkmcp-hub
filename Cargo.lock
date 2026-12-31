@@ -1644,11 +1644,13 @@ checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
 name = "hkcua"
-version = "0.12.0"
+version = "0.14.0"
 dependencies = [
  "arc-swap",
+ "base64 0.23.1",
  "fast_image_resize",
  "futures-util",
+ "getrandom 0.4.4",
  "hkcua-protocol",
  "image-webp",
  "jpeg-encoder",
@@ -1661,6 +1663,7 @@ dependencies = [
  "tokio",
  "tokio-native-tls",
  "tokio-tungstenite",
+ "ureq",
  "windows 0.101.0",
  "winresource",
 ]
@@ -1676,6 +1679,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hkcua-unlock"
+version = "0.14.0"
+dependencies = [
+ "ed25519-dalek",
+ "hkcua-protocol",
+ "windows 0.101.0",
+ "windows-core 0.101.0",
+ "winresource",
+]
+
+[[package]]
 name = "hkdf"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1686,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "hkmcp-hub"
-version = "0.12.0"
+version = "0.14.0"
 dependencies = [
  "age",
  "arc-swap",
@@ -1700,6 +1714,7 @@ dependencies = [
  "chrono",
  "clap",
  "dashmap",
+ "ed25519-dalek",
  "flate2",
  "futures",
  "getrandom 0.3.4",
@@ -5204,6 +5219,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
+name = "ureq"
+version = "3.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b019e091c7f0b7d69ff216293c10bfaffc2073516b55ee4bb38e897fbed17559"
+dependencies = [
+ "base64 0.23.1",
+ "der",
+ "log",
+ "native-tls",
+ "percent-encoding",
+ "rustls-pki-types",
+ "ureq-proto",
+ "utf8-zero",
+]
+
+[[package]]
+name = "ureq-proto"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704"
+dependencies = [
+ "base64 0.23.1",
+ "http",
+ "httparse",
+ "log",
+]
+
+[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5215,6 +5258,12 @@ dependencies = [
  "serde",
  "serde_derive",
 ]
+
+[[package]]
+name = "utf8-zero"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "utf8_iter"

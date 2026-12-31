@@ -31,6 +31,10 @@ pub struct Rules {
     pub picture: Picture,
     pub approval: Approval,
     pub sensitive: BTreeSet<String>,
+    /// A person has to approve each time an app unlocks the computer, whatever `approval` says.
+    pub unlock_approval: bool,
+    /// A computer that was unlocked from here is locked again after this long without work.
+    pub relock_secs: u32,
 }
 impl Default for Rules {
     fn default() -> Self {
@@ -47,6 +51,8 @@ impl Default for Rules {
             picture: Picture::default(),
             approval: Approval::Sensitive,
             sensitive: ["close_app_force", "clipboard_get", "browser_eval"].map(String::from).into(),
+            unlock_approval: true,
+            relock_secs: p.relock_secs,
         }
     }
 }
@@ -67,6 +73,7 @@ impl Rules {
             user_quiet_ms: self.user_quiet_ms,
             indicator: self.indicator,
             picture: if self.profile == Profile::Custom { self.picture } else { self.profile.picture() },
+            relock_secs: self.relock_secs,
         }
     }
     pub fn validate(&mut self) -> Result<()> {
@@ -85,6 +92,9 @@ impl Rules {
         }
         if !(500..=600_000).contains(&self.user_quiet_ms) {
             bail!("The quiet time must be between 0.5 and 600 seconds");
+        }
+        if !(15..=3600).contains(&self.relock_secs) {
+            bail!("The time until the computer locks again must be between 15 seconds and an hour");
         }
         let p = &self.picture;
         if !(p.max_side == 0 || (320..=7680).contains(&p.max_side)) || !(20..=100).contains(&p.quality) || !(1..=60).contains(&p.fps) {

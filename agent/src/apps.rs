@@ -115,7 +115,7 @@ fn launch(name: &str, args: &[String]) -> Res<Started> {
     let refused = win::permitted(&exe);
     // The list of allowed programs has file names. The name of an entry of the Start menu may be another one, so its
     // window decides then. A blocked name is refused at once.
-    let listed = !crate::shared::SHARED.policy.load().allowed_apps.is_empty();
+    let listed = !crate::shared::SHARED.rules().allowed_apps.is_empty();
     if let Err(e) = &refused
         && !(listed && e.message.contains("is not one of"))
     {

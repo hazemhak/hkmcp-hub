@@ -76,7 +76,12 @@ Messages when connecting: [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md#if-it-does-n
 |---|---|
 | The agent does not connect | The hub address must start with `https://`, and be the one in **Add a computer**. Behind a reverse proxy, WebSockets have to be passed on: see [CONFIGURATION.md](CONFIGURATION.md#https) |
 | "The code is not valid" | Codes work once and for 10 minutes. Make a new one |
-| *Locked by Windows* | Somebody has to be signed in with the screen unlocked. Closing a Remote Desktop window locks it |
+| *Locked by Windows* | Unlock it at the computer, or set up [remote unlock](docs/COMPUTER-USE.md#remote-unlock). Closing a Remote Desktop window locks it too |
+| Remote unlock: "did not accept the stored password" | The Windows password changed. Enter the new one at the computer: HKCUA, **Remote unlock**, **Turn on…** |
+| Remote unlock: "the sign-in screen does not answer" | The computer shows another person's sign-in or a Remote Desktop session, or Windows asks for Ctrl+Alt+Del first. After a restart somebody has to sign in once by hand |
+| Chat: the key is refused | Copy it again under **AI models…**. An OpenAI key also needs credit at platform.openai.com, a ChatGPT subscription does not include that |
+| Chat: "Talk" hears nothing | Windows: **Settings, Privacy & security, Microphone**, allow desktop apps. Then check which microphone is the default one |
+| Chat: "Talk" does not understand your language | With ChatGPT's subscription or your own provider, Windows does the listening, in few languages. Save an OpenAI or Gemini key too, and it is used for listening |
 | *Emergency stop* does not go away | On purpose: a person has to press **Resume** in the dashboard or **Continue** in the menu of the icon next to the clock |
 | Apps wait again and again | Somebody uses the mouse or keyboard. Turn the waiting off under **Permissions**, *At the computer* |
 | A program cannot be controlled | It runs as administrator, or it is on the list of blocked programs. The error in **Activity History** says which |

@@ -3,7 +3,9 @@
 //! MessagePack with field names, so either side may add fields and messages that an older one ignores. Nothing here
 //! belongs to one operating system: an agent says in [`Info`] what it can do.
 mod action;
+pub mod unlock;
 pub use action::*;
+pub use unlock::Unlock;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -33,10 +35,12 @@ pub struct Permissions {
     pub apps: bool,
     pub clipboard: bool,
     pub browser: bool,
+    /// Unlock the computer with the password that a person stored on it. Off until somebody turns it on, on both sides.
+    pub unlock: bool,
 }
 impl Default for Permissions {
     fn default() -> Self {
-        Self { view: true, input: true, apps: true, clipboard: true, browser: true }
+        Self { view: true, input: true, apps: true, clipboard: true, browser: true, unlock: false }
     }
 }
 impl Permissions {
@@ -47,6 +51,7 @@ impl Permissions {
             apps: self.apps && o.apps,
             clipboard: self.clipboard && o.clipboard,
             browser: self.browser && o.browser,
+            unlock: self.unlock && o.unlock,
         }
     }
     pub fn allows(self, n: Need) -> bool {
@@ -120,6 +125,8 @@ pub struct Policy {
     pub indicator: bool,
     /// For the live view.
     pub picture: Picture,
+    /// A computer that was unlocked from the hub is locked again after this long without work.
+    pub relock_secs: u32,
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -132,6 +139,7 @@ impl Default for Policy {
             user_quiet_ms: 2000,
             indicator: true,
             picture: Picture::default(),
+            relock_secs: 180,
         }
     }
 }
@@ -170,6 +178,7 @@ pub struct Info {
     pub hotkey: bool,
     /// It was built with a signing key, so it can update itself.
     pub updates: bool,
+    pub unlock: Unlock,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,6 +317,9 @@ pub enum ToAgent {
         /// Set when the hub has a newer agent.
         #[serde(default)]
         newer: Option<String>,
+        /// What the hub signs unlock requests for this computer with, as the public key in hex.
+        #[serde(default)]
+        unlock_key: Option<String>,
     },
     Policy {
         policy: Policy,
@@ -369,6 +381,20 @@ pub enum ToAgent {
         #[serde(with = "serde_bytes")]
         data: Vec<u8>,
     },
+    /// Asks the sign-in screen for a number to sign. The answer is a `Challenge`.
+    Unlock {
+        id: String,
+    },
+    /// The signature over that number. Now the sign-in screen signs the person in.
+    UnlockProof {
+        id: String,
+        #[serde(with = "serde_bytes")]
+        signature: Vec<u8>,
+    },
+    /// Locks the desktop, as Win+L does.
+    Lock {
+        id: String,
+    },
     /// The access was taken away. The agent forgets its token.
     Revoked,
     #[serde(other)]
@@ -399,6 +425,15 @@ pub enum ToHub {
     Picture {
         id: String,
         image: Image,
+    },
+    Challenge {
+        id: String,
+        #[serde(with = "serde_bytes")]
+        nonce: Vec<u8>,
+    },
+    /// It is locked or unlocked now, as asked.
+    Did {
+        id: String,
     },
     Failed {
         id: String,
@@ -453,7 +488,7 @@ mod tests {
             ToAgent::Execute { id: "a".into(), request: r, timeout_ms: 5, who: "x".into() },
             ToAgent::Hands { events: vec![Hand::Key { code: "KeyA".into(), down: true }, Hand::Move { x: 0.5, y: 0.25 }] },
             ToAgent::Update { version: "1".into(), signature: "s".into(), total: 3, offset: 0, data: vec![1, 2, 3] },
-            ToAgent::Welcome { computer_id: "c".into(), token: None, name: None, policy: Policy::default(), newer: None },
+            ToAgent::Welcome { computer_id: "c".into(), token: None, name: None, policy: Policy::default(), newer: None, unlock_key: None },
         ] {
             assert_eq!(decode::<ToAgent>(&encode(&m)).unwrap(), m);
         }
@@ -462,6 +497,16 @@ mod tests {
         let b = encode(&f);
         assert!(b.len() < 5200, "bytes stay bytes: {}", b.len());
         assert_eq!(decode::<ToHub>(&b).unwrap(), f);
+    }
+
+    #[test]
+    fn unlocking_is_off_for_everybody_who_does_not_know_it() {
+        // Rules and agents from before 0.14 have no such field.
+        let p: Permissions = serde_json::from_value(json!({"view": true, "input": true, "apps": true, "clipboard": true, "browser": true})).unwrap();
+        assert!(!p.unlock && p.view);
+        assert!(!Permissions { unlock: true, ..p }.and(p).unlock);
+        assert_eq!(decode::<Info>(&encode(&json!({"name": "old"}))).unwrap().unlock, Unlock::Unsupported);
+        assert_ne!(unlock::text("a", &[1; 32]), unlock::text("b", &[1; 32]));
     }
 
     #[test]

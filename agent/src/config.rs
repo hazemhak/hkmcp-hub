@@ -21,10 +21,22 @@ pub struct Config {
     /// SHA-256 of the hub's own certificate, when a person confirmed one that Windows does not trust.
     pub fingerprint: String,
     pub permissions: Permissions,
+    /// The public key that this hub signs unlock requests for this computer with.
+    pub unlock_key: String,
+    /// The id that the hub gave this computer.
+    pub computer: String,
 }
 impl Default for Config {
     fn default() -> Self {
-        Self { hub: String::new(), name: crate::sys::computer_name(), token: String::new(), fingerprint: String::new(), permissions: Permissions::default() }
+        Self {
+            hub: String::new(),
+            name: crate::sys::computer_name(),
+            token: String::new(),
+            fingerprint: String::new(),
+            permissions: Permissions::default(),
+            unlock_key: String::new(),
+            computer: String::new(),
+        }
     }
 }
 
@@ -73,7 +85,7 @@ impl Config {
 pub fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn unhex(s: &str) -> Option<Vec<u8>> {
+pub fn unhex(s: &str) -> Option<Vec<u8>> {
     if s.is_empty() || !s.len().is_multiple_of(2) || !s.is_ascii() {
         return None;
     }
@@ -81,7 +93,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 }
 
 /// Windows' protection of secrets, bound to the user who is signed in.
-fn dpapi(b: &[u8], protect: bool) -> Option<Vec<u8>> {
+pub fn dpapi(b: &[u8], protect: bool) -> Option<Vec<u8>> {
     let input = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr().cast_mut() };
     let mut out = CRYPT_INTEGER_BLOB::default();
     unsafe {
