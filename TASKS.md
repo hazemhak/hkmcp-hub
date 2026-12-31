@@ -88,7 +88,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 
 | What | How | Result |
 |---|---|---|
-| Chat on real desktops | Windows 11 (the ARM64 machine), Windows Server 2022 and 2025, with a stand-in for the AI provider: an own provider set up in the window, a task that opens a program, types and saves, a picture sent to the model, the question before reading the clipboard answered with no, Stop while the question is open, a blocked command window, Ctrl+Alt+F12 in the middle of the work, a new chat, closing and opening again. An agent of the hub worked on the same desktop | Pass |
+| Chat on real desktops | Windows 11 (the ARM64 machine), Windows Server 2022 and 2025, and Windows 10 Enterprise 22H2 in a virtual machine, with a stand-in for the AI provider: an own provider set up in the window, a task that opens a program, types and saves, a picture sent to the model, the question before reading the clipboard answered with no, Stop while the question is open, a blocked command window, Ctrl+Alt+F12 in the middle of the work, a new chat, closing and opening again. An agent of the hub worked on the same desktop | Pass |
 | The windows | Pictures of the chat, the settings and the question looked at in English, on Windows Server 2025 | Fine |
 | Providers | OpenAI's and the OpenAI-compatible way of answering, in pieces, with tools, errors and stopping; the sign-in with ChatGPT, its renewal and refusals; speech to text and back. All against stand-ins that follow the providers' documents | Pass |
 | Voice | Windows' own voice said "Open the calculator, please" into a file, and Windows' own recognition understood it. Finding where speech starts and ends, with made-up sound | Pass |

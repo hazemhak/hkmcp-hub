@@ -59,7 +59,7 @@ All but the first two of those for Windows run in `.github/workflows/agent.yml`,
 
 ## Results
 
-The desktop tests and the setup test pass on the four systems, the chat (`chat_without_a_hub`) so far on three: not yet on Windows 10. The numbers are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent),
+The desktop tests and the setup test pass on the four systems, the one of the chat (`chat_without_a_hub`) too. The numbers are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent),
 and what was tested and what was not is in [TASKS.md](TASKS.md).
 
 ## What the real desktops taught
