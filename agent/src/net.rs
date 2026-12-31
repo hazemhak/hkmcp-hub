@@ -3,7 +3,7 @@ use crate::{
     config::{Config, hex},
     exec, input, live,
     shared::{Job, SHARED},
-    sys, uia, update, win,
+    sys, uia, unlock, update, win,
 };
 use futures_util::{SinkExt, StreamExt};
 use hkcua_protocol::{Hand, Monitor, Need, PAIR_SCHEME, Policy, SOCKET_PATH, Shot, ToAgent, ToHub, decode, encode};
@@ -243,11 +243,15 @@ async fn talk(
             Err(_) => continue,
         };
         match m {
-            ToAgent::Welcome { computer_id, token, name, policy, newer } => {
-                if let Some(t) = token {
+            ToAgent::Welcome { computer_id, token, name, policy, newer, unlock_key } => {
+                let key = unlock_key.unwrap_or_default();
+                if token.is_some() || SHARED.config.load().unlock_key != key {
                     let mut c = Config::clone(&SHARED.config.load());
-                    (c.hub, c.fingerprint) = (hub.into(), pin.into());
-                    c.set_token(Some(&format!("{computer_id}.{t}")));
+                    if let Some(t) = token {
+                        (c.hub, c.fingerprint) = (hub.into(), pin.into());
+                        c.set_token(Some(&format!("{computer_id}.{t}")));
+                    }
+                    c.unlock_key = key;
                     if let Err(e) = c.save() {
                         break Err(Trouble::Refused(format!("{} {e}", crate::ui::t("The settings could not be saved.", "تعذّر حفظ الإعدادات."))));
                     }
@@ -255,6 +259,8 @@ async fn talk(
                 SHARED.policy.store(Arc::new(policy));
                 *SHARED.out.lock().unwrap() = Some(tx.clone());
                 SHARED.online.store(true, SeqCst);
+                // What it said at first was before it knew the hub's key.
+                SHARED.tell(ToHub::Info { info: sys::info() });
                 SHARED.name.store(Arc::new(name.unwrap_or_default()));
                 let mut news = format!("{} {hub}", crate::ui::t("Connected to", "متصل بـ"));
                 if let Some(v) = newer {
@@ -268,13 +274,20 @@ async fn talk(
             }
             ToAgent::Policy { policy } => set_policy(policy),
             ToAgent::Execute { id, request, timeout_ms, who } => {
+                unlock::touch();
                 if SHARED.first_time(&id) {
                     SHARED.begin(Job::new(id, request, who, Duration::from_millis(timeout_ms)));
                 } else {
                     SHARED.tell(ToHub::Failed { id, code: "duplicate".into(), message: "This request ran already. It is not run again.".into() });
                 }
             }
-            m @ (ToAgent::State { .. } | ToAgent::Screenshot { .. }) => drop(work.look.send(m)),
+            m @ (ToAgent::State { .. } | ToAgent::Screenshot { .. }) => {
+                unlock::touch();
+                let _ = work.look.send(m);
+            }
+            ToAgent::Unlock { id } => unlock::ask(id),
+            ToAgent::UnlockProof { id, signature } => unlock::prove(id, signature),
+            ToAgent::Lock { id } => unlock::lock(id),
             ToAgent::Cancel { id } => SHARED.cancel(&id),
             ToAgent::Stop => SHARED.stop(crate::ui::t("Stopped in the dashboard", "أُوقف من لوحة التحكم")),
             ToAgent::Pause => SHARED.pause(),

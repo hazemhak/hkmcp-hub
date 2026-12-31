@@ -25,7 +25,7 @@ pub fn routes(a: &mut Api) {
     a.write::<Change, _, _>(Method::PATCH, "/computers/{id}", ADMIN, "computer.edit", "Change the name or the rules of a computer, or turn it off", change);
     a.post::<(), _, _>("/computers/{id}/revoke", ADMIN, "computer.revoke", "Take a computer's access away. It has to be paired again", revoke);
     a.delete("/computers/{id}", ADMIN, "computer.delete", "Remove a computer and take its access away", remove);
-    a.post::<Control, _, _>("/computers/{id}/control", OPERATOR, "computer.control", "Pause, resume or stop a computer", control);
+    a.post::<Control, _, _>("/computers/{id}/control", OPERATOR, "computer.control", "Pause, resume, stop, lock or unlock a computer", control);
     a.post::<(), _, _>("/computers/stop", OPERATOR, "computer.stop_all", "Stop the work on all computers at once", stop_all);
     a.post::<Run, _, _>("/computers/{id}/execute", ADMIN, "computer.execute", "Run actions on a computer", execute);
     a.post::<(), _, _>("/computers/{id}/update", ADMIN, "computer.update", "Send the signed agent of this hub to a computer", update);
@@ -144,11 +144,13 @@ async fn remove(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
 
 #[derive(Deserialize, JsonSchema)]
 struct Control {
-    /// pause, resume or stop
+    /// pause, resume, stop, lock or unlock
     action: String,
 }
 async fn control(c: Ctx, Path(id): Path<String>, Body(b): Body<Control>) -> ApiResult<Response> {
-    let v = all(&c).control(&person(&c), &id, &b.action).await?;
+    let ct = c.hub.stop.child_token();
+    let _end = ct.clone().drop_guard();
+    let v = all(&c).control(&person(&c), &id, &b.action, &ct).await?;
     Ok(audited(b.action, v))
 }
 async fn stop_all(c: Ctx) -> ApiResult<Json<Value>> {

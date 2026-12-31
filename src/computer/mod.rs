@@ -6,6 +6,7 @@ pub mod downloads;
 pub mod link;
 pub mod rules;
 pub mod tools;
+pub mod unlock;
 pub mod workflows;
 
 use crate::{
@@ -345,7 +346,7 @@ impl Computers {
             t = tokio::time::timeout(Duration::from_secs(s.queue_secs), l.turn.lock()) => t.map_err(|_| Fail::new("busy", format!("{} is busy with another request. Try again shortly, or end it with computer_stop.", c.name)))?,
             () = ct.cancelled() => return Err(cancelled()),
         };
-        l.usable()?;
+        l.usable(unlock::possible(c, &l.info.load()))?;
         let started = Instant::now();
         let limit = timeout.unwrap_or(Duration::from_secs(s.execute_timeout_secs)).min(Duration::from_secs(3600));
         let id = hex::encode(crypto::random_bytes::<5>());
@@ -403,9 +404,12 @@ impl Computers {
         r
     }
 
-    /// Stops, pauses or resumes. `person` is somebody in the dashboard: only they end an emergency stop.
-    pub async fn control(&self, who: &Caller, computer: &str, action: &str) -> Result<Value, Fail> {
+    /// Stops, pauses, resumes, locks or unlocks. `person` is somebody in the dashboard: only they end an emergency stop.
+    pub async fn control(&self, who: &Caller, computer: &str, action: &str, ct: &CancellationToken) -> Result<Value, Fail> {
         let c = self.find(computer).await?;
+        if matches!(action, "lock" | "unlock") {
+            return self.lock_or_unlock(who, &c, action == "unlock", ct).await;
+        }
         let l = self.online(&c)?;
         let person = who.from == From::Admin;
         let mood = l.status.load().mood;
@@ -421,7 +425,7 @@ impl Computers {
                 l.drop_all("stopped", "The work was stopped by a person.");
             }
             "stop" => l.cancel_all(),
-            _ => return Err(Fail::invalid("action must be status, pause, resume or stop")),
+            _ => return Err(Fail::invalid("action must be status, pause, resume, stop, lock or unlock")),
         }
         self.note(&c, who, &format!("computer_{action}"), &json!({}), Duration::ZERO, "", None).await;
         Ok(json!({"ok": true}))
@@ -434,13 +438,13 @@ impl Computers {
             return Ok(json!({"cancelled": self.online(&c)?.cancel(id)}));
         }
         if let Some(c) = computer {
-            self.control(who, c, "stop").await?;
+            self.control(who, c, "stop", &CancellationToken::new()).await?;
             return Ok(json!({"ok": true}));
         }
         let all: Vec<String> = self.links.iter().map(|l| l.key().clone()).collect();
         for id in &all {
             // One that left just now needs no stop.
-            let _ = self.control(who, id, "stop").await;
+            let _ = self.control(who, id, "stop", &CancellationToken::new()).await;
         }
         Ok(json!({"stopped": all.len()}))
     }

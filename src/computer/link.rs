@@ -26,6 +26,10 @@ pub enum Answer {
     Done(Box<Outcome>),
     Look(Value),
     Picture(Box<Image>),
+    /// The number that the sign-in screen wants signed.
+    Challenge(Vec<u8>),
+    /// Locked or unlocked, as asked.
+    Did,
 }
 
 struct Waiting {
@@ -80,11 +84,11 @@ impl Link {
     /// What an app needs to know, and nothing more.
     pub fn brief(&self, c: &Computer) -> Value {
         let s = self.status.load();
-        json!({"id": c.id, "name": c.name, "online": true, "state": s.mood, "app": s.app, "title": s.title, "latency_ms": self.latency_ms()})
+        json!({"id": c.id, "name": c.name, "online": true, "state": s.mood, "can_unlock": super::unlock::possible(c, &self.info.load()), "app": s.app, "title": s.title, "latency_ms": self.latency_ms()})
     }
 
-    /// Whether an app may work on it now.
-    pub fn usable(&self) -> Result<(), Fail> {
+    /// Whether an app may work on it now. `unlock` is whether it may be unlocked from here, for the text of the error.
+    pub fn usable(&self, unlock: bool) -> Result<(), Fail> {
         if let Some((_, who)) = &*self.manual.lock().unwrap() {
             return Err(Fail::new("manual_control", format!("{who} controls this computer by hand now. Try again later.")));
         }
@@ -93,6 +97,10 @@ impl Link {
                 Err(Fail::new("stopped", "A person stopped this computer. Only a person can let the work go on, at the computer or in the dashboard."))
             }
             Mood::Paused => Err(Fail::new("paused", "This computer is paused. computer_control with the action resume lets the work go on.")),
+            Mood::Locked if unlock => Err(Fail::new(
+                "locked",
+                "The computer is locked. computer_control with the action unlock unlocks it. If that does not help, it shows a prompt that only a person there can answer.",
+            )),
             Mood::Locked => Err(Fail::new("locked", "The desktop is locked or shows a prompt of Windows. Somebody has to unlock it at the computer.")),
             _ => Ok(()),
         }
@@ -298,7 +306,14 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
         manual: Mutex::default(),
     });
     let newer = super::downloads::version().filter(|v| tools::newer(v, &l.info.load().agent_version));
-    l.send(ToAgent::Welcome { computer_id: c.id.clone(), token, name: Some(c.name.clone()), policy: c.rules.policy(), newer });
+    l.send(ToAgent::Welcome {
+        computer_id: c.id.clone(),
+        token,
+        name: Some(c.name.clone()),
+        policy: c.rules.policy(),
+        newer,
+        unlock_key: Some(super::unlock::public_key(&all.native.key, &c.id)),
+    });
     if let Some(old) = all.links.insert(c.id.clone(), l.clone()) {
         // The agent came back before the hub saw that its old connection was gone.
         old.closed.cancel();
@@ -363,6 +378,8 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
             ToHub::Done { id, outcome } => l.answer(&id, Ok(Answer::Done(Box::new(outcome)))),
             ToHub::Look { id, state } => l.answer(&id, Ok(Answer::Look(state))),
             ToHub::Picture { id, image } => l.answer(&id, Ok(Answer::Picture(Box::new(image)))),
+            ToHub::Challenge { id, nonce } => l.answer(&id, Ok(Answer::Challenge(nonce))),
+            ToHub::Did { id } => l.answer(&id, Ok(Answer::Did)),
             ToHub::Failed { id, code, message } => l.answer(&id, Err(Fail::new(tools::code(&code), message))),
             ToHub::Progress { id, step, of, label } => {
                 if let Some(sink) = l.waiting.get(&id).and_then(|w| w.progress.clone()) {

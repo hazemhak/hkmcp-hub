@@ -12,6 +12,8 @@ if ($Part -eq 'prepare') {
     Get-CimInstance Win32_Volume -Filter 'DriveType = 5' | Where-Object DriveLetter | ForEach-Object { mountvol $_.DriveLetter /d }
     Get-File chrome.msi C:\chrome.msi
     Start-Process msiexec '/i C:\chrome.msi /qn' -Wait
+    # Somebody would have to say yes to administrator rights. Here nobody is there, so Windows does not ask.
+    Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System ConsentPromptBehaviorAdmin 0
     $do = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\guest.ps1 test'
     $who = New-ScheduledTaskPrincipal -UserId tester -LogonType Interactive -RunLevel Limited
     $how = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 1) -Priority 5
@@ -39,10 +41,17 @@ New-Item -ItemType Directory -Force "$where/target/debug" | Out-Null
 Copy-Item tests-out\hkmcp-hub.exe, tests-out\mock-mcp.exe "$where/target/debug/"
 $env:HKCUA_EXE = 'C:\run\tests-out\HKCUA.exe'
 $env:HKCUA_LAB = 'C:\run\tests-out\lab.exe'
-cmd /c 'tests-out\agent-test.exe --ignored --test-threads 1 --nocapture >tests.txt 2>&1'
+cmd /c 'tests-out\agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock >tests.txt 2>&1'
 $tests = $LASTEXITCODE
+# Last, because it changes the password.
+$env:HKCUA_PASSWORD = 'tester'
+$env:HKCUA_TYPIST = "$web/type-password.txt"
+cmd /c 'tests-out\agent-test.exe --ignored --test-threads 1 --nocapture remote_unlock >unlock.txt 2>&1'
+$unlock = $LASTEXITCODE
 # Programs that the tests started may still hold the file, so a copy is sent.
 cmd /c 'type tests.txt >sent.txt'
 Send sent.txt tests.txt
-"$setup $tests" | Set-Content done.txt
+cmd /c 'type unlock.txt >sent.txt'
+Send sent.txt unlock.txt
+"$setup $tests $unlock" | Set-Content done.txt
 Send done.txt done.txt

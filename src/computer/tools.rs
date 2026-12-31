@@ -85,8 +85,8 @@ static PRIMARY: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         ),
         tool(
             "computer_control",
-            "Pause a computer, let it go on, or ask how it is.",
-            json!({"computer_id": id, "action": {"enum": ["status", "pause", "resume"]}}),
+            "Pause a computer, let it go on, lock or unlock it, or ask how it is. Unlock only for work you were asked to do; it locks again after the work.",
+            json!({"computer_id": id, "action": {"enum": ["status", "pause", "resume", "unlock", "lock"]}}),
             &["computer_id", "action"],
             false,
             false,
@@ -164,7 +164,11 @@ pub fn all(advanced: bool) -> Vec<Tool> {
 }
 /// Shown to the person who approves.
 pub fn help(op: &str) -> Option<&'static str> {
-    (op == "computer_execute").then_some("Control mouse, keyboard and programs of a Windows computer.")
+    match op {
+        "computer_execute" => Some("Control mouse, keyboard and programs of a Windows computer."),
+        "computer_unlock" => Some("Unlock a Windows computer with the password that is stored on it. Anybody near its screen can use it until it locks again."),
+        _ => None,
+    }
 }
 
 /// Reads a request and says what is wrong with it in a way that a model can use.
@@ -182,7 +186,7 @@ pub fn request(v: Value) -> Result<Request, Fail> {
 
 /// Codes of the agent. A code the hub does not know becomes a general one.
 pub fn code(c: &str) -> &'static str {
-    const KNOWN: [&str; 14] = [
+    const KNOWN: [&str; 18] = [
         "not_found",
         "not_allowed",
         "cancelled",
@@ -197,6 +201,10 @@ pub fn code(c: &str) -> &'static str {
         "browser",
         "invalid_request",
         "paused",
+        "not_locked",
+        "unlock_failed",
+        "unlock_refused",
+        "unlock_not_set_up",
     ];
     KNOWN.into_iter().find(|k| *k == c).unwrap_or("failed")
 }
@@ -353,7 +361,7 @@ pub async fn run(
             if action == "stop" {
                 return Err(Fail::invalid("use computer_stop"));
             }
-            vec![text(&c.control(who, &need(computer, "computer_id")?, &action).await?)]
+            vec![text(&c.control(who, &need(computer, "computer_id")?, &action, ct).await?)]
         }
         "computer_stop" => {
             let id = take(&mut args, "execution_id")?;

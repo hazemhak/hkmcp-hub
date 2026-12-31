@@ -2,7 +2,7 @@ import { useApi } from "./api";
 import { mark } from "./i18n";
 
 export type Mood = "ready" | "working" | "waiting" | "paused" | "stopped" | "manual" | "locked";
-export type Permission = "view" | "input" | "apps" | "clipboard" | "browser";
+export type Permission = "view" | "input" | "apps" | "clipboard" | "browser" | "unlock";
 export type PictureProfile = "ultra_fast" | "balanced" | "high_quality" | "low_bandwidth" | "custom";
 export type Picture = { max_side: number; quality: number; fps: number; adaptive: boolean };
 export type Rules = {
@@ -17,9 +17,11 @@ export type Rules = {
   picture: Picture;
   approval: "never" | "sensitive" | "always";
   sensitive: string[];
+  unlock_approval: boolean;
+  relock_secs: number;
 };
 export type Monitor = { index: number; name: string; x: number; y: number; width: number; height: number; scale: number; primary: boolean };
-export type Info = { name: string; agent_version: string; os: string; arch: string; user: string; elevated: boolean; monitors: Monitor[]; permissions: Record<Permission, boolean>; hotkey: boolean; updates: boolean };
+export type Info = { name: string; agent_version: string; os: string; arch: string; user: string; elevated: boolean; monitors: Monitor[]; permissions: Record<Permission, boolean>; hotkey: boolean; updates: boolean; features: string[]; unlock: "off" | "ready" | "refused" | "unsupported" };
 export type Status = { mood: Mood; app: string; title: string; cpu: number; memory_used: number; memory_total: number; agent_cpu: number; agent_memory: number; task: string | null };
 export type Computer = {
   id: string;
@@ -57,6 +59,10 @@ export const moods: Record<Mood | "offline" | "off" | "revoked", { label: string
   revoked: { label: mark("Access taken away"), tone: "bad", dot: "bg-[var(--critical-mark)]" },
 };
 export const moodOf = (c: Computer) => (c.revoked ? "revoked" : !c.enabled ? "off" : !c.online ? "offline" : (c.status?.mood ?? "ready"));
+
+/** Whether it can be unlocked from here: allowed on both sides, and set up at the computer. */
+export const canUnlock = (c: Computer) => c.rules.permissions.unlock && c.info.permissions.unlock && c.info.unlock === "ready";
+export const canLock = (c: Computer) => c.info.features.includes("lock");
 
 export const permissions: { key: Permission; label: string; hint: string }[] = [
   { key: "view", label: mark("Look at the screen"), hint: mark("Screenshots, live view, and reading windows and their elements.") },

@@ -1,4 +1,4 @@
-import { CircleArrowUp, EllipsisVertical, Pencil, Power, ScreenShare, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { CircleArrowUp, EllipsisVertical, LockOpen, Pencil, Power, ScreenShare, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CopyButton, Field, Loading, Notice, Time, useConfirm } from "@/components/common";
 import { PendingApprovals } from "@/components/native/approvals";
@@ -11,11 +11,11 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { api, errorText, useAction } from "@/lib/api";
-import { type Computer, type Computers, useComputers } from "@/lib/computer";
+import { canUnlock, type Computer, type Computers, useComputers } from "@/lib/computer";
 import { dateTime, ms, number, useNow } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import { Controls, MoodBadge } from "./shared";
+import { Controls, LockItem, MoodBadge } from "./shared";
 
 type Open = (tab: string, id: string) => void;
 
@@ -70,6 +70,11 @@ export function Overview({ data, onOpen }: { data: Computers; onOpen: Open }) {
                   <ScreenShare /> {t("Live view")}
                 </Button>
                 <Controls computer={c} />
+                {c.status?.mood === "locked" && !canUnlock(c) && (
+                  <Button size="sm" variant="outline" onClick={() => onOpen("permissions", c.id)}>
+                    <LockOpen /> {t("Set up remote unlock")}
+                  </Button>
+                )}
               </div>
             )}
           </Card>
@@ -161,6 +166,7 @@ export function ComputerList({ data, onOpen }: { data: Computers; onOpen: Open }
                     <MenuItem disabled={!c.online} onSelect={() => onOpen("live", c.id)}>
                       <ScreenShare /> {t("Live view")}
                     </MenuItem>
+                    <LockItem computer={c} />
                     <MenuItem onSelect={() => onOpen("permissions", c.id)}>
                       <ShieldCheck /> {t("Permissions")}
                     </MenuItem>

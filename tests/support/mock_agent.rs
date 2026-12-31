@@ -1,5 +1,6 @@
 //! A stand-in for the computer use agent, for tests on systems without Windows. It speaks the real protocol and
-//! pretends to work. It says so: its version is 0.0.1 and its system is "Test".
+//! pretends to work. It says so: its version is 0.0.1 and its system is "Test". One whose name starts with "Unlockable"
+//! is locked and set up to be unlocked, and checks the hub's signature as the sign-in screen does.
 //!
 //!   mock-agent <ws address of the hub> <file for its token> <name> [pairing code]
 use futures::{SinkExt, StreamExt};
@@ -86,12 +87,21 @@ fn frame(seq: u64, monitor: u32, whole: bool) -> ToHub {
     ToHub::Frame { seq, monitor, width: 640, height: 360, whole, tiles, capture_us: 5000, encode_us: 3000 }
 }
 
+fn signed(key: &str, computer: &str, nonce: &[u8], signature: &[u8]) -> bool {
+    let mut k = [0; 32];
+    hex::decode_to_slice(key, &mut k).unwrap();
+    let k = ed25519_dalek::VerifyingKey::from_bytes(&k).unwrap();
+    !nonce.is_empty() && k.verify_strict(&unlock::text(computer, nonce), &signature.try_into().unwrap()).is_ok()
+}
+
 #[tokio::main]
 async fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (url, file, name, code) = (&a[0], std::path::PathBuf::from(&a[1]), &a[2], a.get(3));
     let mut started: HashMap<String, CancellationToken> = HashMap::new();
-    let mut mood = Mood::Ready;
+    let unlockable = name.starts_with("Unlockable");
+    let mut mood = if unlockable { Mood::Locked } else { Mood::Ready };
+    let (mut unlock_key, mut nonce) = (String::new(), vec![]);
     loop {
         let auth = match (std::fs::read_to_string(&file), code) {
             (Ok(t), _) => format!("Bearer {t}"),
@@ -122,8 +132,10 @@ async fn main() {
             arch: "x64".into(),
             user: "tester".into(),
             monitors,
-            features: Action::NAMES.iter().map(|s| s.to_string()).collect(),
+            features: Action::NAMES.iter().copied().chain(["lock"]).map(String::from).collect(),
             hotkey: true,
+            unlock: if unlockable { Unlock::Ready } else { Unlock::Off },
+            permissions: Permissions { unlock: unlockable, ..Permissions::default() },
             ..Info::default()
         };
         let _ = tx.send(ToHub::Hello { info });
@@ -151,7 +163,30 @@ async fn main() {
                         _ => break,
                     };
                     match decode::<ToAgent>(&b).unwrap() {
-                        ToAgent::Welcome { computer_id, token: Some(t), .. } => std::fs::write(&file, format!("{computer_id}.{t}")).unwrap(),
+                        ToAgent::Welcome { computer_id, token, unlock_key: k, .. } => {
+                            if let Some(t) = token {
+                                std::fs::write(&file, format!("{computer_id}.{t}")).unwrap();
+                            }
+                            unlock_key = k.unwrap();
+                        }
+                        ToAgent::Unlock { id } => {
+                            nonce = {
+                                let mut b = vec![0; unlock::NONCE];
+                                getrandom::fill(&mut b).unwrap();
+                                b
+                            };
+                            let _ = tx.send(ToHub::Challenge { id, nonce: nonce.clone() });
+                        }
+                        ToAgent::UnlockProof { id, signature } => {
+                            let me = std::fs::read_to_string(&file).unwrap();
+                            let _ = tx.send(if signed(&unlock_key, me.split('.').next().unwrap(), &std::mem::take(&mut nonce), &signature) {
+                                mood = Mood::Ready;
+                                ToHub::Did { id }
+                            } else {
+                                ToHub::Failed { id, code: "unlock_failed".into(), message: "Wrong signature.".into() }
+                            });
+                        }
+                        ToAgent::Lock { id } => { mood = Mood::Locked; let _ = tx.send(ToHub::Did { id }); }
                         ToAgent::Execute { id, request, timeout_ms, .. } => {
                             if request.actions.iter().any(|s| matches!(&s.action, Action::OpenApp { name, .. } if name == "drop-connection")) {
                                 break;
@@ -179,7 +214,7 @@ async fn main() {
                         ToAgent::Revoked => { let _ = std::fs::remove_file(&file); std::process::exit(5) }
                         _ => {}
                     }
-                    if matches!(mood, Mood::Stopped | Mood::Paused | Mood::Manual | Mood::Ready) { tick.reset_after(Duration::from_millis(20)); }
+                    if matches!(mood, Mood::Stopped | Mood::Paused | Mood::Manual | Mood::Ready | Mood::Locked) { tick.reset_after(Duration::from_millis(20)); }
                 }
             }
         }
