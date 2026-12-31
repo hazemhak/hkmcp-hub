@@ -564,6 +564,130 @@ async fn live_view_and_manual_control() {
     assert_eq!(v["results"][0]["result"], "Hié", "{v}\nbefore: {before}\nafter: {after}");
 }
 
+/// Locks the desktop and signs in again through the add-on for Windows' sign-in screen. It needs the password of the
+/// person who runs it (HKCUA_PASSWORD), and changes it. HKCUA_TYPIST is an address where the test asks somebody at the
+/// keyboard to type the password.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "locks the desktop"]
+async fn remote_unlock() {
+    let Ok(password) = std::env::var("HKCUA_PASSWORD") else { return println!("SKIPPED: no HKCUA_PASSWORD") };
+    let mut d = Desk::new().await;
+    let id = d.pair("desk").await;
+    if d.one("desk").await["info"]["unlock"] == "unsupported" {
+        return println!("SKIPPED: this computer cannot load the add-on");
+    }
+    let state = async |want: &str| eventually(want, async || d.one("desk").await["info"]["unlock"] == want).await;
+    let control = async |action: &str| d.tool("computer_control", json!({"computer_id": "desk", "action": action})).await;
+    // The person at the computer. Nobody has to agree to administrator rights on a test computer.
+    let person = async |args: Vec<String>| {
+        let mut c = tokio::process::Command::new(exe("HKCUA_EXE"));
+        let c = c.args(args).arg("--quiet").env("HKCUA_DIR", d.tmp.path().join("desk")).kill_on_drop(true);
+        tokio::time::timeout(Duration::from_secs(60), c.status()).await.expect("the setup to end").unwrap().code().unwrap()
+    };
+    let set_up = async |p: &str| {
+        let f = d.tmp.path().join("password.txt");
+        std::fs::write(&f, p).unwrap();
+        let r = person(vec!["--unlock-on".into(), "--password-file".into(), f.display().to_string()]).await;
+        std::fs::remove_file(f).unwrap();
+        r
+    };
+    let registered = || {
+        let k = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{5B1D6D0C-7F0E-4A53-9C5E-2F6A1E0B7D43}";
+        Command::new("reg").args(["query", k]).output().unwrap().status.success()
+    };
+    let unlock = async |what: &str| {
+        // As in real use, the sign-in screen has been there for a while.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let t = Instant::now();
+        let v = control("unlock").await;
+        println!("BENCH unlock, {what}, ms: {}\n{v}", t.elapsed().as_millis());
+        v
+    };
+
+    // Off on both sides until people turn it on.
+    d.rules(&id, |r| {
+        r["unlock_approval"] = json!(false);
+        r["relock_secs"] = json!(20);
+    })
+    .await;
+    assert_eq!(control("unlock").await["error"]["code"], "not_allowed");
+    d.rules(&id, |r| r["permissions"]["unlock"] = json!(true)).await;
+    assert_eq!(control("unlock").await["error"]["code"], "unlock_not_set_up");
+    assert_ne!(set_up("not the password").await, 0);
+    assert!(!registered());
+    assert_eq!(set_up(&password).await, 0);
+    assert!(registered());
+    state("ready").await;
+    // The person who runs the agent cannot read it, not even encrypted.
+    println!("{}", String::from_utf8_lossy(&Command::new("reg").args(["query", r"HKLM\SOFTWARE\HKCUA\Unlock", "/s"]).output().unwrap().stdout));
+
+    // Locked: no work. Unlocked by an app: work. Quiet: locked again.
+    assert_eq!(control("lock").await["ok"], true);
+    d.mood("desk", "locked").await;
+    let (code, why) = d.fails("desk", json!([{"action": "wait", "ms": 1}])).await;
+    assert!(code == "locked" && why.contains("action unlock"), "{why}");
+    let v = unlock("first").await;
+    assert!(v["ok"] == true && v["locks_again_after_secs"] == 20, "{v}");
+    d.open_lab("desk").await;
+    let v = d.ok("desk", json!([{"action": "type", "text": "After the lock", "target": {"name": "Name", "role": "edit"}}, {"action": "read", "target": {"name": "Name", "role": "edit"}}, {"action": "wait", "ms": 25000}])).await;
+    assert_eq!(v["results"][0]["result"], "After the lock", "{v}");
+    let t = Instant::now();
+    assert_eq!(d.one("desk").await["status"]["mood"], "ready", "work keeps it unlocked");
+    while d.one("desk").await["status"]["mood"] != "locked" {
+        assert!(t.elapsed() < Duration::from_secs(40), "it did not lock again");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    println!("locked again after {} s", t.elapsed().as_secs());
+    assert!(t.elapsed() > Duration::from_secs(10));
+
+    // An emergency stop locks at once, and then no app gets in.
+    assert_eq!(unlock("again").await["ok"], true);
+    d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "stop"})).await;
+    d.mood("desk", "stopped").await;
+    assert_eq!(control("unlock").await["error"]["code"], "stopped");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    d.hub.admin.post(&format!("/computers/{id}/control"), json!({"action": "resume"})).await;
+    d.mood("desk", "locked").await;
+
+    // Signing in by hand works as before, with the add-on in place.
+    if let Ok(typist) = std::env::var("HKCUA_TYPIST") {
+        client().put(typist).body("please").send().await.unwrap().error_for_status().unwrap();
+        d.mood("desk", "ready").await;
+        println!("signed in by hand");
+        // Nothing locks a computer that a person unlocked.
+        tokio::time::sleep(Duration::from_secs(25)).await;
+        assert_eq!(d.one("desk").await["status"]["mood"], "ready");
+        control("lock").await;
+        d.mood("desk", "locked").await;
+    } else {
+        assert_eq!(unlock("after a stop").await["ok"], true);
+        control("lock").await;
+        d.mood("desk", "locked").await;
+    }
+
+    // The password changed. One try, then it is forgotten, so that Windows does not lock the account.
+    let new = "Bb2-changed-while-locked";
+    let me = std::env::var("USERNAME").unwrap();
+    let change = format!("$p = Start-Process net -ArgumentList 'user','{me}','{new}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode");
+    assert!(Command::new("powershell").args(["-NoProfile", "-Command", &change]).status().unwrap().success());
+    let v = unlock("old password").await;
+    assert_eq!(v["error"]["code"], "unlock_refused", "{v}");
+    state("refused").await;
+    assert_eq!(control("unlock").await["error"]["code"], "unlock_refused");
+    assert_eq!(set_up(new).await, 0);
+    state("ready").await;
+    let v = unlock("new password").await;
+    assert_eq!(v["ok"], true, "{v}");
+
+    // Off: nothing of it is left.
+    assert_eq!(person(vec!["--unlock-off".into()]).await, 0);
+    state("off").await;
+    assert!(!registered() && !Command::new("reg").args(["query", r"HKLM\SOFTWARE\HKCUA\Unlock"]).output().unwrap().status.success());
+    assert_eq!(control("unlock").await["error"]["code"], "unlock_not_set_up");
+    let h = d.hub.admin.get("/native/activity?manager=computer").await.to_string();
+    assert!(h.contains("computer_unlock") && !h.contains(&password) && !h.contains(new));
+}
+
 /// The targets of the specification, measured by the agent itself and by the hub. Nothing is asserted here but that
 /// the work was done: the numbers belong to the computer that they were measured on.
 #[tokio::test(flavor = "multi_thread")]

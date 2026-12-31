@@ -5,10 +5,10 @@ use crate::{
     input::MARK,
     net::{self, Answer, Pair, Trouble, Wish},
     shared::{SHARED, now_us},
-    sys, update,
+    sys, unlock, update,
     win::{self, wide},
 };
-use hkcua_protocol::Mood;
+use hkcua_protocol::{Mood, Unlock};
 use std::{
     cell::RefCell,
     hash::{DefaultHasher, Hash, Hasher},
@@ -49,6 +49,7 @@ const TRAY: u32 = WM_APP + 2;
 const SHOW: u32 = WM_APP + 3;
 const QUIT: u32 = WM_APP + 4;
 const ANSWER: u32 = WM_APP + 5;
+const RELOAD: u32 = WM_APP + 6;
 
 static MAIN: AtomicIsize = AtomicIsize::new(0);
 static HOTKEY: AtomicBool = AtomicBool::new(false);
@@ -82,6 +83,14 @@ pub fn refresh() {
 }
 pub fn quit() {
     post(QUIT);
+}
+
+/// Tells the running agent that its settings changed.
+pub fn reload() {
+    let class = class();
+    if let Some(w) = unsafe { FindWindowW(PCWSTR(class.as_ptr()), None) }.ok().filter(|w| !w.is_invalid()) {
+        let _ = unsafe { PostMessageW(Some(w), RELOAD, WPARAM(0), LPARAM(0)) };
+    }
 }
 
 /// The class of the hidden window. Agents with another folder are other agents.
@@ -183,6 +192,8 @@ struct Form {
     auto: HWND,
     status: HWND,
     connect: HWND,
+    unlock: HWND,
+    unlock_text: HWND,
 }
 thread_local! {
     static UI: RefCell<Ui> = RefCell::default();
@@ -412,8 +423,14 @@ unsafe extern "system" fn hidden(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
                 update_all(true);
             }
             SHOW => open_form(),
+            RELOAD => {
+                SHARED.config.store(Arc::new(Config::load()));
+                net::wish(Wish::Again);
+                show_unlock();
+            }
             QUIT => {
                 SHARED.lost();
+                unlock::leave();
                 tray(NIM_DELETE, None);
                 std::process::exit(0);
             }
@@ -591,6 +608,7 @@ unsafe extern "system" fn frame(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESU
 const CONNECT: usize = 101;
 const SAVE: usize = 102;
 const FORGET: usize = 103;
+const UNLOCK: usize = 104;
 
 fn text_of(w: HWND) -> String {
     win::text_of(w).trim().to_string()
@@ -614,7 +632,7 @@ fn open_form() {
         let s = |n: i32| n * dpi / 96;
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         let rtl = if arabic_ui() { WS_EX_LAYOUTRTL } else { WINDOW_EX_STYLE::default() };
-        let mut r = RECT { left: 0, top: 0, right: s(460), bottom: s(520) };
+        let mut r = RECT { left: 0, top: 0, right: s(460), bottom: s(556) };
         let _ = AdjustWindowRectEx(&mut r, style, false, rtl);
         let (cx, cy) = (r.right - r.left, r.bottom - r.top);
         let (x, y) = ((GetSystemMetrics(SM_CXSCREEN) - cx) / 2, ((GetSystemMetrics(SM_CYSCREEN) - cy) / 2).max(0));
@@ -665,16 +683,19 @@ fn open_form() {
             check(t("Use the clipboard", "استخدام الحافظة"), p.clipboard, 274),
             check(t("Use a browser window of its own (Chrome or Edge)", "استخدام نافذة متصفح خاصة به (Chrome أو Edge)"), p.browser, 298),
         ];
-        let auto = check(t("Start with Windows", "التشغيل مع ويندوز"), sys::autostart(), 330);
-        let status = part(w!("STATIC"), "", WINDOW_STYLE::default(), none, [20, 364, 420, 84], 0);
-        let button = |text: &str, x: i32, w: i32, id: usize, main: bool| {
-            part(w!("BUTTON"), text, WS_TABSTOP | WINDOW_STYLE(if main { BS_DEFPUSHBUTTON } else { BS_PUSHBUTTON } as u32), none, [x, 468, w, 32], id)
+        let unlock_text = part(w!("STATIC"), "", WINDOW_STYLE::default(), none, [20, 332, 270, 18], 0);
+        let auto = check(t("Start with Windows", "التشغيل مع ويندوز"), sys::autostart(), 366);
+        let status = part(w!("STATIC"), "", WINDOW_STYLE::default(), none, [20, 400, 420, 84], 0);
+        let button = |text: &str, [x, y]: [i32; 2], w: i32, id: usize, main: bool| {
+            part(w!("BUTTON"), text, WS_TABSTOP | WINDOW_STYLE(if main { BS_DEFPUSHBUTTON } else { BS_PUSHBUTTON } as u32), none, [x, y, w, 32], id)
         };
-        let connect = button(t("Connect", "اتصال"), 20, 120, CONNECT, true);
-        button(t("Save", "حفظ"), 150, 110, SAVE, false);
-        button(t("Forget the hub", "نسيان الخادم"), 270, 170, FORGET, false);
-        UI.with_borrow_mut(|u| u.form = Some(Form { window: win, font: f, hub, name, code, boxes, auto, status, connect }));
+        let connect = button(t("Connect", "اتصال"), [20, 504], 120, CONNECT, true);
+        button(t("Save", "حفظ"), [150, 504], 110, SAVE, false);
+        button(t("Forget the hub", "نسيان الخادم"), [270, 504], 170, FORGET, false);
+        let unlock = button("", [300, 325], 140, UNLOCK, false);
+        UI.with_borrow_mut(|u| u.form = Some(Form { window: win, font: f, hub, name, code, boxes, auto, status, connect, unlock, unlock_text }));
         show_status();
+        show_unlock();
         let _ = ShowWindow(win, SW_SHOWNORMAL);
         let _ = SetForegroundWindow(win);
         let _ = SetFocus(Some(if c.hub.is_empty() { hub } else { code }));
@@ -691,6 +712,50 @@ fn show_status() {
     if let Some(w) = UI.with_borrow(|u| u.form.as_ref().map(|f| f.status)) {
         set_text(w, &s);
     }
+}
+/// Whether the hub may unlock this computer, and what the button beside it does.
+fn show_unlock() {
+    let Some((b, l)) = UI.with_borrow(|u| u.form.as_ref().map(|f| (f.unlock, f.unlock_text))) else { return };
+    let on = SHARED.config.load().permissions.unlock;
+    let (text, action) = match unlock::state() {
+        Unlock::Unsupported => (t("Remote unlock: not available here", "إلغاء القفل عن بُعد: غير متاح هنا"), t("Turn on…", "تشغيل…")),
+        Unlock::Ready if on => (t("Remote unlock: on", "إلغاء القفل عن بُعد: مفعّل"), t("Turn off…", "إيقاف…")),
+        Unlock::Refused => (t("Remote unlock: enter the new password", "إلغاء القفل عن بُعد: أدخل كلمة المرور الجديدة"), t("Turn on…", "تشغيل…")),
+        _ => (t("Remote unlock: off", "إلغاء القفل عن بُعد: متوقف"), t("Turn on…", "تشغيل…")),
+    };
+    set_text(l, text);
+    set_text(b, action);
+    let _ = unsafe { EnableWindow(b, unlock::state() != Unlock::Unsupported) };
+}
+fn change_unlock(w: HWND) {
+    if !SHARED.config.load().paired() || SHARED.config.load().unlock_key.is_empty() {
+        said(t("Connect this computer to a hub of version 0.13 or newer first.", "اربط هذا الكمبيوتر أولًا بخادم إصداره 0.13 أو أحدث."));
+        return;
+    }
+    let on = SHARED.config.load().permissions.unlock && unlock::state() == Unlock::Ready;
+    let q = wide(if on {
+        t(
+            "Turn remote unlock off? The stored password is deleted. Windows asks for administrator rights for that.",
+            "هل تريد إيقاف إلغاء القفل عن بُعد؟ ستُحذف كلمة المرور المحفوظة. يطلب ويندوز صلاحيات المسؤول لذلك.",
+        )
+    } else {
+        t(
+            "With remote unlock your hub can unlock this computer while you are signed in, and AI apps can when you allow it in the dashboard. It locks again after the work.\n\nWindows asks for administrator rights, and then for the password of your Windows account. The password is stored encrypted on this computer and is never sent to the hub. Administrators of this computer could read it, and whoever controls your hub could unlock this computer.\n\nTurn it on?",
+            "مع إلغاء القفل عن بُعد يستطيع خادمك إلغاء قفل هذا الكمبيوتر وأنت مسجّل الدخول، وتستطيع ذلك تطبيقات الذكاء الاصطناعي إن سمحت لها في لوحة التحكم. ويُقفل من جديد بعد انتهاء العمل.\n\nيطلب ويندوز صلاحيات المسؤول ثم كلمة مرور حساب ويندوز. تُحفظ كلمة المرور مشفّرة على هذا الكمبيوتر ولا تُرسل إلى الخادم أبدًا. يستطيع مسؤولو هذا الكمبيوتر قراءتها، ومن يتحكم بخادمك يستطيع إلغاء قفل هذا الكمبيوتر.\n\nهل تريد تشغيله؟",
+        )
+    });
+    if unsafe { MessageBoxW(Some(w), PCWSTR(q.as_ptr()), w!("HK Computer Use Agent"), MB_YESNO | MB_ICONQUESTION) } != IDYES {
+        return;
+    }
+    // Windows' prompts take as long as the person does, so not in the thread of the window.
+    std::thread::spawn(move || {
+        if on {
+            unlock::turn_off();
+        } else {
+            unlock::turn_on(None, false);
+        }
+        reload();
+    });
 }
 /// Keeps everything in the form except the connection.
 fn save_form() -> Option<(String, String)> {
@@ -812,6 +877,7 @@ unsafe extern "system" fn form(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESUL
                             said(t("Not connected.", "غير متصل."));
                         }
                     }
+                    UNLOCK => change_unlock(w),
                     // The Escape key.
                     2 => drop(DestroyWindow(w)),
                     _ => {}

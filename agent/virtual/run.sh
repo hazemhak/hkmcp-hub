@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# Installs Windows 10 in a throwaway virtual machine and tests the agent there. For a Linux machine with KVM.
-#   agent/windows10/run.sh <folder with agent-dist and tests-out>
-# Uses Microsoft's 90-day evaluation of Windows 10 Enterprise 22H2, which is made for tests, and keeps nothing of it.
+# Installs Windows 10 or 11 in a throwaway virtual machine and tests the agent there. For a Linux machine with KVM.
+#   agent/virtual/run.sh <10 or 11> <folder with agent-dist and tests-out>
+# Uses Microsoft's 90-day evaluation of Windows Enterprise, which is made for tests, and keeps nothing of it.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-files="$(cd "$1" && pwd)"
+case "$1" in
+  10) link='https://go.microsoft.com/fwlink/p/?LinkID=2208844&clcid=0x409&culture=en-us&country=US' ;;
+  11) link='https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&culture=en-us&country=us' ;;
+  *) echo "Windows 10 or 11?" >&2; exit 1 ;;
+esac
+files="$(cd "$2" && pwd)"
 work="$(mktemp -d)"
 mkdir "$work/web" "$work/cd"
 cd "$work"
-curl -fsSL --retry 3 -o windows.iso 'https://go.microsoft.com/fwlink/p/?LinkID=2208844&clcid=0x409&culture=en-us&country=US' &
+curl -fsSL --retry 3 -o windows.iso "$link" &
 iso=$!
 curl -fsSL --retry 3 -o web/chrome.msi https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi
 cp "$here/autounattend.xml" cd/
@@ -42,7 +47,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host,hv_relaxed,hv_vapic,hv_spinl
   -nic user,model=e1000e -vga std -device qemu-xhci -device usb-tablet -rtc base=localtime \
   -display none -monitor unix:monitor,server,nowait &
 vm=$!
-trap 'kill $vm $server 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'kill $vm $server ${hands:-} 2>/dev/null || true; rm -rf "$work"' EXIT
 start=$SECONDS
 said=
 # The log is all that can be looked at afterwards, so pictures of the screen go there.
@@ -54,6 +59,20 @@ screen() {
   echo
 }
 shown=0
+# The person at the keyboard: signs in with the password when a test asks for it.
+hands() {
+  while :; do
+    if [ -e web/type-password.txt ]; then
+      rm web/type-password.txt
+      for k in esc '' t e s t e r '' ret; do
+        if [ -n "$k" ]; then echo "sendkey $k" | socat - unix:monitor >/dev/null || true; sleep 0.3; else sleep 3; fi
+      done
+    fi
+    sleep 1
+  done
+}
+hands &
+hands=$!
 while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start)) -lt "${LIMIT:-3000}" ]; do
   sleep 10
   now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1 || true)"
@@ -64,6 +83,6 @@ if [ ! -e web/done.txt ]; then
   echo "No result."
   screen 640x
 fi
-cat web/setup.txt web/tests.txt 2>/dev/null || true
-echo "Setup and tests ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
-[ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0" ]
+cat web/setup.txt web/tests.txt web/unlock.txt 2>/dev/null || true
+echo "Setup, tests and remote unlock ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
+[ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0 0" ]

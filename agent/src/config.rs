@@ -21,10 +21,19 @@ pub struct Config {
     /// SHA-256 of the hub's own certificate, when a person confirmed one that Windows does not trust.
     pub fingerprint: String,
     pub permissions: Permissions,
+    /// The public key that this hub signs unlock requests for this computer with.
+    pub unlock_key: String,
 }
 impl Default for Config {
     fn default() -> Self {
-        Self { hub: String::new(), name: crate::sys::computer_name(), token: String::new(), fingerprint: String::new(), permissions: Permissions::default() }
+        Self {
+            hub: String::new(),
+            name: crate::sys::computer_name(),
+            token: String::new(),
+            fingerprint: String::new(),
+            permissions: Permissions::default(),
+            unlock_key: String::new(),
+        }
     }
 }
 
@@ -61,6 +70,10 @@ impl Config {
     pub fn token(&self) -> Option<String> {
         let b = unhex(&self.token)?;
         String::from_utf8(dpapi(&b, false)?).ok().filter(|t| t.contains('.'))
+    }
+    /// The id that the hub gave this computer.
+    pub fn computer_id(&self) -> Option<String> {
+        self.token().and_then(|t| t.split_once('.').map(|t| t.0.to_string()))
     }
     pub fn paired(&self) -> bool {
         !self.token.is_empty()

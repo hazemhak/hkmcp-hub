@@ -24,11 +24,16 @@ mod picture;
 #[cfg(windows)]
 mod shared;
 #[cfg(windows)]
+#[path = "../unlock/src/store.rs"]
+mod store;
+#[cfg(windows)]
 mod sys;
 #[cfg(windows)]
 mod ui;
 #[cfg(windows)]
 mod uia;
+#[cfg(windows)]
+mod unlock;
 #[cfg(windows)]
 mod update;
 #[cfg(windows)]
@@ -37,6 +42,9 @@ mod win;
 #[cfg(windows)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = unlock::command(&args) {
+        std::process::exit(code);
+    }
     ui::main(&args);
 }
 #[cfg(not(windows))]

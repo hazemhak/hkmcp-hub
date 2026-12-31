@@ -1644,7 +1644,7 @@ checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
 name = "hkcua"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "arc-swap",
  "fast_image_resize",
@@ -1676,6 +1676,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hkcua-unlock"
+version = "0.13.0"
+dependencies = [
+ "ed25519-dalek",
+ "hkcua-protocol",
+ "windows 0.101.0",
+ "windows-core 0.101.0",
+ "winresource",
+]
+
+[[package]]
 name = "hkdf"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1686,7 +1697,7 @@ dependencies = [
 
 [[package]]
 name = "hkmcp-hub"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "age",
  "arc-swap",
@@ -1700,6 +1711,7 @@ dependencies = [
  "chrono",
  "clap",
  "dashmap",
+ "ed25519-dalek",
  "flate2",
  "futures",
  "getrandom 0.3.4",
