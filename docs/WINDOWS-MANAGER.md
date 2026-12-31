@@ -21,6 +21,8 @@ Start-Service sshd
 Set-Service sshd -StartupType Automatic
 ```
 
+On Windows Server 2025 OpenSSH Server is installed already; run only the last two lines. Without commands: [the steps in the README](../README.md#windows-manager).
+
 Windows makes the firewall rule for port 22 itself, on Windows 11 only for *private* networks. Check that the network is private:
 Settings, Network & internet, your network, *Private network*.
 
@@ -34,7 +36,13 @@ Restart-Service sshd
 ### 2. Choose the account
 
 - **A local account with a password** is simplest. The user name is the short one that `whoami` shows after the `\`. A PIN is not a password.
-- **A Microsoft account**: use the short local name from `whoami` and the Microsoft password. If Windows refuses it, make a local account for the hub.
+- **A Microsoft account**: use the short local name from `whoami` and the Microsoft password. If Windows refuses it, make a local account for the hub,
+  in PowerShell as administrator. It asks for a new password:
+  ```powershell
+  New-LocalUser -Name hkmcp -Password (Read-Host "Password" -AsSecureString) -PasswordNeverExpires
+  Add-LocalGroupMember -SID S-1-5-32-544 -Member hkmcp
+  ```
+  The second line makes it an administrator. If the hub should only look, use `S-1-5-32-545` there, the group of ordinary users.
 - **A domain account**: choose *Domain account* and enter the domain.
 - **An administrator** can manage services, updates and software. Through SSH, Windows gives administrators their full rights without a UAC window.
   With an ordinary account the hub still shows most information and says what is missing.
@@ -102,6 +110,7 @@ look for another way when it is blocked. After you remove the computer from the 
 
 | Message | Try |
 |---|---|
+| `Add-WindowsCapability` ends with an error, such as `0x800F0954` | Windows cannot download OpenSSH. Turn Windows Update on. In a company with its own update server, [Microsoft's guide](https://learn.microsoft.com/en-us/troubleshoot/windows-server/system-management-components/cant-install-openssh-features) shows other ways |
 | Connection refused | `Get-Service sshd` on the computer: is it running? |
 | Connection timeout | The firewall, or the network is set to *Public*. Sleeping computers do not answer |
 | Authentication failed | See *Choose the account*. For keys of administrators, the file and its rights. The log is in Event Viewer: *Applications and Services Logs, OpenSSH, Operational* |
