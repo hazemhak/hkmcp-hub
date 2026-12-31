@@ -48,7 +48,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host,hv_relaxed,hv_vapic,hv_spinl
   -drive if=none,id=dvd,file=windows.iso,media=cdrom,readonly=on -device ide-cd,drive=dvd,bus=ide.1,bootindex=2 \
   -drive if=none,id=answers,file=answers.iso,media=cdrom,readonly=on -device ide-cd,drive=answers,bus=ide.2 \
   -nic user,model=e1000e -vga std -device qemu-xhci -device usb-tablet -rtc base=localtime \
-  -display none -monitor unix:monitor,server,nowait &
+  -serial file:serial.txt -display none -monitor unix:monitor,server,nowait &
 vm=$!
 trap 'kill $vm $server ${hands:-} 2>/dev/null || true; rm -rf "$work"' EXIT
 start=$SECONDS
@@ -100,6 +100,8 @@ done
 if [ ! -e web/done.txt ]; then
   echo "No result."
   screen 640x
+  echo "What the machine said over its serial port:"
+  tr -d '\r' <serial.txt | tail -c 20000 || true
 fi
 for f in setup tests unlock; do
   if [ -e web/$f.txt ]; then cat web/$f.txt; elif [ -e web/so-far-$f.txt ]; then echo "$f, so far:"; cat web/so-far-$f.txt; fi
