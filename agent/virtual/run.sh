@@ -13,7 +13,8 @@ files="$(cd "$2" && pwd)"
 work="$(mktemp -d)"
 mkdir "$work/web" "$work/cd"
 cd "$work"
-curl -fsSL --retry 3 -o windows.iso "$link" &
+# Goes on where a broken download ended.
+(for _ in 1 2 3 4 5; do curl -fsSL --retry 3 -C - -o windows.iso "$link" && exit 0; sleep 5; done; exit 1) &
 iso=$!
 curl -fsSL --retry 3 -o web/chrome.msi https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi
 cp "$here/autounattend.xml" cd/
