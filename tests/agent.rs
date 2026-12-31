@@ -251,15 +251,15 @@ async fn native_programs() {
     }
     d.rules(&id, |r| r["blocked_apps"] = json!([])).await;
     // A command window that somebody else opened is out of reach too.
-    let mut shell = Command::new("cmd");
-    // CREATE_NEW_CONSOLE
-    let mut shell = std::os::windows::process::CommandExt::creation_flags(&mut shell, 0x10).args(["/k", "title HKCUA shell"]).spawn().unwrap();
+    // Started like by a person: with the input of this test it would end at once.
+    let start = "(Start-Process cmd -ArgumentList '/k title HKCUA shell' -PassThru).Id";
+    let shell = Command::new("powershell").args(["-NoProfile", "-Command", start]).output().unwrap();
+    let shell = String::from_utf8(shell.stdout).unwrap().trim().to_string();
     d.ok("desk", json!([{"action": "wait_for_window", "title": "HKCUA shell", "timeout_ms": 10000}])).await;
     let (code, why) = d.fails("desk", json!([{"action": "focus_window", "title": "HKCUA shell"}, {"action": "type", "text": "exit"}])).await;
     assert!(code == "blocked_app", "{code}: {why}");
     // By its process. Ending it by its title also ended the program that had started these tests on Windows 11.
-    shell.kill().unwrap();
-    let _ = shell.wait();
+    assert!(Command::new("taskkill").args(["/f", "/pid", &shell]).status().unwrap().success(), "{shell}");
 
     d.ok("desk", json!([{"action": "close_app", "name": "lab"}])).await;
 }
