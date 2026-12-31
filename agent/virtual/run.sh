@@ -81,6 +81,10 @@ while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start))
   sleep 10
   now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1 || true)"
   if [ "$now" != "$said" ]; then said="$now"; echo "$((SECONDS - start)) s: $now"; fi
+  # It says something every 20 seconds while it tests.
+  lines="$(wc -l <server.log)"
+  if [ "$lines" != "${before:-}" ]; then before="$lines"; heard=$SECONDS; fi
+  if [ -e web/setup.txt ] && [ $((SECONDS - heard)) -gt 300 ]; then echo "Nothing heard for 5 minutes."; break; fi
   # The setup of Windows hangs now and then, always in the same place and before anything of ours is there.
   if [ -z "$said" ] && [ $((SECONDS - start)) -gt 1000 ] && [ -z "${AGAIN:-}" ]; then
     screen 480x
@@ -97,6 +101,9 @@ if [ ! -e web/done.txt ]; then
   echo "No result."
   screen 640x
 fi
-cat web/setup.txt web/unlock.txt web/tests.txt 2>/dev/null || true
+for f in setup tests unlock; do
+  if [ -e web/$f.txt ]; then cat web/$f.txt; elif [ -e web/so-far-$f.txt ]; then echo "$f, so far:"; cat web/so-far-$f.txt; fi
+done
+cat web/running.txt 2>/dev/null || true
 echo "Setup, tests and remote unlock ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
 [ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0 0" ]

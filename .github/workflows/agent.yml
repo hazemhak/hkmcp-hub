@@ -9,6 +9,10 @@ on:
     branches: [main]
     paths: [agent/**, protocol/**, src/computer/**, tests/agent.rs, .github/workflows/agent.yml]
   workflow_dispatch:
+    inputs:
+      only:
+        description: Test only on this virtual computer (10 or 11)
+        type: string
   workflow_call:
     inputs:
       sign:
@@ -94,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        windows: [10, 11]
+        windows: ${{ fromJSON(inputs.only && format('[{0}]', inputs.only) || '[10, 11]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -110,6 +114,7 @@ jobs:
           agent/virtual/run.sh ${{ matrix.windows }} files
   desktop:
     needs: package
+    if: ${{ !inputs.only }}
     strategy:
       fail-fast: false
       matrix:

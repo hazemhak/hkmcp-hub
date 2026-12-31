@@ -46,14 +46,25 @@ $env:HKCUA_LAB = 'C:\run\tests-out\lab.exe'
 function Test($what, $minutes, $name) {
     $p = Start-Process cmd "/c tests-out\agent-test.exe --ignored --test-threads 1 --nocapture $what >$name 2>&1" -WindowStyle Hidden -PassThru
     $null = $p.Handle
-    $code = if ($p.WaitForExit($minutes * 60000)) { $p.ExitCode } else { 'hung'; taskkill /f /im agent-test.exe | Out-Null }
+    $until = (Get-Date).AddMinutes($minutes)
+    # What it said so far goes out all the time, because this machine is gone when something ends it.
+    while (-not ($ended = $p.WaitForExit(20000)) -and (Get-Date) -lt $until) {
+        cmd /c "type $name >sent.txt"
+        Send sent.txt "so-far-$name"
+    }
+    $code = if ($ended) { $p.ExitCode } else {
+        'hung'
+        cmd /c 'tasklist /v >running.txt'
+        Send running.txt running.txt
+        taskkill /f /t /pid $p.Id | Out-Null
+    }
     cmd /c "type $name >sent.txt"
     Send sent.txt $name
     $code
 }
 $env:HKCUA_PASSWORD = 'virtual1'
 $env:HKCUA_TYPIST = "$web/type-password.txt"
-$tests = Test '--skip remote_unlock' 15 'tests.txt'
+$tests = Test '--skip remote_unlock' 8 'tests.txt'
 Get-Process HKCUA, lab -ErrorAction SilentlyContinue | Stop-Process -Force
 $unlock = Test 'remote_unlock' 8 'unlock.txt'
 "$setup $tests $unlock" | Set-Content done.txt
