@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 0.11.1
 
 - **Windows Manager and antivirus programs.** The hub's PowerShell script is now a readable file on the computer, instead of encoded text that runs from memory, which antivirus programs often stop. When one blocks it, the hub says so. See [The hub's script and your antivirus](docs/WINDOWS-MANAGER.md#the-hubs-script-and-your-antivirus)
 - The Windows Manager now needs SFTP on the computer, which is on by default in Windows' SSH server, and respects a policy that forbids PowerShell scripts
