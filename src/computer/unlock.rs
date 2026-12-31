@@ -77,7 +77,14 @@ impl Computers {
         // Stopped, paused, or used by a person: then nobody unlocks it.
         match l.usable(true) {
             Err(f) if f.code != "locked" => return Err(f),
-            Ok(()) => return Ok(json!({"ok": true, "note": "It was not locked."})),
+            // What it said last may be older than a lock a moment ago, so it is asked.
+            Ok(()) => {
+                let id = crypto::new_id();
+                match l.ask(&id, ToAgent::Unlock { id: id.clone() }, Duration::from_secs(20), ct, None).await {
+                    Err(f) if f.code == "not_locked" => return Ok(json!({"ok": true, "note": "It was not locked."})),
+                    r => drop(r?),
+                }
+            }
             Err(_) => {}
         }
         if who.from == From::Mcp && c.rules.unlock_approval {
@@ -121,7 +128,6 @@ impl Computers {
         if !l.info.load().features.iter().any(|f| f == "lock") {
             return Err(Fail::new("not_found", format!("The agent on {} is too old for this. Update it first.", c.name)));
         }
-        // The computer is asked even when it seems to be locked: right after an unlock the hub does not know about it yet.
         let id = crypto::new_id();
         match l.ask(&id, ToAgent::Lock { id: id.clone() }, Duration::from_secs(10), ct, None).await? {
             Answer::Did => Ok(json!({"ok": true})),

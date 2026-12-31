@@ -169,6 +169,9 @@ async fn main() {
                             }
                             unlock_key = k.unwrap();
                         }
+                        ToAgent::Unlock { id } if mood != Mood::Locked => {
+                            let _ = tx.send(ToHub::Failed { id, code: "not_locked".into(), message: "Not locked.".into() });
+                        }
                         ToAgent::Unlock { id } => {
                             nonce = {
                                 let mut b = vec![0; unlock::NONCE];
