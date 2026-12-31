@@ -289,7 +289,7 @@ AI apps see the screen and use mouse and keyboard. It needs 64-bit Windows 11, o
 5. Enter both in the window of the agent and press **Connect**.
 6. Look through the tab **Permissions**. **Ctrl+Alt+F12** on the computer stops everything at once.
 
-Somebody has to be signed in with the screen unlocked. More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
+Somebody has to be signed in. A locked screen can be unlocked from the hub when you [set that up](docs/COMPUTER-USE.md#remote-unlock). More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
 
 ### Tailscale
 

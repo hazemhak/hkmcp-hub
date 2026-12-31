@@ -1,7 +1,7 @@
 # HK Computer Use Agent: state of the work
 
 For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md), the rules for code are in
-[AGENTS.md](AGENTS.md). Last update: 2026-12-31, version 0.12.0, not released.
+[AGENTS.md](AGENTS.md). Last update: 2026-12-31, version 0.13.0, not released.
 
 ## Phases
 
@@ -23,6 +23,9 @@ For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER
   Approvals and history use the tables of the SSH and Windows managers with the manager `computer`.
 - Threads of the agent: `main` has the message loop, icon, hotkey and frame. `hub` talks to the hub. `work` runs requests one after another.
   `look` answers questions about the state and makes single pictures. `live` streams.
+- Remote unlock: `agent/unlock` is the credential provider, a DLL that the agent's program contains (`HKCUA_UNLOCK_DLL` at build time; without it the
+  agent says that it cannot unlock). `agent/src/unlock.rs` sets it up with administrator rights and carries messages between it and the hub.
+  `src/computer/unlock.rs` checks who may, and signs. `protocol/src/unlock.rs` has what is signed.
 - `input.rs` is the only place that sends input. Everything it sends carries a mark, so whatever has none comes from a person. A stop takes the
   same lock, so nothing is sent after it.
 - Another system would get an agent of its own that speaks the same protocol. `Info.os`, `Info.features` and `Info.arch` tell the hub what it can do.
@@ -32,6 +35,7 @@ For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER
 - **Normal browser windows are not opened to the DevTools protocol.** Chrome refuses it for the default profile, and any program on the computer could then read all its sessions. The agent starts a window with a profile of its own.
 - **Resolution, not only quality, goes down** when the connection is slow, and a still picture is refined afterwards.
 - **No agent in development builds of the hub.** Only Windows can build it, so `agent-dist/` is filled by the release workflow.
+- **The agent cannot unlock anything itself.** The sign-in screen checks the hub's signature over its own random number, so neither a program of the same person nor a replayed message can.
 - **The minimum in the setup is Windows build 19041**, Windows 10 version 2004. Older ones cannot leave the agent's frame out of pictures.
 
 ## Tests

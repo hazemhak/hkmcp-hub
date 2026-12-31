@@ -56,12 +56,29 @@ The limit for an *app* goes by its own name; give apps you do not trust their ow
 - **Two sets of switches**, in the dashboard and at the computer. Both have to allow an action. The agent checks again which program is in front before every click and key.
 - **No command windows.** Command Prompt, PowerShell, script hosts, Registry Editor, Task Manager and their shortcuts are blocked unless an administrator allows them for that computer. There is no tool that runs a command.
 - **A person comes first.** Ctrl+Alt+F12, the icon next to the clock and the dashboard stop everything. No app can undo a stop. A frame on the screen shows that an app works, and the agent waits while somebody uses the mouse or keyboard.
-- **Windows' own borders stay.** No access to the locked screen, administrator prompts and programs with administrator rights.
+- **Windows' own borders stay.** No access to what the locked screen shows, administrator prompts and programs with administrator rights.
 - **Nothing happens twice.** Work ends when the connection breaks. The hub never sends a request again, and the agent refuses one it has already seen.
 - **Passwords** in fields that Windows or the page marks as such are never read. They can still be seen in pictures if the program shows them.
 - **The history** has the actions, but only the length of typed text. Pictures are never stored.
 - **Live view and manual control** are for operators and administrators, from the hub's own page only. Each start is in the history.
 - **Updates of the agent** are installed only with the right signature and a newer version.
+
+### Remote unlock
+
+Off until an administrator of the hub and a person at the computer both turn it on. It adds a credential provider to Windows' sign-in screen,
+the documented way for programs to offer a sign-in.
+
+- **The password** is stored on that computer only, encrypted by Windows, in a place that only Windows itself and administrators can open. It never goes to the hub, a log or an AI app.
+- **Each unlock needs a fresh signature of the hub.** The sign-in screen makes a random number, the hub signs it with a key for that computer alone, and the add-on checks it. A program on the computer, or a recorded request, cannot unlock it.
+- **One wrong try and it is over.** When Windows refuses the password, it is deleted.
+- **AI apps** need an approval each time, unless you turn that off for the computer. An emergency stop locks at once, and no app can unlock after it.
+- **The normal ways to sign in stay.** The add-on shows nothing until the hub has signed, and Windows does not load it in safe mode.
+
+What it costs:
+
+- **Whoever controls the hub can unlock the computer**, and use it through the agent. Protect the hub with two-factor sign-in.
+- **Whoever stands at the computer** can use it while it is unlocked. Do not turn this on where others pass by.
+- **An administrator of the computer can recover the password.** Windows has no place that is hidden from them.
 
 ## Tailscale and Cloudflare Tunnel
 

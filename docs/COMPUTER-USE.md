@@ -52,7 +52,7 @@ need a refresh of its tool list. In ChatGPT: the connector's page, **Refresh**.
 | `computer_execute` | Many actions in one call |
 | `computer_screenshot` | A picture of the screen, a window or a part. The same picture is not sent twice |
 | `computer_workflow` | Save and run lists of actions |
-| `computer_control` | Pause and resume |
+| `computer_control` | Pause and resume, lock and unlock |
 | `computer_stop` | End running work |
 
 **Advanced Mode** (tab Settings) adds ten tools for single actions, such as `computer_click`. Most apps work better without them.
@@ -124,6 +124,31 @@ Limits for single apps, keys and endpoints work as for [every other server](../C
 apps wait until you give control back. For text in another language use the text box below the picture. Choose *Low Bandwidth* on a slow
 connection, and *High Quality* to read small text.
 
+## Remote unlock
+
+A locked computer can be unlocked from the dashboard, and by AI apps when you allow it. It is off until you turn it on in two places.
+
+1. In the dashboard: **Permissions**, choose the computer, turn on **Unlock this computer from the hub**, and save.
+2. At the computer: open HKCUA, press **Turn on…** next to **Remote unlock**, agree to administrator rights, and enter the password of
+   your Windows account. The password, not the PIN. For a Microsoft account it is the password of that account.
+
+Then a locked computer has a button **Unlock** in the dashboard. AI apps use `computer_control` with the action `unlock`, and you approve
+each time under **Pending approvals**. You can turn that question off for a computer.
+
+- **It locks again** after 3 minutes without work, or the time that you set, and at once after an emergency stop. Only when it was unlocked from the hub.
+- **The password stays on that computer**, encrypted. The hub never has it. Every try is in **Activity History**.
+- **When you change your Windows password**, the next unlock fails once. The old password is then deleted and never tried again, so your
+  account is not locked. Enter the new one in the window of the agent.
+- **Signing in by hand stays as it was**: password, PIN, fingerprint and face.
+- **To turn it off**, press **Turn off…** in the window of the agent. That deletes the password and removes the add-on from the sign-in screen.
+  Removing the agent does it too.
+
+It needs a computer that is **awake**, with you **still signed in**. It does not work after a restart, after signing out, while the computer
+sleeps, or while it is used over Remote Desktop. An account without a password cannot be unlocked this way, and computers with an ARM
+processor cannot load the add-on. Set Windows to keep the computer awake: **Settings, System, Power**.
+
+While it is unlocked, anybody near the screen can use the computer. Read [what it means for security](../SECURITY.md#remote-unlock) first.
+
 ## Workflows
 
 A workflow is a saved list of actions with a name. AI apps save one with `computer_workflow`, or you write it in the tab **Workflows**.
@@ -138,7 +163,8 @@ with the right signature.
 ## Limits
 
 - **Locked screen, sign-in screen and the Windows administrator prompt** cannot be seen or used. Windows does not allow it, and the agent does not try to
-  get around it. Somebody has to be signed in. Over Remote Desktop the screen locks when you disconnect.
+  get around it. Somebody has to be signed in. A locked computer can be unlocked when you set up [remote unlock](#remote-unlock). Over Remote Desktop
+  the screen locks when you disconnect.
 - **Programs that run as administrator** cannot be controlled, unless the agent itself runs as administrator. Better do that part yourself.
 - **Programs that draw everything themselves**, such as games and some design programs, offer no names of buttons. There an app has to work with pictures.
 - **Frames from another website inside a page**, such as payment forms, are not read directly. The agent uses Windows and the mouse there.

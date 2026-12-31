@@ -121,6 +121,54 @@ test("add a computer, watch it, take over, and set its limits", async ({ page, h
   }
 });
 
+test("unlock a computer, once it is allowed", async ({ page, hub }) => {
+  await signIn(page, hub);
+  await call(page, "POST", "/servers/native-computer/enabled", { enabled: true });
+  const { code } = await call(page, "POST", "/computers/pairing");
+  const agent = new Agent(hub, "Unlockable PC", code);
+  try {
+    await page.goto(`${hub.url}/computers`);
+    const card = page.getByLabel("Unlockable PC", { exact: true });
+    await expect(card.getByText("Locked by Windows")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Unlock", exact: true })).toHaveCount(0);
+    await card.getByRole("button", { name: "Set up remote unlock" }).click();
+    await page.getByRole("switch", { name: "Unlock this computer from the hub" }).click();
+    await expect(page.getByText("It is set up at the computer.")).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Ask me each time" })).toBeChecked();
+    await page.getByLabel("Lock again after").fill("60");
+    if (process.env.HKMCP_LOOK) {
+      for (const [width, language, theme] of [[390, "ar", "dark"], [1360, "en", "light"]] as const) {
+        await page.getByRole("button", { name: "Save and apply" }).or(page.getByRole("button", { name: "حفظ وتطبيق" })).click().catch(() => undefined);
+        await page.setViewportSize({ width, height: 860 });
+        await page.evaluate(([l, th]) => (localStorage.setItem("language", l), localStorage.setItem("theme", th)), [language, theme] as const);
+        for (const x of ["permissions", "overview"]) {
+          await page.goto(`${hub.url}/computers?tab=${x}`);
+          await expect(page.locator("main [role=status][aria-label]")).toHaveCount(0);
+          await page.waitForTimeout(500);
+          await page.screenshot({ path: join(process.env.HKMCP_LOOK, `unlock-${x}-${language}-${theme}.png`), fullPage: true });
+        }
+      }
+      await page.goto(`${hub.url}/computers`);
+    } else {
+      await page.getByRole("button", { name: "Save and apply" }).click();
+      await expect(page.getByText("Saved and in use")).toBeVisible();
+      await tab(page, "Overview");
+    }
+    await card.getByRole("button", { name: "Unlock", exact: true }).click();
+    await expect(card.getByText("Ready")).toBeVisible();
+    await tab(page, "Connected Computers");
+    await page.getByRole("button", { name: "Actions for Unlockable PC" }).click();
+    await page.getByRole("menuitem", { name: "Lock", exact: true }).click();
+    await expect(page.getByRole("cell", { name: "Locked by Windows" })).toBeVisible();
+    await tab(page, "Activity History");
+    await expect(page.getByText("computer_unlock")).toBeVisible();
+    await expect(page.getByText("computer_lock", { exact: true })).toBeVisible();
+  } finally {
+    agent.stop();
+    await clean(page);
+  }
+});
+
 test("every page fits a phone, in both languages and both themes", async ({ page, hub }) => {
   await signIn(page, hub);
   await call(page, "POST", "/servers/native-computer/enabled", { enabled: true });
