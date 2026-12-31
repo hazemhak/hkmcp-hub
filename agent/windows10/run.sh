@@ -35,7 +35,7 @@ PY
 (cd web && exec python3 ../server.py) >server.log 2>&1 &
 server=$!
 qemu-img create -q -f qcow2 disk.qcow2 60G
-qemu-system-x86_64 -machine q35,accel=kvm -cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time -smp 4 -m 8G \
+qemu-system-x86_64 -machine q35,accel=kvm -cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_runtime,hv_synic,hv_stimer,hv_reset,hv_frequencies,hv_tlbflush,hv_ipi -smp 4,sockets=1,cores=4 -m 8G \
   -drive if=none,id=disk,file=disk.qcow2,cache=unsafe -device ide-hd,drive=disk,bus=ide.0,bootindex=1 \
   -drive if=none,id=dvd,file=windows.iso,media=cdrom,readonly=on -device ide-cd,drive=dvd,bus=ide.1,bootindex=2 \
   -drive if=none,id=answers,file=answers.iso,media=cdrom,readonly=on -device ide-cd,drive=answers,bus=ide.2 \
@@ -45,18 +45,24 @@ vm=$!
 trap 'kill $vm $server 2>/dev/null || true; rm -rf "$work"' EXIT
 start=$SECONDS
 said=
+# The log is all that can be looked at afterwards, so pictures of the screen go there.
+screen() {
+  printf 'screendump %s/screen.ppm\n' "$work" | socat - unix:monitor >/dev/null || true
+  sleep 2
+  echo "$((SECONDS - start)) s: the screen, as a JPEG in base64:"
+  convert screen.ppm -resize "$1" -quality 40 jpg:- | base64 -w 0 || true
+  echo
+}
+shown=0
 while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start)) -lt "${LIMIT:-3000}" ]; do
   sleep 10
   now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1 || true)"
   if [ "$now" != "$said" ]; then said="$now"; echo "$((SECONDS - start)) s: $now"; fi
+  if [ $((SECONDS - start - shown)) -ge 240 ]; then shown=$((SECONDS - start)); screen 320x; fi
 done
 if [ ! -e web/done.txt ]; then
-  # The log is all that can be looked at afterwards, so the picture of the screen goes there.
-  printf 'screendump %s/screen.ppm\n' "$work" | socat - unix:monitor >/dev/null || true
-  sleep 2
-  echo "No result. The screen, as a JPEG in base64:"
-  convert screen.ppm -resize 640x -quality 40 jpg:- | base64 -w 0 || true
-  echo
+  echo "No result."
+  screen 640x
 fi
 cat web/setup.txt web/tests.txt 2>/dev/null || true
 echo "Setup and tests ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"

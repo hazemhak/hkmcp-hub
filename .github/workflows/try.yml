@@ -15,11 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
-        with: { name: agent-tests, path: files/tests-out, run-id: 52889349337, github-token: "${{ github.token }}" }
+        with: { name: agent-tests, path: files/tests-out, run-id: 52894741991, github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v5
-        with: { name: agent, path: files/agent-dist, run-id: 52889349337, github-token: "${{ github.token }}" }
+        with: { name: agent, path: files/agent-dist, run-id: 52894741991, github-token: "${{ github.token }}" }
       - run: |
           sudo apt-get update >/dev/null
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip >/dev/null
           sudo chmod 666 /dev/kvm
-          LIMIT=2400 agent/windows10/run.sh files
+          LIMIT=3900 agent/windows10/run.sh files
