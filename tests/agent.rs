@@ -910,7 +910,7 @@ async fn seen(d: &Desk, text: &str) {
     let s = d.tool("computer_state", json!({"computer_id": "person", "window": CHAT, "include": ["windows", "elements"]})).await;
     panic!("\"{text}\" is not in the chat: {last:#}\n{s:#}");
 }
-/// Keeps a picture of a window, and prints it, because only the log of a test can be read everywhere.
+/// Keeps a picture of a window.
 async fn picture_of(d: &Desk, window: &str) {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let r = call(&d.c, "computer_screenshot", json!({"computer_id": "person", "window": window, "max_side": 640})).await.unwrap();
@@ -919,10 +919,5 @@ async fn picture_of(d: &Desk, window: &str) {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(PathBuf::from(dir).join(format!("{}.jpg", window.replace(|c: char| !c.is_ascii_alphanumeric(), "-"))), STANDARD.decode(&data).unwrap())
             .unwrap();
-    }
-    if std::env::var("HKCUA_PRINT").is_ok() {
-        for l in data.as_bytes().chunks(4000) {
-            println!("PICTURE {window}| {}", std::str::from_utf8(l).unwrap());
-        }
     }
 }
