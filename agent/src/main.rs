@@ -1,6 +1,10 @@
 //! HKCUA: lets a HKMCP Hub control this Windows computer, with the consent of the person who runs it.
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+#[cfg(any(windows, test))]
+mod account;
+#[cfg(any(windows, test))]
+mod ai;
 #[cfg(windows)]
 mod apps;
 #[cfg(windows)]
@@ -11,6 +15,8 @@ mod capture;
 mod clip;
 #[cfg(windows)]
 mod config;
+#[cfg(any(windows, test))]
+mod ears;
 #[cfg(windows)]
 mod exec;
 #[cfg(windows)]
