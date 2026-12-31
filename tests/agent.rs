@@ -269,14 +269,15 @@ async fn native_programs() {
 async fn notepad() {
     let mut d = Desk::new().await;
     d.pair("desk").await;
+    // A new Notepad of Windows 11 explains itself in front of the text, at once or a moment later.
+    let note = json!({"action": "click", "target": "Got it", "timeout_ms": 2000, "optional": true});
     let v = d
-        .ok("desk", json!([{"action": "open_app", "name": "notepad"}, {"action": "type", "text": "Hello from HKCUA, مرحبا بكم"}, {"action": "wait_for", "element": {"role": "edit"}, "text": "مرحبا بكم"}, {"action": "read", "target": {"role": "edit"}}]))
+        .ok("desk", json!([{"action": "open_app", "name": "notepad"}, {"action": "type", "text": "Hello from HKCUA, مرحبا بكم"}, note, {"action": "wait_for", "element": {"role": "edit"}, "text": "مرحبا بكم"}, {"action": "read", "target": {"role": "edit"}}]))
         .await;
     println!("{v}");
     assert_eq!(v["results"].as_array().unwrap().iter().rev().find(|r| r["action"] == "read").unwrap()["result"], "Hello from HKCUA, مرحبا بكم");
     assert_eq!(v["state"]["app"], "notepad.exe");
-    // A new Notepad of Windows 11 explains itself in front of the text.
-    d.ok("desk", json!([{"action": "click", "target": "Got it", "timeout_ms": 2000, "optional": true}])).await;
+    d.ok("desk", json!([note])).await;
     // More after it, and a long text in place of it.
     let long = "The quick brown fox, الثعلب البني السريع. ".repeat(15);
     let read = json!({"action": "read", "target": {"role": "edit"}});
