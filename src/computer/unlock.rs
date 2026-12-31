@@ -7,7 +7,7 @@ use crate::{
     native::{Caller, Fail, From, approvals::Ask},
 };
 use ed25519_dalek::{Signer, SigningKey};
-use hkcua_protocol::{Info, Mood, ToAgent, Unlock, unlock::text};
+use hkcua_protocol::{Info, ToAgent, Unlock, unlock::text};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
@@ -121,9 +121,7 @@ impl Computers {
         if !l.info.load().features.iter().any(|f| f == "lock") {
             return Err(Fail::new("not_found", format!("The agent on {} is too old for this. Update it first.", c.name)));
         }
-        if l.status.load().mood == Mood::Locked {
-            return Ok(json!({"ok": true, "note": "It was locked already."}));
-        }
+        // The computer is asked even when it seems to be locked: right after an unlock the hub does not know about it yet.
         let id = crypto::new_id();
         match l.ask(&id, ToAgent::Lock { id: id.clone() }, Duration::from_secs(10), ct, None).await? {
             Answer::Did => Ok(json!({"ok": true})),
