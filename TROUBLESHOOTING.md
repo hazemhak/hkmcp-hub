@@ -78,7 +78,7 @@ Messages when connecting: [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md#if-it-does-n
 | "The code is not valid" | Codes work once and for 10 minutes. Make a new one |
 | *Locked by Windows* | Unlock it at the computer, or set up [remote unlock](docs/COMPUTER-USE.md#remote-unlock). Closing a Remote Desktop window locks it too |
 | Remote unlock: "did not accept the stored password" | The Windows password changed. Enter the new one at the computer: HKCUA, **Remote unlock**, **Turn on…** |
-| Remote unlock: "the sign-in screen does not answer" | The computer shows another person's sign-in or a Remote Desktop session. After a restart somebody has to sign in once by hand |
+| Remote unlock: "the sign-in screen does not answer" | The computer shows another person's sign-in or a Remote Desktop session, or Windows asks for Ctrl+Alt+Del first. After a restart somebody has to sign in once by hand |
 | *Emergency stop* does not go away | On purpose: a person has to press **Resume** in the dashboard or **Continue** in the menu of the icon next to the clock |
 | Apps wait again and again | Somebody uses the mouse or keyboard. Turn the waiting off under **Permissions**, *At the computer* |
 | A program cannot be controlled | It runs as administrator, or it is on the list of blocked programs. The error in **Activity History** says which |
