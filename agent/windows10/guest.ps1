@@ -41,6 +41,8 @@ $env:HKCUA_EXE = 'C:\run\tests-out\HKCUA.exe'
 $env:HKCUA_LAB = 'C:\run\tests-out\lab.exe'
 cmd /c 'tests-out\agent-test.exe --ignored --test-threads 1 --nocapture >tests.txt 2>&1'
 $tests = $LASTEXITCODE
-Send tests.txt tests.txt
+# Programs that the tests started may still hold the file, so a copy is sent.
+cmd /c 'type tests.txt >sent.txt'
+Send sent.txt tests.txt
 "$setup $tests" | Set-Content done.txt
 Send done.txt done.txt
