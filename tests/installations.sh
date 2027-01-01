@@ -20,17 +20,19 @@ for _ in 1 2 3 4 5; do curl -fsSL --retry 3 -C - -o image.iso "$url" && break; s
 if [ -n "$sum" ]; then echo "$sum  image.iso" | sha256sum -c -; fi
 "$media" "$system" image.iso .
 
-disk=pvscsi net=vmxnet3 limit=1800 firmware=()
+disk=pvscsi net=vmxnet3 limit=1800 cpu=host firmware=()
 case "$system" in
-  windows*) disk=mptsas1068 net=e1000e limit=3600 ;;
+  windows*) disk=mptsas1068 net=e1000e limit=3600
+    cpu=host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_runtime,hv_synic,hv_stimer,hv_reset,hv_frequencies,hv_tlbflush,hv_ipi ;;
   # The hub starts Debian with EFI.
   debian*) cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
     firmware=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd) ;;
 esac
 qemu-img create -q -f qcow2 disk.qcow2 60G
+drive=(-device "$disk,id=scsi" -device scsi-hd,drive=disk,bus=scsi.0,bootindex=1)
 machine() {
-  qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 6G "${firmware[@]}" \
-    -device "$disk,id=scsi" -drive if=none,id=disk,file=disk.qcow2,cache=unsafe -device scsi-hd,drive=disk,bus=scsi.0,bootindex=1 \
+  qemu-system-x86_64 -machine q35,accel=kvm -cpu "$cpu" -smp 4,sockets=1,cores=4 -m 6G "${firmware[@]}" \
+    -drive if=none,id=disk,file=disk.qcow2,cache=unsafe "${drive[@]}" \
     -nic "user,model=$net,hostfwd=tcp:127.0.0.1:2222-10.0.2.50:22" -vga std -display none -monitor unix:monitor,server,nowait "$@" &
   vm=$!
 }
@@ -47,6 +49,17 @@ screen() {
 discs=(-drive if=none,id=dvd,file=image.iso,media=cdrom,readonly=on -device ide-cd,drive=dvd,bus=ide.1,bootindex=2)
 if [ -e answers.iso ]; then discs+=(-drive if=none,id=answers,file=answers.iso,media=cdrom,readonly=on -device ide-cd,drive=answers,bus=ide.2); fi
 machine "${discs[@]}"
+if [[ "$system" == windows* ]]; then
+  # Shows if Windows gets along with this copy of the controller. If not, the rest is tried with a plain SATA disk.
+  sleep 180
+  screen
+  if [ "$(convert screen.ppm -format '%[fx:maxima>0.05]' info:)" = 0 ]; then
+    echo "NOTE: Windows does not start with QEMU's $disk. Trying a SATA disk."
+    kill $vm; wait $vm 2>/dev/null || true
+    drive=(-device ide-hd,drive=disk,bus=ide.0,bootindex=1)
+    machine "${discs[@]}"
+  fi
+fi
 shown=0
 while kill -0 $vm 2>/dev/null; do
   sleep 5
