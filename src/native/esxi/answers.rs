@@ -133,6 +133,14 @@ impl Setup {
         if self.docker() {
             if family == Family::RedHat {
                 s.push_str("dnf -y install dnf-plugins-core && dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo && dnf -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin\n");
+                // Version 10 keeps a kernel module that Docker's network needs in a package of its own.
+                s.push_str(concat!(
+                    "if [ \"$(rpm -E %rhel)\" -ge 10 ]; then\n",
+                    "  k=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\\n' kernel-core | tail -1)\n",
+                    "  dnf -y install \"kernel-modules-extra-$k\" || dnf -y install kernel kernel-modules-extra\n",
+                    "  printf 'xt_addrtype\\nbr_netfilter\\n' > /etc/modules-load.d/docker.conf\n",
+                    "fi\n"
+                ));
             }
             let _ = writeln!(s, "systemctl enable docker\nid {0} > /dev/null 2>&1 && usermod -aG docker {0}", self.username);
         }

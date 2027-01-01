@@ -99,7 +99,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 | Update of a hub with 0.14.0 | Data made with the released program: groups, prepared commands, credentials, full control, modes and a paired computer the same, usable devices still open, others closed, and the same 58 tools for the app | Pass |
 | ESXi | Simulator: certificate shown, trusted and changed, lists and details, machines made, changed, copied, started, stopped and deleted, disks, network cards, port groups, snapshots, files, a whole backup to the stand-in NAS and its restore | Pass |
 | Machines that install themselves | All steps against the simulator with the real Ubuntu Server 24.04 image. The simulator runs no systems | Pass |
-| Systems that install themselves | `tests/installations.sh` on GitHub: the real installers in virtual machines with VMware's kind of disk controller and network card, with the discs that the hub makes | The result of each system is in the checks of this pull request |
+| Systems that install themselves | `tests/installations.sh` on GitHub: the real installers in virtual machines with the discs that the hub makes. Checked afterwards over SSH: name, address, account, time zone, packages, Docker, whole disk, own script, and that no answers stay behind. 14 systems: Ubuntu Server 22.04, 24.04 and 26.04, Ubuntu Desktop 24.04, Debian 12 and 13, Rocky Linux and AlmaLinux 8, 9 and 10, Windows 10, Windows Server 2022. Linux with copies of VMware's PVSCSI disk controller and VMXNET3 network card. Windows with a SATA disk, because it does not start with QEMU's copy of the LSI Logic SAS controller | Pass |
 | Synology | Stand-in: sign-in with password and with a code, a session that ends, changed certificate, files inside and outside the allowed folders, links that lead out, storage, containers, Compose files that ask for too much, projects changed from outside, reverse proxy, cameras, Drive, Photos, downloads | Pass |
 | Work over several devices | Overview, check, copying files between an SSH server, the stand-in NAS and the simulator with a comparison afterwards, packing a server's folders | Pass |
 | Dashboard | 3 tests in Chrome, and every page and dialog looked at in English, Arabic, light, dark and phone size | Pass |
@@ -118,7 +118,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 
 - **A real ESXi host**, of any version. Logs, start with the host, and taking disks out through VMware's export are not in the simulator at all. They follow VMware's documents
 - **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, Photos, details of backups, and building Compose projects
-- **Finished installations of Debian, Rocky, AlmaLinux and Windows**, and any installation on ESXi
+- **Any installation on a real ESXi host.** Windows with the LSI Logic SAS controller that it gets there is the least certain part. Windows Server 2016, 2019 and 2025 were not installed anywhere
 - **Signatures (GPG) of installation images.** The hub only compares the SHA-256 from the maker's site
 - **Windows 11 as a virtual machine.** Not offered, because a standalone host has no virtual TPM
 - **ChatGPT, Claude and Hermes with the new tools.** The tests use the official MCP library

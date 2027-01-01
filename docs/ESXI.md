@@ -3,7 +3,7 @@
 The hub looks after standalone ESXi hosts: virtual machines, storage, networks, snapshots, and new machines that install themselves. It speaks
 VMware's own API over https. It needs no vCenter, no SSH on the host and no program there, and it never turns SSH on.
 
-What was tried and what was not is in [TASKS.md](../TASKS.md#tested). Tried so far: VMware's own simulator, not a real host.
+What was tried and what was not is in [TASKS.md](../TASKS.md#tested). Tried so far: VMware's own simulator, and the automatic installation of 14 systems in virtual machines outside ESXi. Not yet: a real host.
 
 ## Add a host
 
