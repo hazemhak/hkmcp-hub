@@ -307,7 +307,14 @@ pub fn preseed(s: &Setup, hash: &str) -> Vec<u8> {
 }
 
 pub fn kickstart(s: &Setup, hash: &str) -> Vec<u8> {
-    let mut o = String::from("text\ncdrom\n");
+    // The installer of version 10 sometimes waits forever while it looks for its own disc, because it prepares the hard disk at the same moment.
+    // Its start has already found that disc, so it is told where.
+    let mut o = String::from(concat!(
+        "text\n%include /tmp/hkmcp-source.ks\n",
+        "%pre\nrepo=/run/install/repo\n",
+        "if grep -Eq '^version *= *[1-9][0-9]' $repo/.treeinfo 2> /dev/null; then echo \"url --url=file://$repo\"; else echo cdrom; fi > /tmp/hkmcp-source.ks\n",
+        "%end\n"
+    ));
     let net = match s.address() {
         Ok((net, a)) => format!(
             "--bootproto=static --ip={a} --netmask={} --gateway={}{}",
