@@ -221,6 +221,7 @@ async fn remote_desktop() {
     };
     const ACCOUNT: &str = "hkmcp-desk";
     let hub = TestHub::new().await;
+    hub.settings(|s| s["logs"]["level"] = json!("debug")).await;
     hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
     let mut t = json!({"manager": "windows", "name": "desk", "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
         "secret": {"key": std::fs::read_to_string(key).unwrap()}});
@@ -333,6 +334,9 @@ async fn remote_desktop() {
     let heard = d.until(25, |d| d.sound > 50_000).await;
     println!("{} bytes of sound", d.sound);
     d.keep("windows-sound");
+    for l in hub.log().lines().filter(|l| l.contains("sound") || l.contains("ironrdp")).take(40) {
+        println!("LOG {l}");
+    }
     check(heard, "no sound".into());
 
     // Somebody else with the same account takes over, and finds the programs as they were.
@@ -352,15 +356,14 @@ async fn remote_desktop() {
     second.press(&["MetaLeft", "KeyR"]).await;
     second.until(2, |_| false).await;
     second.send(json!([{"k": "text", "text": "logoff\n"}])).await;
-    second.until(60, |d| d.over.is_object()).await;
+    if !second.until(20, |d| d.over.is_object()).await {
+        // Windows still works on the first sign-in of the account, and asks. "Sign out anyway" is there.
+        for down in [true, false] {
+            second.send(json!([{"k": "button", "x": 430, "y": 616, "button": 0, "down": down}])).await;
+        }
+        second.until(60, |d| d.over.is_object()).await;
+    }
     second.keep("windows-signed-out");
-    run(
-        &hub,
-        "windows_powershell",
-        &id,
-        json!({"command": "query session; Get-Process -IncludeUserName | Where-Object UserName -like '*hkmcp-desk' | Select-Object -ExpandProperty Name"}),
-    )
-    .await;
     check(second.over["code"] == "signed_out", format!("signed out: {}", second.over));
     assert!(!hub.log().contains(&password));
     assert!(wrong.is_empty(), "{wrong:#?}");

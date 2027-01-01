@@ -135,6 +135,7 @@ url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v7"] }
 which = "8"
 x509-parser = "0.18"
+ironrdp-rdpdr = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

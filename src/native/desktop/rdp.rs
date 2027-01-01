@@ -31,6 +31,7 @@ use ironrdp_pdu::{
         server_error_info::{ErrorInfo, ProtocolIndependentCode as Code},
     },
 };
+use ironrdp_rdpdr::{Rdpdr, backend::noop::NoopRdpdrBackend};
 use ironrdp_rdpsnd::{
     client::{DVC_CHANNEL_NAME, Rdpsnd, RdpsndClientHandler, RdpsndDvcState},
     pdu::{AudioFormat, PitchPdu, VolumePdu, WaveFormat},
@@ -271,6 +272,11 @@ impl RdpsndClientHandler for Sound {
     fn get_formats(&self) -> &[AudioFormat] {
         &self.formats
     }
+    fn choose_formats(&self, theirs: &[AudioFormat]) -> Vec<AudioFormat> {
+        let fit = theirs.iter().filter(|f| f.matches_for_negotiation(&self.formats[0])).count();
+        tracing::debug!("sound: {} formats offered, {fit} fit", theirs.len());
+        self.formats.to_vec()
+    }
     fn wave(&mut self, _: &AudioFormat, _: u32, data: Cow<'_, [u8]>) {
         if self.out.sounds.fetch_add(1, Ordering::Relaxed) >= SOUND_AHEAD {
             self.out.sounds.fetch_sub(1, Ordering::Relaxed);
@@ -447,6 +453,8 @@ async fn open(
         .with_static_channel(CliprdrClient::new(Box::new(Board(board))));
     if w.sound {
         c = c.with_static_channel(Rdpsnd::new(Box::new(sound())));
+        // Windows sends no sound without the channel for devices. None are offered on it.
+        c = c.with_static_channel(Rdpdr::new(Box::new(NoopRdpdrBackend), "HKMCP Hub".into()));
     }
     let mut framed = TokioFramed::new(stream);
     let upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut c).await.map_err(|e| connect_fail(&e))?;
