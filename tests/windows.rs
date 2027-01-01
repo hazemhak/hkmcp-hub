@@ -255,7 +255,7 @@ async fn remote_desktop() {
     // The first sign-in of an account makes its folders, which takes a while.
     let running = async |name: &str| {
         let c = format!(
-            "@(Get-CimInstance Win32_Process -Filter \"Name='{name}'\" | Where-Object {{ (Invoke-CimMethod $_ GetOwner).User -eq '{ACCOUNT}' }}).Count"
+            "@(Get-CimInstance Win32_Process -Filter \"Name='{name}'\" | Where-Object {{ (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User -eq '{ACCOUNT}' }}).Count"
         );
         run(&hub, "windows_powershell", &id, json!({"command": c, "timeout_secs": 30})).await["stdout"].as_str().unwrap().trim().parse::<u32>().unwrap() > 0
     };
@@ -272,6 +272,14 @@ async fn remote_desktop() {
     d.until(20, |_| false).await;
     d.keep("windows-desktop");
 
+    // One run on GitHub takes long, so it goes on after a problem and names all of them at the end.
+    let mut wrong: Vec<String> = vec![];
+    let mut check = |ok: bool, what: String| {
+        if !ok {
+            println!("WRONG {what}");
+            wrong.push(what);
+        }
+    };
     // Keys, letters of any language, and the clipboard both ways.
     let mut there = false;
     for _ in 0..4 {
@@ -285,7 +293,7 @@ async fn remote_desktop() {
         }
     }
     d.keep("windows-notepad");
-    assert!(there, "Notepad did not start: {}", d.over);
+    check(there, format!("Notepad did not start: {}", d.over));
     d.send(json!([{"k": "text", "text": "Grüße سلام 🙂 "}])).await;
     d.press(&["ShiftLeft", "KeyA"]).await;
     d.send(json!([{"k": "clip", "text": "from the\nbrowser"}])).await;
@@ -297,8 +305,8 @@ async fn remote_desktop() {
     let text = "Grüße سلام 🙂 Afrom the\nbrowser";
     let copied = d.until(20, |d| d.clips.iter().any(|c| c == text)).await;
     d.keep("windows-text");
-    assert!(copied, "copied: {:?}", d.clips);
-    assert!(d.pointers > 0);
+    check(copied, format!("copied: {:?}", d.clips));
+    check(d.pointers > 0, "no pointer".into());
 
     // The mouse: the right button opens a menu, the left one on the empty desktop closes it again.
     let before = d.rgb.clone();
@@ -308,7 +316,7 @@ async fn remote_desktop() {
         }
         d.until(3, |_| false).await;
         d.keep(name);
-        assert!(button == 0 || d.rgb != before, "the right button did nothing");
+        check(button == 0 || d.rgb != before, "the right button did nothing".into());
     }
 
     // A new size, without signing in again.
@@ -316,23 +324,23 @@ async fn remote_desktop() {
     let new = d.until(30, |d| d.over.is_object() || (d.width, d.height) == (1600, 900) && d.whole()).await;
     d.until(3, |_| false).await;
     d.keep("windows-resized");
-    assert!(new && d.over.is_null(), "{} {}x{}", d.over, d.width, d.height);
+    check(new && d.over.is_null(), format!("new size: {} {}x{}", d.over, d.width, d.height));
 
     d.press(&["MetaLeft", "KeyR"]).await;
     d.until(2, |_| false).await;
     d.send(json!([{"k": "text", "text": "powershell -c \"(New-Object Media.SoundPlayer C:\\Windows\\Media\\notify.wav).PlaySync()\"\n"}])).await;
     let heard = d.until(25, |d| d.sound > 50_000).await;
     println!("{} bytes of sound", d.sound);
-    assert!(heard, "no sound");
+    check(heard, "no sound".into());
 
     // Somebody else with the same account takes over, and finds the programs as they were.
     let mut second = open(json!({"width": 1280, "height": 800})).await;
-    assert!(d.until(40, |d| d.over.is_object()).await);
-    assert_eq!(d.over["code"], "taken", "{}", d.over);
+    d.until(40, |d| d.over.is_object()).await;
+    check(d.over["code"] == "taken", format!("taken over: {}", d.over));
     assert!(second.until(40, |d| d.over.is_object() || d.whole()).await && second.over.is_null(), "{}", second.over);
     second.until(3, |_| false).await;
     second.keep("windows-second");
-    assert!(running("notepad.exe").await);
+    check(running("notepad.exe").await, "Notepad is gone".into());
     println!("{} pictures, {} photos, {} bytes", d.pictures, d.photos, d.bytes);
     second.press(&["MetaLeft", "KeyR"]).await;
     second.until(2, |_| false).await;
@@ -341,9 +349,10 @@ async fn remote_desktop() {
     second.press(&["MetaLeft", "KeyR"]).await;
     second.until(2, |_| false).await;
     second.send(json!([{"k": "text", "text": "logoff\n"}])).await;
-    assert!(second.until(60, |d| d.over.is_object()).await);
-    assert_eq!(second.over["code"], "signed_out", "{}", second.over);
+    second.until(60, |d| d.over.is_object()).await;
+    check(second.over["code"] == "signed_out", format!("signed out: {}", second.over));
     assert!(!hub.log().contains(&password));
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Most computers only have the PowerShell that comes with Windows. Its sessions have to answer again and again as well.

@@ -63,13 +63,9 @@ jobs:
           Add-LocalGroupMember Administrators hkmcp-desk
           Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 1
           Set-Service Audiosrv -StartupType Automatic; Start-Service Audiosrv
-          New-Item -ItemType Directory pictures | Out-Null
-          "HKMCP_TEST_RDP_PASSWORD=$word", "HKMCP_TEST_PICTURES=$pwd\pictures" >> $env:GITHUB_ENV
+          "HKMCP_TEST_RDP_PASSWORD=$word", "HKMCP_TEST_PICTURES=1" >> $env:GITHUB_ENV
       - if: startsWith(matrix.os, 'windows')
         run: cargo test --locked --features test-tools --test windows -- --nocapture --test-threads 1
-      - if: always() && startsWith(matrix.os, 'windows')
-        uses: actions/upload-artifact@v4
-        with: { name: remote-desktop-pictures, path: pictures, if-no-files-found: ignore, retention-days: 7 }
       - if: startsWith(matrix.os, 'ubuntu')
         name: FreeRDP's server, for the test of Remote Desktop
         run: sudo apt-get update -q && sudo apt-get install -qy freerdp3-shadow-x11 winpr3-utils xvfb xterm x11-xserver-utils

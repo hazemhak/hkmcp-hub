@@ -117,12 +117,23 @@ impl Desk {
         let n = self.rgb.as_chunks::<3>().0.iter().filter(|p| p.iter().zip(c).all(|(a, b)| a.abs_diff(b) < 12)).count();
         n as f64 / (self.width * self.height).max(1) as f64
     }
-    /// Writes the screen to a file for a person to look at, when asked to with `HKMCP_TEST_PICTURES`.
+    /// Shows the screen to a person, when asked to with `HKMCP_TEST_PICTURES`: half its size, as a line of base64 in the output.
     pub fn keep(&self, name: &str) {
-        let Some(dir) = std::env::var_os("HKMCP_TEST_PICTURES") else { return };
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        if std::env::var_os("HKMCP_TEST_PICTURES").is_none() || self.width == 0 {
+            return;
+        }
+        let (w, h) = (self.width / 2, self.height / 2);
+        let small: Vec<u8> = (0..w * h * 3)
+            .map(|i| {
+                let (x, y, c) = (i / 3 % w, i / 3 / w, i % 3);
+                let at = |dx: usize, dy: usize| u32::from(self.rgb[((y * 2 + dy) * self.width + x * 2 + dx) * 3 + c]);
+                ((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4) as u8
+            })
+            .collect();
         let mut out = vec![];
-        image_webp::WebPEncoder::new(&mut out).encode(&self.rgb, self.width as u32, self.height as u32, image_webp::ColorType::Rgb8).unwrap();
-        std::fs::write(std::path::Path::new(&dir).join(format!("{name}.webp")), out).unwrap();
+        jpeg_encoder::Encoder::new(&mut out, 60).encode(&small, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).unwrap();
+        println!("PICTURE {name} {}", STANDARD.encode(out));
     }
     pub async fn close(mut self) {
         let _ = self.s.close(None).await;
