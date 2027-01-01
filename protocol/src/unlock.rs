@@ -27,12 +27,18 @@ pub const SIGNATURE: usize = 64;
 pub fn text(computer_id: &str, nonce: &[u8]) -> Vec<u8> {
     [b"HKCUA unlock 1\0", computer_id.as_bytes(), b"\0", nonce].concat()
 }
+/// The bytes that are signed to sign one account in, whoever was there before.
+pub fn text_for(computer_id: &str, account: &str, nonce: &[u8]) -> Vec<u8> {
+    [b"HKCUA sign-in 1\0", computer_id.as_bytes(), b"\0", account.as_bytes(), b"\0", nonce].concat()
+}
 /// The pipe between the agent and the add-on. Every session of Windows has a sign-in screen of its own.
 pub fn pipe(session: u32) -> String {
     format!(r"\\.\pipe\HKCUA-unlock-{session}")
 }
 /// The first byte that the agent sends. The add-on answers with the number.
 pub const HELLO: u8 = 1;
+/// The first byte that the service sends, which is Windows itself. After it come the length of an account's id and the id.
+pub const HELLO_FOR: u8 = 2;
 /// The add-on's last words: one of these, and a status of Windows in four bytes.
 pub const BAD_SIGNATURE: u8 = 1;
 pub const NOT_NOW: u8 = 2;

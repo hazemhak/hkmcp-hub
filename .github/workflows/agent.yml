@@ -161,7 +161,7 @@ jobs:
           $env:HKCUA_EXE = "$PWD\tests-out\HKCUA.exe"
           $env:HKCUA_LAB = "$PWD\tests-out\lab.exe"
           $env:HKCUA_PICTURES = "$PWD\pictures"
-          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock
+          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock --skip sign_in_before_anybody
           $tests = $LASTEXITCODE
           # Last, because it locks the desktop and changes the password. This machine is thrown away.
           $env:HKCUA_PASSWORD = 'Aa1-' + [guid]::NewGuid()

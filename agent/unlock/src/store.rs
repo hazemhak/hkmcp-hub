@@ -169,7 +169,7 @@ pub fn write(e: &Entry, password: &[u16]) -> Result<()> {
     delete(&place(&e.sid))?;
     let r = (|| {
         let mut plain: Vec<u8> = password.iter().flat_map(|c| c.to_le_bytes()).collect();
-        let sealed = seal(&plain, e, true);
+        let sealed = seal(&plain, &bound(e), true);
         wipe(&mut plain);
         let sealed = sealed?;
         let k = Key::create(&place(&e.sid), None)?;
@@ -189,7 +189,7 @@ pub fn write(e: &Entry, password: &[u16]) -> Result<()> {
 #[allow(dead_code)]
 pub fn password(e: &Entry) -> Option<Vec<u16>> {
     let sealed = Key::open(&secret(&e.sid), false).ok()?.bytes("Password")?;
-    let mut b = seal(&sealed, e, false).ok()?;
+    let mut b = seal(&sealed, &bound(e), false).ok()?;
     let u = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     wipe(&mut b);
     Some(u)
@@ -212,9 +212,12 @@ pub fn wipe<T: Copy + Default>(b: &mut [T]) {
     }
 }
 
-/// Encrypts or decrypts for this computer. The entry is part of it, so a password cannot be moved to another one.
-fn seal(data: &[u8], e: &Entry, protect: bool) -> Result<Vec<u8>> {
-    let bind = format!("HKCUA unlock\0{}\0{}\0{}", e.sid, e.computer, e.key);
+/// The entry is part of what is encrypted, so a password cannot be moved to another one.
+fn bound(e: &Entry) -> String {
+    format!("HKCUA unlock\0{}\0{}\0{}", e.sid, e.computer, e.key)
+}
+/// Encrypts or decrypts for this computer, and for one purpose.
+pub fn seal(data: &[u8], bind: &str, protect: bool) -> Result<Vec<u8>> {
     let blob = |b: &[u8]| CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr().cast_mut() };
     let (input, bind) = (blob(data), blob(bind.as_bytes()));
     let mut out = CRYPT_INTEGER_BLOB::default();

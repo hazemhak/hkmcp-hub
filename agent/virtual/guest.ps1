@@ -38,7 +38,7 @@ if ($Part -eq 'watch') {
     while ($true) {
         $port.WriteLine("---- $(Get-Date -Format T)")
         $port.WriteLine((Get-CimInstance Win32_Process | Where-Object Name -match '^(powershell|cmd|agent-test|HKCUA|hkmcp-hub|lab)' | ForEach-Object { "$($_.ProcessId) of $($_.ParentProcessId) $($_.CommandLine)" } | Out-String))
-        foreach ($f in 'tests.txt', 'unlock.txt', 'trouble.txt') {
+        foreach ($f in 'tests.txt', 'unlock.txt', 'signin.txt', 'trouble.txt') {
             # The tests hold them, so another program reads them.
             if (Test-Path C:\run\$f) { $port.WriteLine("$f`: " + ((cmd /c "type C:\run\$f" | Select-Object -Last 3 | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }) -join ' | ')) }
         }
@@ -49,8 +49,22 @@ if ($Part -eq 'watch') {
     }
 }
 
+# With administrator rights: the next start of Windows stays at its sign-in screen, with two accounts.
+if ($Part -eq 'restart') {
+    Unregister-ScheduledTask test -Confirm:$false
+    Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoAdminLogon '0'
+    net user tester virtual1 /y
+    net user second virtual2 /add /y
+    $do = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\guest.ps1 signin'
+    $how = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 1) -Priority 5
+    Register-ScheduledTask signin -Action $do -User SYSTEM -RunLevel Highest -Settings $how -Trigger (New-ScheduledTaskTrigger -AtStartup) | Out-Null
+    shutdown /r /t 3
+    exit
+}
+
 # The desktop needs a moment after the sign-in.
 Start-Sleep 45
+if ($Part -ne 'signin') {
 New-Item -ItemType Directory -Force C:\run | Out-Null
 Set-Location C:\run
 Get-File files.zip files.zip
@@ -62,6 +76,9 @@ cmd /c 'powershell -NoProfile -ExecutionPolicy Bypass -File test-install.ps1 age
 $setup = $LASTEXITCODE
 Send setup.txt setup.txt
 Get-Process HKCUA -ErrorAction SilentlyContinue | Stop-Process -Force
+}
+Set-Location C:\run
+$env:RUNNER_TEMP = 'C:\run'
 subst D: C:\
 $where = Get-Content tests-out\where.txt
 New-Item -ItemType Directory -Force "$where/target/debug" | Out-Null
@@ -89,11 +106,19 @@ function Test($what, $minutes, $name) {
     Send sent.txt $name
     $code
 }
+if ($Part -eq 'signin') {
+    # Nobody has signed in since Windows started. This runs as Windows itself.
+    $env:HKCUA_ACCOUNTS = 'tester:virtual1,second:virtual2'
+    $signin = Test 'sign_in_before_anybody' 15 'signin.txt'
+    "$((Get-Content before.txt).Trim()) $signin" | Set-Content done.txt
+    Send done.txt done.txt
+    exit
+}
 $env:HKCUA_PASSWORD = 'virtual1'
 $env:HKCUA_VISITOR = "$web/visit.txt"
 $env:HKCUA_TYPIST = "$web/type-password.txt"
-$tests = Test '--skip remote_unlock' 8 'tests.txt'
+$tests = Test '--skip remote_unlock --skip sign_in_before_anybody' 8 'tests.txt'
 Get-Process HKCUA, lab -ErrorAction SilentlyContinue | Stop-Process -Force
 $unlock = Test 'remote_unlock' 14 'unlock.txt'
-"$setup $tests $unlock" | Set-Content done.txt
-Send done.txt done.txt
+"$setup $tests $unlock" | Set-Content before.txt
+Start-Process powershell '-NoProfile -ExecutionPolicy Bypass -File C:\guest.ps1 restart' -Verb RunAs -WindowStyle Hidden

@@ -820,6 +820,119 @@ async fn remote_unlock() {
     assert!(h.contains("computer_unlock") && !h.contains(&password) && !h.contains(new));
 }
 
+/// Windows has started and nobody has signed in. This test runs as Windows itself, with the hub, and the hub signs two
+/// accounts in, one after the other. HKCUA_ACCOUNTS is `name:password,name:password`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "only for a computer at its sign-in screen, as SYSTEM"]
+async fn sign_in_before_anybody() {
+    let Ok(accounts) = std::env::var("HKCUA_ACCOUNTS") else { return println!("SKIPPED: no HKCUA_ACCOUNTS") };
+    let accounts: Vec<(&str, &str)> = accounts.split(',').map(|a| a.split_once(':').unwrap()).collect();
+    let (one, two) = (accounts[0].0, accounts[1].0);
+    let sessions = || {
+        let look = "quser 2>&1 | Out-String; Get-Process LogonUI, HKCUA, explorer -ErrorAction SilentlyContinue | Format-Table Name, Id, SessionId, Path | Out-String -Width 200; Get-ItemProperty HKLM:\\SOFTWARE\\HKCUA\\Service | Out-String";
+        let o = Command::new("powershell").args(["-NoProfile", "-Command", look]).output().unwrap();
+        println!("{}", String::from_utf8_lossy(&o.stdout));
+    };
+    sessions();
+    let mut d = Desk::new().await;
+    // A person paired it before the restart.
+    let id = d.pair("desk").await;
+    d.rules(&id, |r| {
+        r["unlock_approval"] = json!(false);
+        r["relock_secs"] = json!(40);
+        r["permissions"]["unlock"] = json!(true);
+    })
+    .await;
+    let dir = d.tmp.path().join("desk");
+    let agent = async |args: Vec<&str>| {
+        let mut c = tokio::process::Command::new(exe("HKCUA_EXE"));
+        let c = c.args(args).env("HKCUA_DIR", &dir).kill_on_drop(true);
+        tokio::time::timeout(Duration::from_secs(90), c.status()).await.expect("it to end").unwrap().code().unwrap()
+    };
+    let add = async |name: &str, password: &str| {
+        let f = d.tmp.path().join("password.txt");
+        std::fs::write(&f, password).unwrap();
+        agent(vec!["--sign-in-add", "--account", name, "--password-file", &f.display().to_string(), "--quiet"]).await
+    };
+    let there = |what: &[&str]| Command::new(what[0]).args(&what[1..]).output().unwrap().status.success();
+    let service = ["sc", "query", "HKCUA"];
+    assert_ne!(add(one, "not the password").await, 0);
+    assert!(!there(&service));
+    for (n, p) in &accounts {
+        assert_eq!(add(n, p).await, 0);
+    }
+    let o = Command::new("sc").args(["qc", "HKCUA"]).output().unwrap();
+    println!("{}", String::from_utf8_lossy(&o.stdout));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("AUTO_START"));
+    agent(vec!["--quit"]).await;
+    eventually("only the service", async || {
+        let c = d.one("desk").await;
+        c["online"] == false && c["service"]["accounts"].as_array().is_some_and(|a| a.len() == 2)
+    })
+    .await;
+    println!("{}", d.one("desk").await["service"]);
+
+    let control = async |a: Value| {
+        let mut v = json!({"computer_id": "desk"});
+        v.as_object_mut().unwrap().extend(a.as_object().unwrap().clone());
+        let t = Instant::now();
+        let r = d.tool("computer_control", v).await;
+        println!("BENCH {a}, ms: {}\n{r}", t.elapsed().as_millis());
+        sessions();
+        if a["action"] == "sign_in" && r["ok"] != true {
+            println!("{}", sign_in_screen(d.tmp.path()));
+        }
+        r
+    };
+    let sign_in = async |n: &str| control(json!({"action": "sign_in", "account": n})).await;
+    let lock = async || {
+        assert_eq!(control(json!({"action": "lock"})).await["ok"], true);
+        d.mood("desk", "locked").await;
+    };
+
+    // Signed in, and work on that desktop.
+    let v = sign_in(one).await;
+    assert!(v["ok"] == true && v["locks_again_after_secs"] == 40, "{v}");
+    assert_eq!(d.one("desk").await["info"]["user"], one);
+    d.open_lab("desk").await;
+    d.ok("desk", json!([{"action": "type", "text": "Of the first", "target": {"name": "Name", "role": "edit"}}])).await;
+    picture(&d.c, "desk").await;
+    // Nobody takes an open desktop away.
+    assert_eq!(sign_in(two).await["error"]["code"], "in_use");
+
+    // Another account, while the first one's programs run on. Then the first one again.
+    lock().await;
+    let v = sign_in(two).await;
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(d.one("desk").await["info"]["user"], two);
+    let v = d.ok("desk", json!([{"action": "wait", "ms": 100}])).await;
+    println!("{v}");
+    picture(&d.c, "desk").await;
+    lock().await;
+    let v = sign_in(one).await;
+    assert_eq!(v["ok"], true, "{v}");
+    let v = d.ok("desk", json!([{"action": "read", "target": {"name": "Name", "role": "edit"}}])).await;
+    assert_eq!(v["results"][0]["result"], "Of the first", "{v}");
+
+    // It locks again after the work.
+    let t = Instant::now();
+    while d.one("desk").await["status"]["mood"] != "locked" {
+        assert!(t.elapsed() < Duration::from_secs(70), "it did not lock again");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    println!("locked again after {} s", t.elapsed().as_secs());
+    assert!(t.elapsed() > Duration::from_secs(20));
+    let h = d.hub.admin.get("/native/activity?manager=computer").await.to_string();
+    assert!(h.contains("computer_sign_in") && accounts.iter().all(|a| !h.contains(a.1)));
+
+    // Turned off at the computer: nothing is left.
+    assert_eq!(agent(vec!["--sign-in-off", "--quiet"]).await, 0);
+    sessions();
+    assert!(!there(&service) && !there(&["reg", "query", r"HKLM\SOFTWARE\HKCUA\Unlock"]) && !there(&["reg", "query", r"HKLM\SOFTWARE\HKCUA\Service"]));
+    assert!(!std::path::Path::new(r"C:\Program Files\HKCUA\HKCUA.exe").exists());
+    eventually("no service", async || d.one("desk").await["service"].is_null()).await;
+}
+
 /// The targets of the specification, measured by the agent itself and by the hub. Nothing is asserted here but that
 /// the work was done: the numbers belong to the computer that they were measured on.
 #[tokio::test(flavor = "multi_thread")]

@@ -1,6 +1,7 @@
 //! A stand-in for the computer use agent, for tests on systems without Windows. It speaks the real protocol and
 //! pretends to work. It says so: its version is 0.0.1 and its system is "Test". One whose name starts with "Unlockable"
-//! is locked and set up to be unlocked, and checks the hub's signature as the sign-in screen does.
+//! is locked and set up to be unlocked, and checks the hub's signature as the sign-in screen does. One with the name
+//! "service" and the token of a paired computer stands in for the service that signs people in.
 //!
 //!   mock-agent <ws address of the hub> <file for its token> <name> [pairing code]
 use futures::{SinkExt, StreamExt};
@@ -87,11 +88,11 @@ fn frame(seq: u64, monitor: u32, whole: bool) -> ToHub {
     ToHub::Frame { seq, monitor, width: 640, height: 360, whole, tiles, capture_us: 5000, encode_us: 3000 }
 }
 
-fn signed(key: &str, computer: &str, nonce: &[u8], signature: &[u8]) -> bool {
+fn signed(key: &str, what: &[u8], signature: &[u8]) -> bool {
     let mut k = [0; 32];
     hex::decode_to_slice(key, &mut k).unwrap();
     let k = ed25519_dalek::VerifyingKey::from_bytes(&k).unwrap();
-    !nonce.is_empty() && k.verify_strict(&unlock::text(computer, nonce), &signature.try_into().unwrap()).is_ok()
+    k.verify_strict(what, &signature.try_into().unwrap()).is_ok()
 }
 
 #[tokio::main]
@@ -100,6 +101,10 @@ async fn main() {
     let (url, file, name, code) = (&a[0], std::path::PathBuf::from(&a[1]), &a[2], a.get(3));
     let mut started: HashMap<String, CancellationToken> = HashMap::new();
     let unlockable = name.starts_with("Unlockable");
+    let service = name == "service";
+    let account = |n: &str| Account { id: format!("S-1-5-21-{n}"), name: format!("TESTPC\\{n}"), refused: n == "old", ..Account::default() };
+    let accounts = if service { ["tester", "bob", "old"].map(account).to_vec() } else { vec![] };
+    let mut asked = String::new();
     let mut mood = if unlockable { Mood::Locked } else { Mood::Ready };
     let (mut unlock_key, mut nonce) = (String::new(), vec![]);
     loop {
@@ -135,6 +140,8 @@ async fn main() {
             features: Action::NAMES.iter().copied().chain(["lock"]).map(String::from).collect(),
             hotkey: true,
             unlock: if unlockable { Unlock::Ready } else { Unlock::Off },
+            service,
+            accounts: accounts.clone(),
             permissions: Permissions { unlock: unlockable, ..Permissions::default() },
             ..Info::default()
         };
@@ -146,7 +153,7 @@ async fn main() {
         loop {
             tokio::select! {
                 Some(m) = out.recv() => if sink.send(Message::Binary(encode(&m).into())).await.is_err() { break },
-                _ = tick.tick() => {
+                _ = tick.tick(), if !service => {
                     started.retain(|_, c| !c.is_cancelled());
                     let status = Status { mood, app: "notepad.exe".into(), title: "Untitled - Notepad".into(), cpu: 12.0, memory_used: 6 << 30, memory_total: 16 << 30, agent_cpu: 0.1, agent_memory: 20 << 20, task: None };
                     let _ = tx.send(ToHub::Status { status });
@@ -169,6 +176,21 @@ async fn main() {
                             }
                             unlock_key = k.unwrap();
                         }
+                        ToAgent::SignIn { id, account } => {
+                            assert!(service && accounts.iter().any(|a| a.id == account));
+                            asked = account;
+                            nonce = vec![7; unlock::NONCE];
+                            let _ = tx.send(ToHub::Challenge { id, nonce: nonce.clone() });
+                        }
+                        ToAgent::UnlockProof { id, signature } if service => {
+                            let me = std::fs::read_to_string(&file).unwrap();
+                            let what = unlock::text_for(me.split('.').next().unwrap(), &asked, &std::mem::take(&mut nonce));
+                            let _ = tx.send(if signed(&unlock_key, &what, &signature) {
+                                ToHub::Did { id }
+                            } else {
+                                ToHub::Failed { id, code: "unlock_failed".into(), message: "Wrong signature.".into() }
+                            });
+                        }
                         ToAgent::Unlock { id } if mood != Mood::Locked => {
                             let _ = tx.send(ToHub::Failed { id, code: "not_locked".into(), message: "Not locked.".into() });
                         }
@@ -182,7 +204,7 @@ async fn main() {
                         }
                         ToAgent::UnlockProof { id, signature } => {
                             let me = std::fs::read_to_string(&file).unwrap();
-                            let _ = tx.send(if signed(&unlock_key, me.split('.').next().unwrap(), &std::mem::take(&mut nonce), &signature) {
+                            let _ = tx.send(if !nonce.is_empty() && signed(&unlock_key, &unlock::text(me.split('.').next().unwrap(), &std::mem::take(&mut nonce)), &signature) {
                                 mood = Mood::Ready;
                                 ToHub::Did { id }
                             } else {
