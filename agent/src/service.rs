@@ -497,6 +497,15 @@ async fn talk(ws: net::Socket, h: &Handover) -> Trouble {
 
 /// The pipe to the sign-in screen and the account, between the two messages of the hub.
 static OPEN: Mutex<Option<(File, String, Instant)>> = Mutex::new(None);
+/// The account whose signature went to a sign-in screen that did not answer. It may still be signed in by that.
+static UNSURE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+/// The hub signed this account in. The agent there locks it again after the work. When none comes, this does.
+fn claim(session: u32) {
+    put("ByHub", &format!("{session} {}", unix()));
+    STARTED.lock().unwrap().remove(&session);
+    std::thread::spawn(move || watch(session));
+}
 
 /// First message: makes sure that the computer's own screen shows the sign-in, and fetches the number that the hub has to sign.
 fn ask(account: &str) -> Res<Vec<u8>> {
@@ -508,6 +517,9 @@ fn ask(account: &str) -> Res<Vec<u8>> {
     }
     let all = sessions();
     if let Some(s) = all.iter().find(|s| s.active && s.unlocked) {
+        if UNSURE.lock().unwrap().take().is_some_and(|(sid, at)| sid == s.sid && at.elapsed() < Duration::from_secs(120)) {
+            claim(s.id);
+        }
         return if s.sid == e.sid {
             fail("not_locked", "This account is signed in, and its desktop is not locked.")
         } else {
@@ -559,12 +571,10 @@ fn prove(signature: &[u8]) -> Res {
     });
     let started = Instant::now();
     let mut limit = Duration::from_secs(45);
+    let mut gone: Option<Instant> = None;
     while started.elapsed() < limit {
         if let Some(s) = sessions().into_iter().find(|s| s.sid == sid && s.active && s.unlocked) {
-            // The agent there locks it again after the work. When none comes, this does.
-            put("ByHub", &format!("{} {}", s.id, unix()));
-            STARTED.lock().unwrap().remove(&s.id);
-            std::thread::spawn(move || watch(s.id));
+            claim(s.id);
             return Ok(());
         }
         match said.recv_timeout(Duration::from_millis(200)) {
@@ -580,8 +590,17 @@ fn prove(signature: &[u8]) -> Res {
             }
             // Happens while the sign-in screen is being built. The hub then asks again.
             Ok(Ok([_, why, ..])) => return fail("sign_in_not_yet", format!("The sign-in screen did not use the request (reason {why}).")),
-            // The sign-in screen ends once it has done its work.
-            Ok(Err(_)) | Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            // The sign-in screen ends once it has done its work. But Windows also replaces one, after a restart for example,
+            // and then the request is lost with it.
+            Ok(Err(_)) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                let since = *gone.get_or_insert_with(Instant::now);
+                if limit < Duration::from_secs(60) && since.elapsed() > Duration::from_secs(8) && !sessions().iter().any(|s| s.sid == sid && s.active) {
+                    *UNSURE.lock().unwrap() = Some((sid, Instant::now()));
+                    return fail("sign_in_not_yet", "The sign-in screen ended before it used the request.");
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
     }
     unlock::silent()

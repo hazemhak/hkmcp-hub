@@ -276,7 +276,7 @@ impl Computers {
             return already();
         }
         // A sign-in screen that Windows is just building, as after a restart, drops a request. Then the next one is used.
-        let until = Instant::now() + Duration::from_secs(45);
+        let until = Instant::now() + Duration::from_secs(60);
         loop {
             match Self::sign_in_once(&s, &self.native.key, &c.id, &a.id, ct).await {
                 Ok(true) => break,

@@ -890,8 +890,15 @@ async fn sign_in_before_anybody() {
         d.mood("desk", "locked").await;
     };
 
-    // Signed in, and work on that desktop.
+    // Signed in, and work on that desktop. Windows replaces its sign-in screen at the same moment, as it may after a start,
+    // and a request can get lost with the old one.
+    let all = Command::new("qwinsta").output().unwrap();
+    let all = String::from_utf8_lossy(&all.stdout).into_owned();
+    let console = all.lines().find(|l| l.contains("console")).and_then(|l| l.split_whitespace().find(|w| w.parse::<u32>().is_ok())).map(String::from);
+    println!("{all}the screen is in session {console:?}");
+    let mut reset = Command::new("rwinsta").arg(console.expect("a session")).spawn().unwrap();
     let v = sign_in(one).await;
+    println!("{}", reset.wait().unwrap());
     assert!(v["ok"] == true && v["locks_again_after_secs"] == 40, "{v}");
     assert_eq!(d.one("desk").await["info"]["user"], one);
     d.open_lab("desk").await;
