@@ -13,14 +13,14 @@ on:
       only:
         description: Test only on this virtual computer (10 or 11)
         type: string
+      quick:
+        description: With "only", test nothing but signing in after a restart
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       sign:
         description: Sign the program when the repository has a key
-        type: boolean
-        default: false
-      quick:
-        description: With "only", test nothing but signing in after a restart
         type: boolean
         default: false
 permissions:
