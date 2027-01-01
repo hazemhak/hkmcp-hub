@@ -99,8 +99,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 | Update of a hub with 0.14.0 | Data made with the released program: groups, prepared commands, credentials, full control, modes and a paired computer the same, usable devices still open, others closed, and the same 58 tools for the app | Pass |
 | ESXi | Simulator: certificate shown, trusted and changed, lists and details, machines made, changed, copied, started, stopped and deleted, disks, network cards, port groups, snapshots, files, a whole backup to the stand-in NAS and its restore | Pass |
 | Machines that install themselves | All steps against the simulator with the real Ubuntu Server 24.04 image. The simulator runs no systems | Pass |
-| The answers for Ubuntu | UBUNTU_RESULT | UBUNTU_STATE |
-| Other answers | The files for Debian, Rocky, AlmaLinux and Windows only for their content. None of these systems was installed | Partly |
+| Systems that install themselves | `tests/installations.sh` on GitHub: the real installers in virtual machines with VMware's kind of disk controller and network card, with the discs that the hub makes | The result of each system is in the checks of this pull request |
 | Synology | Stand-in: sign-in with password and with a code, a session that ends, changed certificate, files inside and outside the allowed folders, links that lead out, storage, containers, Compose files that ask for too much, projects changed from outside, reverse proxy, cameras, Drive, Photos, downloads | Pass |
 | Work over several devices | Overview, check, copying files between an SSH server, the stand-in NAS and the simulator with a comparison afterwards, packing a server's folders | Pass |
 | Dashboard | 3 tests in Chrome, and every page and dialog looked at in English, Arabic, light, dark and phone size | Pass |

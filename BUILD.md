@@ -70,6 +70,7 @@ The browser tests need Google Chrome and `cargo build --features test-tools --bi
 | More tests | |
 |---|---|
 | `cargo test --features test-tools -- --ignored` | Real npm and PyPI packages, and the whole public catalog. Needs internet, Node.js and uv |
+| `tests/installations.sh debian-13 target/debug/examples/installer-media` | Installs a system for real in a virtual machine, the way the hub does it on ESXi. Needs KVM. GitHub runs it for every system when that part changes |
 | `cargo test --release --features test-tools --test bench -- --ignored --nocapture` | Speed and memory. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 | `tests/update.sh` | Signed updates with a throwaway key. Needs minisign, curl and jq. With `--service` also as an installed package in a container, which needs Docker |
 | `cargo test --features test-tools --test agent -- --ignored --test-threads 1` | The agent on a real Windows desktop, with `HKCUA_EXE` and `HKCUA_LAB` as the top of `tests/agent.rs` says. It moves the mouse, so nobody can use the computer in the meantime |
