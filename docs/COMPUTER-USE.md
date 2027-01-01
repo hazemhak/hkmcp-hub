@@ -56,7 +56,9 @@ need a refresh of its tool list. In ChatGPT: the connector's page, **Refresh**.
 | `computer_control` | Pause and resume, lock and unlock |
 | `computer_stop` | End running work |
 
-**Advanced Mode** (tab Settings) adds ten tools for single actions, such as `computer_click`. Most apps work better without them.
+These are the tools of **Compact Mode**. **Full Mode** adds ten for single actions, such as `computer_click`. Most apps work better without them. [More about the modes](MANAGERS.md#compact-full-and-custom-mode)
+
+A new computer is closed to AI apps until you turn on [Allow MCP Access](MANAGERS.md#which-devices-ai-apps-may-use) for it.
 
 ### Why it is fast
 

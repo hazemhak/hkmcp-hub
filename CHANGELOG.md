@@ -1,5 +1,16 @@
 # Changes
 
+## 0.15.0
+
+- **Allow MCP Access, for every device.** You decide for each server, computer, host and NAS whether AI apps may see and use it. The new page **Device Access** shows them all, with search and changes for many at once. New devices start closed. Devices that apps could use before the update stay open; the others are closed, and a notice shows how many. See [docs/MANAGERS.md](docs/MANAGERS.md#which-devices-ai-apps-may-use)
+- **VMware ESXi.** Virtual machines, storage, networks, snapshots and logs of standalone hosts, without vCenter and without SSH. Made for ESXi 6.7. See [docs/ESXI.md](docs/ESXI.md)
+- **New machines that install themselves.** Ubuntu, Debian, Rocky Linux, AlmaLinux and, with your own image, Windows Server and Windows 10. The hub downloads and checks the image, answers the installer, tests the result and writes a report
+- **Synology NAS.** Storage and health, files, containers and Compose projects, backups, users, network, cameras, Drive, Photos and Download Station. See [docs/SYNOLOGY.md](docs/SYNOLOGY.md)
+- **Work over several devices.** An overview and a check of all devices, files from any device to any other, copies of servers and whole virtual machines on a NAS
+- **Compact, Full and Custom Mode** for all services at once or each on its own. Connected apps are told about a change. The switch *Advanced Mode* of the Computer Use Manager became Full Mode; your settings are taken over
+- Computer use agent: a checkbox on a page that has only just appeared is pressed again when the page lost the first click, and the browser it opens keeps answering while another window covers it
+- What was tested, and what was not, is in [TASKS.md](TASKS.md). **ESXi and Synology were only tried with a simulator and a stand-in, not with real devices.** Start with the Monitoring permissions
+
 ## 0.14.1
 
 - **Remote unlock for computers that you use over Remote Desktop.** When you closed Remote Desktop, unlocking ended with "The sign-in screen of the computer does not answer". Now the hub signs you in on the computer's own screen, and your open programs appear there until it locks again. Only the agent on the computer needs this version

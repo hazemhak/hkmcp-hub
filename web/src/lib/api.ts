@@ -370,5 +370,6 @@ export type Settings = {
   backup: { scheduled: boolean; interval_hours: number; keep: number };
   updates: { check: boolean; feed_url: string };
   native: Record<string, any>;
+  tools: Record<string, any>;
   computer: Record<string, any>;
 };

@@ -111,7 +111,7 @@ impl Sshd {
     /// Settings for the dashboard's API, with everything needed to connect.
     pub fn target(&self, manager: &str, name: &str) -> Value {
         json!({"manager": manager, "name": name, "host": "127.0.0.1", "port": self.port, "username": me(), "auth": "key",
-            "secret": {"key": self.key("user")}, "host_key": self.host_key()})
+            "secret": {"key": self.key("user")}, "host_key": self.host_key(), "mcp_enabled": true})
     }
 }
 impl Drop for Sshd {

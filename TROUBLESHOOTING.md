@@ -61,10 +61,12 @@ Start with these two. Most problems say what is wrong there.
 
 ## SSH servers and terminals
 
-Messages when connecting: [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md#if-it-does-not-work). For Windows computers: [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md).
+Messages when connecting: [docs/SSH-MANAGER.md](docs/SSH-MANAGER.md#if-it-does-not-work). For Windows computers: [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md),
+for [ESXi](docs/ESXI.md#if-it-does-not-work), for [Synology](docs/SYNOLOGY.md#if-it-does-not-work).
 
 | Sign | What to do |
 |---|---|
+| An app does not see a device | Turn on **Allow MCP Access** for it under **Device Access**. It is off for every new device |
 | An app does not see the tools | The manager must be on, and its tools part of the app's endpoint. Then let the app read its tool list again, in ChatGPT with *Refresh* on the connector |
 | No **Terminal** tab | Only administrators have it, and only for SSH servers |
 | A terminal ended by itself | Turn on *Keep running in the background* before you close the browser. A restart of the hub ends every terminal |

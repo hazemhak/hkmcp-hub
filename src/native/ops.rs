@@ -1,8 +1,8 @@
-//! Every operation of both managers: its tool, its rules and its parameters.
+//! Every operation of the managers: its tool, its rules and its parameters.
 //!
 //! An operation is what permissions, approvals and the activity history are about. Full mode shows each one as a
 //! tool. Compact mode shows a few grouped tools whose `action` names an operation, so both follow the same rules.
-use super::{Fail, Manager};
+use super::{Fail, Manager, Mode};
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -26,9 +26,23 @@ pub enum Category {
     Power,
     Tasks,
     Events,
+    Machines,
+    Storage,
+    Network,
+    Snapshots,
+    Images,
+    Deployment,
+    Backup,
+    Users,
+    Containers,
+    Cameras,
+    Drive,
+    Photos,
+    Downloads,
+    Workflows,
 }
 impl Category {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 25] = [
         Self::Connection,
         Self::Monitoring,
         Self::Commands,
@@ -40,6 +54,20 @@ impl Category {
         Self::Power,
         Self::Tasks,
         Self::Events,
+        Self::Machines,
+        Self::Storage,
+        Self::Network,
+        Self::Snapshots,
+        Self::Images,
+        Self::Deployment,
+        Self::Backup,
+        Self::Users,
+        Self::Containers,
+        Self::Cameras,
+        Self::Drive,
+        Self::Photos,
+        Self::Downloads,
+        Self::Workflows,
     ];
     pub fn as_str(self) -> &'static str {
         match self {
@@ -54,6 +82,20 @@ impl Category {
             Self::Power => "power",
             Self::Tasks => "tasks",
             Self::Events => "events",
+            Self::Machines => "machines",
+            Self::Storage => "storage",
+            Self::Network => "network",
+            Self::Snapshots => "snapshots",
+            Self::Images => "images",
+            Self::Deployment => "deployment",
+            Self::Backup => "backup",
+            Self::Users => "users",
+            Self::Containers => "containers",
+            Self::Cameras => "cameras",
+            Self::Drive => "drive",
+            Self::Photos => "photos",
+            Self::Downloads => "downloads",
+            Self::Workflows => "workflows",
         }
     }
 }
@@ -120,6 +162,7 @@ pub struct Param {
 /// A grouped tool and the action in it that runs this operation, with parameters it sets.
 pub type Compact = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
 
+#[derive(Clone, Copy)]
 pub struct Op {
     pub name: &'static str,
     pub manager: Manager,
@@ -135,21 +178,21 @@ pub struct Op {
     pub compact: &'static [Compact],
 }
 
-const fn req(name: &'static str, ty: Ty, help: &'static str) -> Param {
+pub(super) const fn req(name: &'static str, ty: Ty, help: &'static str) -> Param {
     Param { name, ty, required: true, help }
 }
-const fn opt(name: &'static str, ty: Ty, help: &'static str) -> Param {
+pub(super) const fn opt(name: &'static str, ty: Ty, help: &'static str) -> Param {
     Param { name, ty, required: false, help }
 }
 
-const PATH: Param = req("path", Ty::Text(4096), "Full path");
+pub(super) const PATH: Param = req("path", Ty::Text(4096), "Full path");
 const TIMEOUT: Param = opt("timeout_secs", Ty::Int(1, 3600), "Give up after this many seconds");
-const OFFSET: Param = opt("offset", Ty::Int(0, i64::MAX), "Skip this many");
-const LIMIT: Param = opt("limit", Ty::Int(1, 1000), "At most this many");
-const FILTER: Param = opt("filter", Ty::Text(200), "Only entries that contain this text");
+pub(super) const OFFSET: Param = opt("offset", Ty::Int(0, i64::MAX), "Skip this many");
+pub(super) const LIMIT: Param = opt("limit", Ty::Int(1, 1000), "At most this many");
+pub(super) const FILTER: Param = opt("filter", Ty::Text(200), "Only entries that contain this text");
 const JOB: Param = req("job_id", Ty::Text(64), "The job's id");
 const CURSOR: Param = opt("cursor", Ty::Int(0, i64::MAX), "Continue after this position, from the last answer");
-const LIST: &[Param] = &[FILTER, OFFSET, LIMIT];
+pub(super) const LIST: &[Param] = &[FILTER, OFFSET, LIMIT];
 const READ_FILE: &[Param] =
     &[PATH, opt("offset", Ty::Int(0, i64::MAX), "Start at this byte"), opt("limit", Ty::Int(1, 16 << 20), "Read at most this many bytes")];
 const WRITE_FILE: &[Param] = &[
@@ -177,14 +220,18 @@ const MULTI: &[Param] = &[req("commands", Ty::List(20), "Commands, run one after
 macro_rules! ops {
     ($($m:ident $name:literal $cat:ident $level:ident $read:literal $approval:ident $risk:ident $on:ident $help:literal $params:expr, [$($c:expr),*];)*) => {
         &[$(Op {
-            name: $name, manager: Manager::$m, category: Category::$cat, level: Level::$level, read: $read, approval: Approval::$approval,
-            risk: Risk::$risk, on: On::$on, help: $help, params: $params, compact: &[$($c),*],
+            name: $name, manager: Manager::$m, category: $crate::native::ops::Category::$cat, level: $crate::native::ops::Level::$level, read: $read,
+            approval: $crate::native::ops::Approval::$approval,
+            risk: $crate::native::ops::Risk::$risk, on: $crate::native::ops::On::$on, help: $help, params: $params, compact: &[$($c),*],
         }),*]
     };
 }
+pub(super) use ops;
+
+pub static OPS: LazyLock<Vec<Op>> = LazyLock::new(|| [SHELL, super::esxi::tools::OPS, super::synology::tools::OPS, super::infra::OPS].concat());
 
 #[rustfmt::skip]
-pub static OPS: &[Op] = ops![
+const SHELL: &[Op] = ops![
     // ---- SSH: connection ----
     Ssh "ssh_list_servers" Connection Monitoring true No Low None "List the SSH servers you may use, with their ids and state. Nothing waits for approval on a server with full_control." &[], [("ssh_servers", "list", &[])];
     Ssh "ssh_server_info" Connection Monitoring true No Low One "Operating system, kernel and available management features of a server." &[], [("ssh_servers", "info", &[])];
@@ -383,6 +430,7 @@ impl Op {
         let (one, many) = match self.manager {
             Manager::Ssh => ("server_id", "server_ids"),
             Manager::Windows => ("computer_id", "computer_ids"),
+            _ => ("device_id", "device_ids"),
         };
         match self.on {
             On::None => None,
@@ -462,13 +510,13 @@ pub fn compact(manager: Manager, allowed: impl Fn(&Op) -> bool) -> Vec<Tool> {
             by_tool.entry(c.0).or_default().push((o, c));
         }
     }
-    let order = |name: &str| COMPACT_HELP.iter().position(|h| h.0 == name);
+    let order = |name: &str| groups().position(|h| h.0 == name);
     let mut tools: Vec<_> = by_tool.into_iter().collect();
     tools.sort_by_key(|(n, _)| order(n));
     tools
         .into_iter()
         .map(|(name, actions)| {
-            let help = COMPACT_HELP.iter().find(|h| h.0 == name).map_or("", |h| h.1);
+            let help = groups().find(|h| h.0 == name).map_or("", |h| h.1);
             let mut text = format!("{help}\nActions:");
             let mut props = JsonObject::new();
             let mut used: BTreeMap<&str, (Param, Vec<&str>)> = BTreeMap::new();
@@ -513,9 +561,26 @@ pub fn compact(manager: Manager, allowed: impl Fn(&Op) -> bool) -> Vec<Tool> {
         .collect()
 }
 
+/// The tools of a manager in one mode. `picked` names the tools of the Custom mode, grouped or single.
+pub fn exposed(m: Manager, mode: Mode, picked: &BTreeSet<String>, allowed: impl Fn(&Op) -> bool) -> Vec<Tool> {
+    let there = |name: &str| mode != Mode::Custom || picked.contains(name);
+    let mut out = if mode == Mode::Full { vec![] } else { compact(m, &allowed) };
+    out.retain(|t| there(&t.name));
+    if mode != Mode::Compact {
+        // Two names mean a group and a single operation. The group includes the other.
+        let taken: BTreeSet<String> = out.iter().map(|t| t.name.to_string()).collect();
+        out.extend(OPS.iter().filter(|o| o.manager == m && there(o.name) && !taken.contains(o.name) && allowed(o)).map(Op::tool));
+    }
+    out
+}
+/// Whether a manager has a tool of this name, in any mode.
+pub fn known_tool(m: Manager, name: &str) -> bool {
+    OPS.iter().any(|o| o.manager == m && (o.name == name || o.compact.iter().any(|c| c.0 == name)))
+}
+
 /// Finds the operation behind a grouped call and rewrites the parameters for it.
 pub fn expand(tool: &str, mut args: JsonObject) -> Result<(&'static Op, JsonObject), Fail> {
-    if !COMPACT_HELP.iter().any(|h| h.0 == tool) {
+    if !is_compact(tool) {
         return Err(Fail::invalid(format!("unknown tool: {tool}")));
     }
     let action = match args.remove("action") {
@@ -535,8 +600,11 @@ pub fn expand(tool: &str, mut args: JsonObject) -> Result<(&'static Op, JsonObje
     }
     Err(Fail::invalid(format!("{tool} has no action {action}")))
 }
+fn groups() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    COMPACT_HELP.iter().chain(super::esxi::tools::GROUPS).chain(super::synology::tools::GROUPS).chain(super::infra::GROUPS)
+}
 pub fn is_compact(tool: &str) -> bool {
-    COMPACT_HELP.iter().any(|h| h.0 == tool)
+    groups().any(|h| h.0 == tool)
 }
 
 #[cfg(test)]

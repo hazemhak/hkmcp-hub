@@ -71,14 +71,19 @@ ChatGPT and Claude (web, desktop, phone) connect from the internet. They need a 
 
 Timeouts, parallel connections and idle time can also be set per server, under *Show advanced options*.
 
-## SSH Manager and Windows Manager
+## Tools for AI apps
 
-In the manager's own page, tab **Settings**. How they work: [docs/MANAGERS.md](docs/MANAGERS.md).
+**Settings, Tools for AI apps**: Compact (the default), Full or Custom for all services with devices. Each service can have a mode of its own in its tab **Settings**.
+What the modes mean: [docs/MANAGERS.md](docs/MANAGERS.md#compact-full-and-custom-mode). Which devices apps may use is set for each device, under **Device Access**.
+
+## SSH, Windows, ESXi and Synology
+
+In the service's own page, tab **Settings**. How they work: [docs/MANAGERS.md](docs/MANAGERS.md).
 
 | Setting | Default |
 |---|---|
-| Tools for AI apps | Compact Mode, set for each manager |
-| Kinds of operations | All on, set for each manager |
+| Tools for AI apps | As set for all services |
+| Kinds of operations | All on, set for each service |
 | Connection timeout | 10 s |
 | Command timeout | 60 s |
 | Keep-alive | 30 s |
@@ -92,7 +97,16 @@ In the manager's own page, tab **Settings**. How they work: [docs/MANAGERS.md](d
 | An app waits for a decision | 25 s |
 | Keep the history | 90 days |
 
-The values from *Connection timeout* on are shared by both managers. Timeouts, keep-alive, idle time and the number of operations can also be set per machine.
+The values from *Connection timeout* on are shared by all four. Timeouts, keep-alive, idle time and the number of operations can also be set per machine.
+
+Only for a Synology NAS, in the settings of the device:
+
+| Setting | Default |
+|---|---|
+| Functions without a public guide | On |
+| Pictures of cameras and photos for AI apps | Off |
+| Containers with full rights | Off |
+| Look for new functions every | 24 hours |
 
 ## Computer Use Manager
 
@@ -100,14 +114,14 @@ In its own page, tab **Settings**. What apps may do is set for each computer, in
 
 | Setting | Default |
 |---|---|
-| Advanced Mode: also a tool for each common action | Off |
+| Tools for AI apps | As set for all services. Full Mode has a tool for each common action |
 | Time limit of one request | 120 s |
 | Wait for a busy computer | 30 s |
 | Longest side of a screenshot | 1280 pixels |
 | Quality of a screenshot | 70 % |
 | A code to add a computer is valid | 10 min |
 
-How long approvals and the history are kept is shared with the two managers above. On the computer itself, `HKCUA_DIR` names another folder for the agent's settings.
+How long approvals and the history are kept is shared with the services above. On the computer itself, `HKCUA_DIR` names another folder for the agent's settings.
 
 ## Marketplace, logs, backups
 

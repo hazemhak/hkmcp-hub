@@ -127,6 +127,7 @@ impl Hub {
         });
         hub.prepare_setup().await?;
         gateway.reload().await?;
+        gateway.shared.native.recover_tasks().await?;
         tokio::spawn(gateway.run(discover, stop));
         Ok(hub)
     }
@@ -166,13 +167,9 @@ impl Hub {
         let mut s = (*old).clone();
         f(&mut s);
         crate::logs::set_level(&s.logs.level);
-        let routing = old.gateway != s.gateway || old.native != s.native;
-        let tools = old.computer.advanced_tools != s.computer.advanced_tools;
+        let routing = old.gateway != s.gateway || old.native != s.native || old.tools != s.tools;
         self.settings.store(Arc::new(s));
         let _ = self.events.send(Event::Settings);
-        if tools {
-            self.gateway.shared.request_discovery(crate::computer::SERVER_ID);
-        }
         if routing {
             let g = self.gateway.clone();
             tokio::spawn(async move {

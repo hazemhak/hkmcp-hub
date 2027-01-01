@@ -124,6 +124,10 @@ impl Browser {
                     "--no-default-browser-check",
                     "--disable-search-engine-choice-screen",
                     "--hide-crash-restore-bubble",
+                    // A browser that thinks that its window is covered stops drawing, and then a click gets no answer.
+                    "--disable-backgrounding-occluded-windows",
+                    "--disable-renderer-backgrounding",
+                    "--disable-features=CalculateNativeWinOcclusion",
                     "about:blank",
                 ])
                 .spawn()

@@ -102,7 +102,7 @@ test("a web service becomes tools", async ({ page, hub }) => {
   await page.goto(`${hub.url}/playground`);
   await page.getByRole("button", { name: /shop__getItem/i }).click();
   await page.getByLabel("id", { exact: true }).fill("7");
-  await page.getByRole("button", { name: "Run" }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByText("/items/7").first()).toBeVisible();
   web.close();
 });

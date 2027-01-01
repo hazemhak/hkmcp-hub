@@ -1,4 +1,4 @@
-import { Laptop, Server as ServerIcon } from "lucide-react";
+import { HardDrive, Laptop, type LucideIcon, Server as ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link as RouteLink } from "react-router";
 import { Empty, Loaded, Notice } from "@/components/common";
@@ -70,6 +70,13 @@ export function Problem({ error, children }: { error: ApiError | { code: string;
 /** Data from a server, its error, or the way it is loading. */
 export function FromServer<T>({ query, children, rows }: { query: { data?: T; error: ApiError | null; refetch: () => unknown; isFetching: boolean }; children: (d: T) => ReactNode; rows?: number }) {
   const { t } = useI18n();
+  // A part that this device does not have is no fault.
+  if (query.error?.code === "unsupported" && query.data === undefined)
+    return (
+      <p className="px-4 pt-1 pb-4 text-sm text-muted-foreground">
+        {t("Not available on this device.")} <bdi className="text-[13px]">{query.error.message}</bdi>
+      </p>
+    );
   if (query.error && query.data === undefined)
     return (
       <div className="p-4">
@@ -87,30 +94,36 @@ export function FromServer<T>({ query, children, rows }: { query: { data?: T; er
   );
 }
 
-export const targetWord = (m: Manager) => (m === "ssh" ? mark("Server") : mark("Computer"));
+const deviceWords: Record<Manager, { one: string; choose: string; none: string; hint: string; add: string; search: string; go: string; configured: string; icon: LucideIcon }> = {
+  ssh: { one: mark("Server"), choose: mark("Choose a server"), none: mark("No servers yet"), hint: mark("Add a Linux server, a NAS or a Raspberry Pi that runs an SSH server."), add: mark("Add server"), search: mark("Search servers"), go: mark("Go to the servers"), configured: mark("Configured servers"), icon: ServerIcon },
+  windows: { one: mark("Computer"), choose: mark("Choose a computer"), none: mark("No computers yet"), hint: mark("Add a Windows computer that runs OpenSSH Server. Nothing else has to be installed on it."), add: mark("Add computer"), search: mark("Search computers"), go: mark("Go to the computers"), configured: mark("Configured computers"), icon: Laptop },
+  esxi: { one: mark("Host"), choose: mark("Choose a host"), none: mark("No hosts yet"), hint: mark("Add a VMware ESXi host, version 6.7, 7 or 8. It needs neither vCenter nor SSH."), add: mark("Add ESXi host"), search: mark("Search hosts"), go: mark("Go to the hosts"), configured: mark("Configured hosts"), icon: ServerIcon },
+  synology: { one: mark("Device"), choose: mark("Choose a NAS"), none: mark("No NAS devices yet"), hint: mark("Add a Synology NAS with DSM 7, or 6.2. Nothing has to be installed on it."), add: mark("Add Synology NAS"), search: mark("Search devices"), go: mark("Go to the devices"), configured: mark("Configured devices"), icon: HardDrive },
+};
+export const words = (m: Manager) => deviceWords[m];
+export const ownerWord = (m: Owner) => (m in deviceWords ? deviceWords[m as Manager].one : m === "computer" ? mark("Computer") : mark("Device"));
 
 /** Lets the person choose which server a page is about. */
 export function TargetPicker({ manager, targets, value, onChange }: { manager: Manager; targets: Target[]; value: string; onChange: (id: string) => void }) {
   const { t } = useI18n();
   return (
     <Select
-      aria-label={t(targetWord(manager))}
+      aria-label={t(words(manager).one)}
       className="sm:w-64"
       value={value}
-      placeholder={t(manager === "ssh" ? "Choose a server" : "Choose a computer")}
+      placeholder={t(words(manager).choose)}
       onChange={onChange}
       options={targets.filter((x) => x.enabled).map((x) => ({ value: x.id, label: x.name }))}
     />
   );
 }
-export const pickerTexts = [mark("Choose a server"), mark("Choose a computer")];
 
 export function NoTargets({ manager, children }: { manager: Manager; children?: ReactNode }) {
   const { t } = useI18n();
   return (
     <Card>
-      <Empty icon={manager === "ssh" ? ServerIcon : Laptop} title={manager === "ssh" ? t("No servers yet") : t("No computers yet")}>
-        <p>{manager === "ssh" ? t("Add a Linux server, a NAS or a Raspberry Pi that runs an SSH server.") : t("Add a Windows computer that runs OpenSSH Server. Nothing else has to be installed on it.")}</p>
+      <Empty icon={words(manager).icon} title={t(words(manager).none)}>
+        <p>{t(words(manager).hint)}</p>
         {children}
       </Empty>
     </Card>

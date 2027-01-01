@@ -1,6 +1,6 @@
 import { Copy, Ellipsis, Import, KeyRound, Pencil, Plug, Plus, Power, RefreshCw, Trash2, Unplug, Zap } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Field, Notice, SearchInput, Time, useConfirm } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,20 +11,21 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { api, useAction, useApi } from "@/lib/api";
 import { duration, ms } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { base, idName, type Link, type Manager, type Sample, type Target, useTargets } from "@/lib/native";
+import { base, idName, web, type Link, type Manager, type Sample, type Target, useTargets } from "@/lib/native";
 import { useSession } from "@/lib/session";
+import { AccessBox, AccessBulk, AccessFilter, accessMatches } from "./access";
 import { type Column, DataTable } from "./data-table";
 import { FullControlBadge } from "./full-control";
 import { PermissionsDialog } from "./permissions";
-import { FromServer, LinkBadge, Meter, NoTargets, TargetLink } from "./shared";
+import { FromServer, LinkBadge, Meter, NoTargets, TargetLink, words } from "./shared";
 import { TargetEditor } from "./target-editor";
 import { TerminalCount } from "./terminals";
 
 export const worst = (s: Sample | null | undefined) => (s?.values.disks?.length ? Math.max(...s.values.disks.map((d) => d.percent)) : null);
 
 /** Current load of the servers. Asked only while a page shows it. */
-export function useStatus(m: Manager, every: number) {
-  return useApi<Record<string, Link>>(`/native/status?manager=${m}`, { every, keep: true }).data ?? {};
+export function useStatus(m: Manager | null, every: number) {
+  return useApi<Record<string, Link>>(m && `/native/status?manager=${m}`, { every, keep: true }).data ?? {};
 }
 
 export function useTargetActions(m: Manager) {
@@ -60,19 +61,21 @@ export function TargetMenu({ target: x, onEdit, onPermissions, onGone }: { targe
       <MenuContent>
         {x.enabled && (
           <>
-            {!open && (
+            {!open && !web(x.manager) && (
               <MenuItem onSelect={() => act.connect(x)}>
                 <Plug /> {t("Connect")}
               </MenuItem>
             )}
-            {open && (
+            {open && !web(x.manager) && (
               <MenuItem onSelect={() => act.disconnect(x)}>
                 <Unplug /> {t("Disconnect")}
               </MenuItem>
             )}
-            <MenuItem onSelect={() => act.reconnect(x)}>
-              <RefreshCw /> {t("Reconnect")}
-            </MenuItem>
+            {!web(x.manager) && (
+              <MenuItem onSelect={() => act.reconnect(x)}>
+                <RefreshCw /> {t("Reconnect")}
+              </MenuItem>
+            )}
             <MenuItem onSelect={() => act.test(x)}>
               <Zap /> {t("Test Connection")}
             </MenuItem>
@@ -154,15 +157,23 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
   const [text, setText] = useState("");
   const [group, setGroup] = useState("");
   const [state, setState] = useState("");
-  const [editing, setEditing] = useState<Target | "new" | null>(null);
+  const [access, setAccess] = useState("");
+  const w = words(manager);
+  const [params, setParams] = useSearchParams();
+  const [editing, setEditing] = useState<Target | "new" | null>(params.get("add") && can("admin") ? "new" : null);
   const [rights, setRights] = useState<Target | null>(null);
   const [importing, setImporting] = useState(false);
+  const closeEditor = () => {
+    setEditing(null);
+    if (params.has("add")) setParams((old) => (old.delete("add"), old), { replace: true });
+  };
   const rows = useMemo(() => (q.data ?? []).map((x) => ({ ...x, connection: live[x.id] ?? x.connection, sample: live[x.id]?.sample ?? x.sample })), [q.data, live]);
   const groups = [...new Set(rows.map((x) => x.group).filter((g): g is string => !!g))].sort();
   const find = text.trim().toLowerCase();
   const shown = rows.filter(
     (x) =>
       (!group || x.group === group) &&
+      accessMatches(access, x.mcp_enabled) &&
       (!state || (state === "off" ? !x.enabled : x.enabled && (x.connection?.state ?? "disconnected") === state)) &&
       (!find || [x.name, x.host, x.username, x.description, x.group, x.facts?.os, ...x.tags].some((v) => v && String(v).toLowerCase().includes(find))),
   );
@@ -170,22 +181,23 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
   const columns: Column<Target>[] = [
     {
       key: "name",
-      label: win ? t("Computer") : t("Server"),
+      label: t(w.one),
       sort: (x) => x.name,
       cell: (x) => (
         <div className="min-w-32">
           <TargetLink manager={manager} id={x.id} name={x.name} />
           <FullControlBadge target={x} className="ms-2" />
-          {!win && can("admin") && <TerminalCount target={x} />}
+          {manager === "ssh" && can("admin") && <TerminalCount target={x} />}
           {x.seen_fingerprint && (
             <Badge tone="warning" className="ms-2">
-              {t("Check fingerprint")}
+              {web(manager) ? t("Check certificate") : t("Check fingerprint")}
             </Badge>
           )}
           {x.tags.length > 0 && <p className="text-xs text-muted-foreground">{x.tags.join(" · ")}</p>}
         </div>
       ),
     },
+    { key: "mcp", label: t("MCP Access"), sort: (x) => Number(!x.mcp_enabled), cell: (x) => <AccessBox device={x} /> },
     { key: "host", label: win ? t("IP address") : t("Host"), sort: (x) => x.host, cell: (x) => (x.local ? t("This computer") : <span className="ltr font-mono text-[13px]">{x.host}</span>) },
     { key: "port", label: t("Port"), sort: (x) => x.port, cell: (x) => (x.local ? "–" : <span className="tabular-nums">{x.port}</span>) },
     ...(win
@@ -194,6 +206,11 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
           { key: "version", label: t("Version"), sort: (x) => x.facts?.version, cell: (x) => x.facts?.version ?? "–" },
           { key: "build", label: t("Build"), sort: (x) => x.facts?.build, cell: (x) => <span className="tabular-nums">{x.facts?.build ?? "–"}</span> },
         ] as Column<Target>[])
+      : web(manager)
+        ? ([
+            { key: "model", label: t("Model"), sort: (x) => x.facts?.model, cell: (x) => <span className="ltr whitespace-nowrap">{x.facts?.model ?? "–"}</span> },
+            { key: "os", label: t("Product"), sort: (x) => x.facts?.os, cell: (x) => <span className="whitespace-nowrap">{x.facts?.os ?? "–"}</span> },
+          ] as Column<Target>[])
       : ([
           { key: "user", label: t("Username"), sort: (x) => x.username, cell: (x) => <span className="ltr">{x.username}</span> },
           { key: "os", label: t("Operating system"), sort: (x) => x.facts?.os, cell: (x) => <span className="whitespace-nowrap">{x.facts?.os ?? "–"}</span> },
@@ -217,7 +234,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
   const add = can("admin") && (
     <>
       <Button onClick={() => setEditing("new")}>
-        <Plus /> {win ? t("Add computer") : t("Add server")}
+        <Plus /> {t(w.add)}
       </Button>
       {win && (
         <Button variant="outline" onClick={() => setImporting(true)}>
@@ -233,7 +250,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
           all.length ? (
             <Card>
               <div className="flex flex-wrap items-center gap-2 p-4">
-                <SearchInput value={text} onChange={setText} placeholder={win ? t("Search computers") : t("Search servers")} />
+                <SearchInput value={text} onChange={setText} placeholder={t(w.search)} />
                 <Select
                   aria-label={t("Status")}
                   className="w-40"
@@ -248,7 +265,11 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
                   ]}
                 />
                 {groups.length > 0 && <Select aria-label={t("Group")} className="w-40" value={group} onChange={setGroup} options={[{ value: "", label: t("All groups") }, ...groups.map((g) => ({ value: g, label: g }))]} />}
-                <div className="ms-auto flex flex-wrap gap-2">{add}</div>
+                <AccessFilter value={access} onChange={setAccess} />
+                <div className="ms-auto flex flex-wrap gap-2">
+                  <AccessBulk devices={shown} />
+                  {add}
+                </div>
               </div>
               <DataTable rows={shown} columns={columns} id={(x) => x.id} first={["name", 1]} onPick={(x) => go(`${base[manager]}/${x.id}`)} empty={t("Nothing matches your search")} />
             </Card>
@@ -259,7 +280,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
           )
         }
       </FromServer>
-      {editing && <TargetEditor manager={manager} target={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && <TargetEditor manager={manager} target={editing === "new" ? undefined : editing} onClose={closeEditor} />}
       {rights && <PermissionsDialog target={rights} onClose={() => setRights(null)} />}
       {importing && (
         <ImportDialog

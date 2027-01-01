@@ -866,7 +866,7 @@ impl Upstream {
             let native = crate::native::Manager::of_server(&self.def.id);
             return Ok(Discovered {
                 tools: match native {
-                    None if self.def.id == crate::computer::SERVER_ID => crate::computer::tools::all(self.shared.settings.load().computer.advanced_tools),
+                    None if self.def.id == crate::computer::SERVER_ID => crate::computer::tools::all(),
                     Some(m) => crate::native::ops::OPS.iter().filter(|o| o.manager == m).map(|o| o.tool()).collect(),
                     None => self.def.config.operations.iter().map(rest::tool).collect(),
                 },

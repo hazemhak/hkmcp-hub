@@ -55,6 +55,14 @@ pub struct TargetConfig {
     pub shell: Shell,
     /// AI apps may do everything here, as root too, and nothing asks first. Changed only through its own request.
     pub full_control: bool,
+    /// NAS: also use functions of DSM without a public guide from Synology.
+    pub experimental: bool,
+    /// NAS: AI apps may see camera pictures, recordings and photos.
+    pub media: bool,
+    /// NAS: containers may get rights over the whole device.
+    pub privileged_containers: bool,
+    /// NAS: how long the list of its functions is kept.
+    pub capability_hours: Option<u32>,
 }
 impl Default for TargetConfig {
     fn default() -> Self {
@@ -76,6 +84,10 @@ impl Default for TargetConfig {
             elevation: Elevation::default(),
             shell: Shell::default(),
             full_control: false,
+            experimental: true,
+            media: false,
+            privileged_containers: false,
+            capability_hours: None,
         }
     }
 }
@@ -98,6 +110,8 @@ pub struct Target {
     pub config: TargetConfig,
     pub rule: Rule,
     pub enabled: bool,
+    /// Whether AI apps may know about it and use it.
+    pub mcp: bool,
     pub updated_at: i64,
     /// The trusted host key in OpenSSH format.
     pub host_key: Option<String>,
@@ -128,6 +142,7 @@ impl Target {
             config: TargetConfig::default(),
             rule: Rule::default(),
             enabled: true,
+            mcp: false,
             updated_at: 0,
             host_key: None,
         }
@@ -169,6 +184,7 @@ impl Target {
         range(c.keepalive_secs, 0, 3600, "Keep-alive")?;
         range(c.idle_minutes, 0, 10_080, "Idle disconnect")?;
         range(c.max_parallel.map(u64::from), 1, 64, "Parallel operations")?;
+        range(c.capability_hours.map(u64::from), 1, 720, "Hours to keep the list of functions")?;
         clean_text(&c.default_dir, 1024, "The working directory")?;
         clean_text(&c.os, 40, "The operating system")?;
         for (list, what) in [
@@ -188,15 +204,15 @@ impl Target {
         for p in &c.allowed_paths {
             super::files::parse(self.manager, p).map_err(|e| crate::error::anyhow_lite::Error::msg(format!("Allowed folders: {}", e.message)))?;
         }
-        if self.manager == Manager::Windows && c.elevation != Elevation::None {
+        if self.manager != Manager::Ssh && c.elevation != Elevation::None {
             bail!("sudo is only for the SSH Manager");
         }
-        if self.manager == Manager::Windows && c.full_control {
+        if self.manager != Manager::Ssh && c.full_control {
             bail!("Full control is only for the SSH Manager");
         }
         self.rule.validate()?;
         if !super::policy::fits(&self.rule, self.manager) {
-            bail!("These permissions belong to the other manager");
+            bail!("These permissions belong to another service");
         }
         Ok(())
     }
@@ -235,6 +251,8 @@ pub struct Secret {
     pub password: Option<String>,
     pub key: Option<String>,
     pub passphrase: Option<String>,
+    /// What makes the hub a trusted device for an account with 2-factor authentication.
+    pub device: Option<String>,
 }
 impl std::fmt::Debug for Secret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -250,6 +268,8 @@ struct Stored {
     key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     passphrase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<String>,
 }
 
 impl Secret {
@@ -265,16 +285,16 @@ impl Secret {
         if self.key.is_some() { "key" } else { "password" }
     }
     pub fn seal(&self, key: &crypto::MasterKey, id: &str) -> Result<Vec<u8>> {
-        let s = Stored { password: self.password.clone(), key: self.key.clone(), passphrase: self.passphrase.clone() };
+        let s = Stored { password: self.password.clone(), key: self.key.clone(), passphrase: self.passphrase.clone(), device: self.device.clone() };
         key.seal(&format!("credential:{id}"), &serde_json::to_vec(&s)?)
     }
     pub fn open(key: &crypto::MasterKey, id: &str, sealed: &[u8]) -> Result<Self> {
         let s: Stored = serde_json::from_slice(&key.open(&format!("credential:{id}"), sealed)?)?;
-        Ok(Self { password: s.password, key: s.key, passphrase: s.passphrase })
+        Ok(Self { password: s.password, key: s.key, passphrase: s.passphrase, device: s.device })
     }
     /// Texts to remove from output and logs.
     pub fn known(&self) -> impl Iterator<Item = String> + '_ {
-        self.password.iter().chain(&self.passphrase).cloned()
+        self.password.iter().chain(&self.passphrase).chain(&self.device).cloned()
     }
 }
 
@@ -320,6 +340,7 @@ impl Native {
             config: String,
             rule: String,
             enabled: bool,
+            mcp_enabled: bool,
             facts: Option<String>,
             updated_at: i64,
             host_key: Option<String>,
@@ -345,6 +366,7 @@ impl Native {
                     credential_id: r.credential_id,
                     group_id: r.group_id,
                     enabled: r.enabled,
+                    mcp: r.mcp_enabled,
                     updated_at: r.updated_at,
                     host_key: r.host_key,
                 };

@@ -55,6 +55,15 @@ jobs:
           "HKMCP_TEST_WINSSH_KEY=$env:RUNNER_TEMP\test-key" >> $env:GITHUB_ENV
       - if: startsWith(matrix.os, 'windows')
         run: cargo test --locked --features test-tools --test windows -- --nocapture --test-threads 1
+      - if: matrix.os == 'ubuntu-24.04' || startsWith(matrix.os, 'windows')
+        name: VMware's simulator of an ESXi host, for the tests of that service
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch v0.56.2 https://github.com/vmware/govmomi "$RUNNER_TEMP/govmomi"
+          cd "$RUNNER_TEMP/govmomi/vcsim"
+          test "$(git rev-parse HEAD)" = 10a792caabf08426f90d2e58d4a3a41b0a427c0b
+          go build -o vcsim.exe .
+          echo "HKMCP_TEST_VCSIM=$(cygpath -w "$PWD/vcsim.exe" 2>/dev/null || echo "$PWD/vcsim.exe")" >> "$GITHUB_ENV"
       - run: cargo test --locked --features test-tools
       - if: startsWith(matrix.os, 'windows')
         name: The Windows Manager's pages on this Windows computer
@@ -70,7 +79,15 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo build --locked --features test-tools --bins
+      - run: cargo build --locked --features test-tools --bins --example mock-nas
+      - name: VMware's simulator of an ESXi host, for the tests of that service
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch v0.56.2 https://github.com/vmware/govmomi "$RUNNER_TEMP/govmomi"
+          cd "$RUNNER_TEMP/govmomi/vcsim"
+          test "$(git rev-parse HEAD)" = 10a792caabf08426f90d2e58d4a3a41b0a427c0b
+          go build -o vcsim.exe .
+          echo "HKMCP_TEST_VCSIM=$(cygpath -w "$PWD/vcsim.exe" 2>/dev/null || echo "$PWD/vcsim.exe")" >> "$GITHUB_ENV"
       - run: npm ci && npm test
         working-directory: web
   image:

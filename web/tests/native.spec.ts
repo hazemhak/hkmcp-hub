@@ -90,6 +90,9 @@ test("an administrator adds a server, checks its key and works on it", async ({ 
     // An app asks for a command. It runs only after somebody here has agreed.
     const { id } = (await call(page, "GET", "/native/targets"))[0];
     await call(page, "POST", `/native/targets/${id}/permissions`, { rule: { profile: "administrator" } });
+    await page.goto(`${hub.url}/ssh?tab=servers`);
+    await page.getByRole("checkbox", { name: "Allow MCP access to Box" }).click();
+    await expect(page.getByText("AI apps may use Box now")).toBeVisible();
     const { token: key } = await call(page, "POST", "/keys", { name: "Assistant" });
     const ask = mcp(hub, "", key, "tools/call", { name: "ssh_execute", arguments: { action: "run", server_id: "Box", command: `touch ${sshd.dir}/agreed` } });
     await page.goto(`${hub.url}/ssh`);

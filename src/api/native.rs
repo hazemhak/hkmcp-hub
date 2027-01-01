@@ -1,15 +1,16 @@
-//! The SSH Manager and the Windows Manager in the dashboard.
+//! The services with devices in the dashboard: SSH, Windows, VMware ESXi, Synology NAS and the work between them.
 use super::*;
 use crate::{
     auth::Role,
     crypto,
     native::{
-        Caller, ClientRule, From, Manager, Mode, Native, Note, Reach, Rule, conn,
+        Caller, ClientRule, Fail, From, Manager, Mode, Native, Note, Reach, Rule, conn,
         conn::Host,
-        files,
+        esxi, files, infra,
         ops::{self, Category, OPS, On},
-        policy, posix,
+        policy, posix, remote, synology,
         target::{AuthKind, Secret, Target, TargetConfig},
+        transfer::Source,
         windows,
     },
     settings::now_ms,
@@ -43,6 +44,18 @@ pub fn routes(a: &mut Api) {
     );
     a.post::<TestTarget, _, _>("/native/test", ADMIN, "native.target.test", "Try connection settings without saving them", test);
     a.post::<HostKey, _, _>("/native/targets/{id}/host-key", ADMIN, "native.host_key", "Trust or dismiss the host key a server offered", host_key);
+    a.post::<Code, _, _>("/native/targets/{id}/code", ADMIN, "native.target.code", "Sign in to a NAS once with a code of its 2-factor authentication", code);
+    a.get("/native/tasks", OPERATOR, "Installations, transfers and backups, running and earlier", tasks);
+    a.get("/native/tasks/{id}", OPERATOR, "One piece of background work with its steps and report", task);
+    a.post::<(), _, _>("/native/tasks/{id}/cancel", OPERATOR, "native.task.cancel", "Cancel background work", cancel_task);
+    a.get("/native/images", OPERATOR, "Images of operating systems in the hub", images);
+    a.post::<(), _, _>("/native/images", ADMIN, "native.image.add", "Add an installation image as the raw request body", add_image);
+    a.post::<(), _, _>("/native/images/{id}/download", ADMIN, "native.image.download", "Download the newest official image of a system", fetch_image);
+    a.delete("/native/images/{id}", ADMIN, "native.image.delete", "Delete an image", delete_image);
+    a.get("/native/profiles", ADMIN, "Deployment profiles", profiles);
+    a.post::<SaveProfile, _, _>("/native/profiles", ADMIN, "native.profile.add", "Add a deployment profile", add_profile);
+    a.write::<SaveProfile, _, _>(Method::PUT, "/native/profiles/{id}", ADMIN, "native.profile.change", "Change a deployment profile", change_profile);
+    a.delete("/native/profiles/{id}", ADMIN, "native.profile.delete", "Delete a deployment profile", delete_profile);
     a.get("/native/status", VIEWER, "CPU, memory and disk use of the connected servers", status);
     a.get("/native/connections", OPERATOR, "Open connections and background jobs", connections);
     a.post::<Run, _, _>("/native/run", VIEWER, "", "Run an operation. The history of the manager records it", run);
@@ -103,6 +116,10 @@ struct Which {
     manager: Option<Manager>,
 }
 
+fn of_computers(compact: bool) -> Vec<String> {
+    use crate::{computer::tools, native::Mode};
+    tools::all().iter().map(|t| t.name.to_string()).filter(|n| tools::shown(n, Mode::Compact, &Default::default()) == compact).collect()
+}
 async fn catalog(c: Ctx) -> Json<Value> {
     let ops: Vec<Value> = OPS
         .iter()
@@ -118,8 +135,11 @@ async fn catalog(c: Ctx) -> Json<Value> {
     Json(json!({
         "ops": ops, "categories": Category::ALL, "local": cfg!(windows), "hub_os": std::env::consts::OS,
         "refresh_secs": s.native.refresh_secs, "max_transfer_mb": s.native.max_transfer_mb,
-        "enabled": {"ssh": n.on(Manager::Ssh), "windows": n.on(Manager::Windows)},
-        "grouped": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(ops::compact(*m, |_| true).iter().map(|t| t.name.to_string()).collect::<Vec<_>>()))).collect::<Map<_, _>>(),
+        "enabled": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(n.on(*m)))).collect::<Map<_, _>>(),
+        "grouped": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(ops::compact(*m, |_| true).iter().map(|t| t.name.to_string()).collect::<Vec<_>>())))
+            .chain([("computer".to_string(), json!(of_computers(true)))]).collect::<Map<_, _>>(),
+        "single": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(OPS.iter().filter(|o| o.manager == *m).map(|o| o.name).collect::<Vec<_>>())))
+            .chain([("computer".to_string(), json!(of_computers(false)))]).collect::<Map<_, _>>(),
     }))
 }
 
@@ -144,6 +164,15 @@ struct More {
 const MORE: &str = "SELECT t.id,t.last_connected_at,t.created_at,t.facts,c.name AS credential,c.shared AS credential_shared,g.name AS group_name,g.rule AS group_rule,k.fingerprint,k.trusted_by,k.trusted_at,k.seen_fingerprint,k.seen_at
  FROM native_targets t LEFT JOIN native_credentials c ON c.id=t.credential_id LEFT JOIN native_groups g ON g.id=t.group_id LEFT JOIN native_host_keys k ON k.target_id=t.id";
 
+fn limits(m: Manager, facts: &Value) -> Vec<String> {
+    match m {
+        _ if facts.is_null() => vec![],
+        Manager::Ssh => posix::limits(facts).into_iter().map(String::from).collect(),
+        Manager::Windows => windows::limits(facts).into_iter().map(String::from).collect(),
+        Manager::Esxi => esxi::limits(facts),
+        _ => synology::limits(facts),
+    }
+}
 fn view(c: &Ctx, t: &Target, m: &More) -> Value {
     let n = native(c);
     let host = n.host(&t.id);
@@ -154,10 +183,10 @@ fn view(c: &Ctx, t: &Target, m: &More) -> Value {
     let group: Rule = m.group_rule.as_deref().and_then(|r| serde_json::from_str(r).ok()).unwrap_or_default();
     let mut v = json!({
         "id": t.id, "manager": t.manager, "name": t.name, "description": t.description, "local": t.local, "host": t.host, "port": t.port, "username": t.username,
-        "auth": t.auth, "group_id": t.group_id, "group": m.group_name, "tags": t.tags, "config": t.config, "rule": t.rule, "enabled": t.enabled,
+        "auth": t.auth, "group_id": t.group_id, "group": m.group_name, "tags": t.tags, "config": t.config, "rule": t.rule, "enabled": t.enabled, "mcp_enabled": t.mcp,
         "profile": t.rule.profile.or(group.profile).unwrap_or(crate::native::Profile::Monitoring), "facts": facts, "created_at": m.created_at, "updated_at": t.updated_at,
         "last_connected_at": m.last_connected_at, "fingerprint": m.fingerprint,
-        "limits": if facts.is_null() { vec![] } else if t.manager == Manager::Ssh { posix::limits(&facts) } else { windows::limits(&facts) },
+        "limits": limits(t.manager, &facts),
         "connection": host.as_ref().map(|h| n.connection(h)),
         "sample": host.as_ref().and_then(|h| h.sample.lock().unwrap().clone()).map(|(at, v)| json!({"at": at, "values": v})),
     });
@@ -206,7 +235,7 @@ struct NewSecret {
 impl NewSecret {
     fn secret(self) -> Secret {
         let some = |v: Option<String>| v.filter(|s| !s.is_empty());
-        Secret { password: some(self.password), key: some(self.key), passphrase: some(self.passphrase) }
+        Secret { password: some(self.password), key: some(self.key), passphrase: some(self.passphrase), device: None }
     }
 }
 
@@ -221,8 +250,9 @@ struct SaveTarget {
     local: bool,
     #[serde(default)]
     host: String,
-    #[serde(default = "ssh_port")]
-    port: u16,
+    /// Missing means the usual one of the service.
+    #[serde(default)]
+    port: Option<u16>,
     #[serde(default)]
     username: String,
     #[serde(default)]
@@ -245,12 +275,26 @@ struct SaveTarget {
     rule: Rule,
     #[serde(default = "yes")]
     enabled: bool,
-    /// The host key that the administrator has just confirmed.
+    /// Whether AI apps may know about it and use it. Missing keeps what is set; a new one starts without.
+    #[serde(default)]
+    mcp_enabled: Option<bool>,
+    /// The host key, or the SHA-256 fingerprint of the certificate, that the administrator has just confirmed.
     #[serde(default)]
     host_key: Option<String>,
 }
-fn ssh_port() -> u16 {
-    22
+fn usual_port(m: Manager) -> u16 {
+    match m {
+        Manager::Esxi => 443,
+        Manager::Synology => 5001,
+        _ => 22,
+    }
+}
+fn connection(t: &Target) -> &'static str {
+    match t.manager {
+        _ if t.local => "local",
+        m if m.api() => "https",
+        _ => "ssh",
+    }
 }
 fn yes() -> bool {
     true
@@ -270,7 +314,7 @@ impl SaveTarget {
             description: self.description.trim().into(),
             local: self.local,
             host: if self.local { String::new() } else { self.host.trim().into() },
-            port: if self.local { 22 } else { self.port },
+            port: self.port.filter(|_| !self.local).unwrap_or(usual_port(self.manager)),
             username: if self.local { String::new() } else { self.username.trim().into() },
             auth: self.auth,
             group_id: self.group_id.clone().filter(|g| !g.is_empty()),
@@ -278,6 +322,7 @@ impl SaveTarget {
             config: self.config.clone(),
             rule: self.rule.clone(),
             enabled: self.enabled,
+            mcp: self.mcp_enabled.unwrap_or(false),
             host_key: self.host_key.clone().filter(|k| !k.is_empty()),
             ..Target::blank(self.manager)
         }
@@ -287,6 +332,12 @@ impl SaveTarget {
 /// Checks what only makes sense together, and that a stored credential is of the right kind.
 async fn check(c: &Ctx, t: &Target, has_secret: bool) -> ApiResult<()> {
     t.validate().map_err(said)?;
+    if t.manager == Manager::Infrastructure {
+        return Err(ApiError::bad("This service has no devices of its own"));
+    }
+    if t.manager.api() && t.auth != AuthKind::Password {
+        return Err(ApiError::bad("This service signs in with a username and a password"));
+    }
     if t.config.elevation == crate::native::Elevation::SudoPassword && t.auth != AuthKind::Password {
         return Err(ApiError::bad("sudo with the account's password needs a server that signs in with that password. Choose sudo without a password instead."));
     }
@@ -336,9 +387,17 @@ async fn sweep(db: impl sqlx::SqliteExecutor<'_>) -> ApiResult<()> {
 }
 
 async fn write(c: &Ctx, t: &mut Target, b: SaveTarget, new: bool) -> ApiResult<()> {
-    let secret = b.secret.map(NewSecret::secret).filter(|s| s.password.is_some() || s.key.is_some());
-    if let Some(s) = &secret {
+    let mut secret = b.secret.map(NewSecret::secret).filter(|s| s.password.is_some() || s.key.is_some());
+    if let Some(s) = &mut secret {
         s.check()?;
+        // The same password again: the NAS still knows the hub.
+        if t.manager == Manager::Synology
+            && !new
+            && let Ok(old) = native(c).secret(&find(c, &t.id).await?).await
+            && old.password == s.password
+        {
+            s.device = old.device;
+        }
         if s.kind() != t.auth.as_str() {
             return Err(ApiError::bad("The credential does not match the sign-in method"));
         }
@@ -346,7 +405,15 @@ async fn write(c: &Ctx, t: &mut Target, b: SaveTarget, new: bool) -> ApiResult<(
     if t.local || t.auth == AuthKind::Agent {
         t.credential_id = None;
     }
-    let key = t.host_key.as_deref().map(conn::parse_host_key).transpose()?;
+    // A certificate is known by its fingerprint alone.
+    let key = match t.host_key.as_deref() {
+        Some(k) if t.manager.api() => {
+            let f = remote::parse_fingerprint(k)?;
+            Some((f.clone(), f))
+        }
+        Some(k) => Some((k.to_string(), conn::fingerprint(&conn::parse_host_key(k)?))),
+        None => None,
+    };
     check(c, t, secret.is_some()).await?;
     let now = now_ms();
     t.updated_at = now;
@@ -374,10 +441,10 @@ async fn write(c: &Ctx, t: &mut Target, b: SaveTarget, new: bool) -> ApiResult<(
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("UPDATE native_targets SET name=?,description=?,connection=?,host=?,port=?,username=?,auth=?,credential_id=?,group_id=?,tags=?,config=?,rule=?,enabled=?,updated_at=? WHERE id=?")
+    sqlx::query("UPDATE native_targets SET name=?,description=?,connection=?,host=?,port=?,username=?,auth=?,credential_id=?,group_id=?,tags=?,config=?,rule=?,enabled=?,mcp_enabled=?,updated_at=? WHERE id=?")
         .bind(&t.name)
         .bind(&t.description)
-        .bind(if t.local { "local" } else { "ssh" })
+        .bind(connection(t))
         .bind(&t.host)
         .bind(t.port)
         .bind(&t.username)
@@ -388,12 +455,13 @@ async fn write(c: &Ctx, t: &mut Target, b: SaveTarget, new: bool) -> ApiResult<(
         .bind(serde_json::to_string(&t.config)?)
         .bind(serde_json::to_string(&t.rule)?)
         .bind(t.enabled)
+        .bind(t.mcp)
         .bind(now)
         .bind(&t.id)
         .execute(&mut *tx)
         .await?;
-    if let Some(k) = key {
-        trust(&mut tx, &t.id, t.host_key.as_deref().unwrap_or(""), &conn::fingerprint(&k), &c.user.username).await?;
+    if let Some((k, f)) = key {
+        trust(&mut tx, &t.id, &k, &f, &c.user.username).await?;
     }
     sweep(&mut *tx).await?;
     tx.commit().await?;
@@ -420,7 +488,7 @@ async fn create(c: Ctx, Body(b): Body<SaveTarget>) -> Reply {
     t.credential_id = b.credential_id.clone();
     t.config.full_control = false;
     write(&c, &mut t, b, true).await?;
-    Ok(audited(format!("{}: {}", t.manager.as_str(), t.name), shown(&c, &t.id).await?))
+    Ok(audited(format!("{}: {}{}", t.manager.as_str(), t.name, if t.mcp { ", AI access on" } else { "" }), shown(&c, &t.id).await?))
 }
 async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<SaveTarget>) -> Reply {
     let old = find(&c, &id).await?;
@@ -428,15 +496,31 @@ async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<SaveTarget>) -> Re
         return Err(ApiError::bad("A server cannot move to the other manager"));
     }
     let mut t = b.target(&id);
+    t.mcp = b.mcp_enabled.unwrap_or(old.mcp);
+    if old.mcp && !t.mcp {
+        native(&c).gate.close(&id);
+    }
+    let access = if old.mcp == t.mcp {
+        ""
+    } else if t.mcp {
+        ", AI access on"
+    } else {
+        ", AI access off"
+    };
     t.credential_id = b.credential_id.clone().or(old.credential_id.filter(|_| old.auth == b.auth));
     // Has its own request with its own warning. Another machine or account is not the one that was given away.
     t.config.full_control = old.config.full_control && (&old.host, old.port, &old.username) == (&t.host, t.port, &t.username);
     write(&c, &mut t, b, false).await?;
-    Ok(audited(t.name.clone(), shown(&c, &id).await?))
+    if !access.is_empty() {
+        c.hub.gateway.notify_clients();
+    }
+    Ok(audited(format!("{}{access}", t.name), shown(&c, &id).await?))
 }
 async fn remove(c: Ctx, Path(id): Path<String>) -> Reply {
     let t = find(&c, &id).await?;
+    native(&c).gate.close(&id);
     native(&c).jobs.cancel_target(&id);
+    native(&c).tasks.cancel_target(&id);
     sqlx::query("DELETE FROM native_targets WHERE id=?").bind(&id).execute(&c.hub.db).await?;
     sweep(&c.hub.db).await?;
     c.hub.gateway.reload().await?;
@@ -457,7 +541,7 @@ async fn store_copy(c: &Ctx, t: &Target) -> ApiResult<()> {
         .bind(t.manager.as_str())
         .bind(&t.name)
         .bind(&t.description)
-        .bind(if t.local { "local" } else { "ssh" })
+        .bind(connection(t))
         .bind(&t.host)
         .bind(t.port)
         .bind(&t.username)
@@ -478,8 +562,16 @@ async fn duplicate(c: Ctx, Path(id): Path<String>) -> Reply {
     let old = find(&c, &id).await?;
     // Off until someone enters a credential. A local or agent sign-in has none to enter, but the copy still needs a look.
     let config = TargetConfig { full_control: false, ..old.config.clone() };
-    let t =
-        Target { id: crypto::new_id(), name: free_name(&c, old.manager, &old.name).await?, credential_id: None, enabled: false, host_key: None, config, ..old };
+    let t = Target {
+        id: crypto::new_id(),
+        name: free_name(&c, old.manager, &old.name).await?,
+        credential_id: None,
+        enabled: false,
+        mcp: false,
+        host_key: None,
+        config,
+        ..old
+    };
     store_copy(&c, &t).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(t.name.clone(), shown(&c, &t.id).await?))
@@ -513,6 +605,7 @@ async fn import(c: Ctx, Body(b): Body<Import>) -> Reply {
         group_id: None,
         rule: Rule::default(),
         config,
+        mcp: false,
         ..s.clone()
     };
     store_copy(&c, &t).await?;
@@ -539,6 +632,7 @@ async fn set_enabled(c: Ctx, Path(id): Path<String>, Body(b): Body<Switch>) -> R
     sqlx::query("UPDATE native_targets SET enabled=?,updated_at=? WHERE id=?").bind(b.enabled).bind(now_ms()).bind(&id).execute(&c.hub.db).await?;
     if !b.enabled {
         native(&c).jobs.cancel_target(&id);
+        native(&c).tasks.cancel_target(&id);
     }
     c.hub.gateway.reload().await?;
     Ok(audited(format!("{}: {}", t.name, if b.enabled { "on" } else { "off" }), json!({"ok": true})))
@@ -641,7 +735,7 @@ async fn test(c: Ctx, Body(b): Body<TestTarget>) -> Reply {
     h.disconnect().await;
     r?;
     let facts = json!(*facts);
-    let limits = if m == Manager::Ssh { posix::limits(&facts) } else { windows::limits(&facts) };
+    let limits = limits(m, &facts);
     Ok(audited(name, json!({"latency_ms": latency, "facts": facts, "limits": limits})))
 }
 
@@ -775,13 +869,19 @@ fn host(c: &Ctx, id: &str) -> ApiResult<Arc<Host>> {
     native(c).host(id).ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "disabled", "This server is turned off or does not exist"))
 }
 fn file_op(h: &Host, upload: bool) -> &'static ops::Op {
-    let name = format!("{}_{}", h.target.load().manager.as_str(), if upload { "upload" } else { "download" });
+    let m = h.target.load().manager;
+    let name = format!("{}_{}{}", m.as_str(), if upload { "upload" } else { "download" }, if m.api() { "_file" } else { "" });
     ops::find(&name).expect("in the table")
 }
 fn target_args(h: &Host, path: &str) -> JsonObject {
     let mut a = JsonObject::new();
     let t = h.target.load();
-    a.insert(if t.manager == Manager::Ssh { "server_id" } else { "computer_id" }.into(), json!(t.id));
+    let id = match t.manager {
+        Manager::Ssh => "server_id",
+        Manager::Windows => "computer_id",
+        _ => "device_id",
+    };
+    a.insert(id.into(), json!(t.id));
     a.insert("path".into(), json!(path));
     a
 }
@@ -809,18 +909,21 @@ async fn download(c: Ctx, Path(id): Path<String>, Query(q): Query<FilePath>) -> 
     let busy = h.begin();
     let r = async {
         let reach = n.transfer(&who, &h, false, &args).await?;
-        let (path, size, reader) = files::Files { n, h: &h, reach, ct: &ct, timeout: Duration::from_secs(60) }.reader(&q.path, 0).await?;
-        if size > max {
-            return Err(crate::native::Fail::new("too_large", format!("The file is larger than the limit of {} MB.", max >> 20)));
+        let ctx = crate::native::Ctx { n, h: &h, caller: &who, reach, ct: &ct, timeout: Duration::from_secs(60) };
+        let path = files::parse(h.target.load().manager, &q.path)?;
+        let data = infra::open(&ctx, &path).await?;
+        // Images and disks are what these devices are for, so the limit is not for them.
+        if data.size > max && !h.target.load().manager.api() {
+            return Err(Fail::new("too_large", format!("The file is larger than the limit of {} MB.", max >> 20)));
         }
-        Ok((path, size, reader))
+        Ok((path, data.size, data.stream))
     }
     .await;
     let said = r.as_ref().map(|(p, size, _)| json!({"path": p, "size": size})).map_err(Clone::clone);
     n.record(&who, file_op(&h, false), &args, &note(&h, &who, false), started.elapsed(), &said).await;
-    let (path, size, reader) = r?;
-    let name = files::split(h.target.load().manager, &path).1;
-    let stream = tokio_util::io::ReaderStream::with_capacity(reader, 256 << 10).inspect(move |_| {
+    let (path, size, stream) = r?;
+    let name = infra::base(&path).to_string();
+    let stream = stream.inspect(move |_| {
         // The server's slot and connection stay taken until the last byte is out.
         let _ = (&permit, &busy);
     });
@@ -865,7 +968,8 @@ struct Upload {
     #[serde(default)]
     confirm: bool,
 }
-async fn upload(c: Ctx, Path(id): Path<String>, Query(q): Query<Upload>, body: axum::body::Body) -> ApiResult<Json<Value>> {
+async fn upload(c: Ctx, Path(id): Path<String>, Query(q): Query<Upload>, h: HeaderMap, body: axum::body::Body) -> ApiResult<Json<Value>> {
+    let size = length(&h);
     let started = std::time::Instant::now();
     let (n, h, who) = (native(&c).clone(), host(&c, &id)?, caller(&c, q.confirm));
     let mut args = target_args(&h, &q.path);
@@ -880,6 +984,11 @@ async fn upload(c: Ctx, Path(id): Path<String>, Query(q): Query<Upload>, body: a
             let reach = n.transfer(&who, &h, true, &args).await?;
             let _slot = slot(&h).await.map_err(|e| crate::native::Fail::new("busy", e.message))?;
             let _busy = h.begin();
+            if h.target.load().manager.api() {
+                let size = size.ok_or_else(|| Fail::invalid("the size of the file is missing"))?;
+                let ctx = crate::native::Ctx { n: &n, h: &h, caller: &who, reach, ct: &ct, timeout: Duration::from_secs(120) };
+                return infra::store(&ctx, &q.path, q.overwrite, Source { size, stream: body.into_data_stream().map_err(std::io::Error::other).boxed() }).await;
+            }
             let data = tokio_util::io::StreamReader::new(body.into_data_stream().map_err(std::io::Error::other));
             files::Files { n: &n, h: &h, reach, ct: &ct, timeout: Duration::from_secs(120) }.write(&q.path, q.overwrite, q.backup, Box::new(data), max).await
         }
@@ -888,6 +997,170 @@ async fn upload(c: Ctx, Path(id): Path<String>, Query(q): Query<Upload>, body: a
         r
     });
     Ok(Json(work.await.map_err(ApiError::internal)??))
+}
+
+// ---- signing in with a second factor ----
+
+#[derive(Deserialize, JsonSchema)]
+struct Code {
+    /// The current code of the authenticator app.
+    code: String,
+}
+async fn code(c: Ctx, Path(id): Path<String>, Body(b): Body<Code>) -> Reply {
+    let t = find(&c, &id).await?;
+    let Some(credential) = t.credential_id.clone().filter(|_| t.manager == Manager::Synology) else {
+        return Err(ApiError::bad("Only a Synology NAS with a stored password takes a code here"));
+    };
+    if !c.hub.auth.allow_attempt(&format!("nas-code:{id}"), 5) {
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "slow_down", "Too many codes were tried. Wait a minute"));
+    }
+    let n = native(&c);
+    let (connect, timeout, _) = n.times(&t);
+    let secret = n.secret(&t).await?;
+    let device = synology::Client::trust(&t, secret.clone(), b.code.trim(), connect, timeout).await?;
+    let secret = Secret { device: Some(device), ..secret };
+    sqlx::query("UPDATE native_credentials SET secret=?,updated_at=? WHERE id=?")
+        .bind(secret.seal(&c.hub.key, &credential)?)
+        .bind(now_ms())
+        .bind(&credential)
+        .execute(&c.hub.db)
+        .await?;
+    c.hub.gateway.reload().await?;
+    if let Some(h) = n.host(&id) {
+        h.disconnect().await;
+    }
+    Ok(audited(t.name, json!({"ok": true})))
+}
+
+// ---- background work ----
+
+#[derive(Deserialize)]
+struct TaskQuery {
+    /// Such as `esxi_` or `synology_`.
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    target: String,
+}
+async fn tasks(c: Ctx, Query(q): Query<TaskQuery>) -> ApiResult<Json<Value>> {
+    let plain = |s: &str| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    if !plain(&q.kind) || !plain(&q.target) {
+        return Err(ApiError::bad("This is not a kind of work"));
+    }
+    Ok(Json(native(&c).show_tasks(&caller(&c, false), &q.kind, "", &q.target).await?))
+}
+async fn task(c: Ctx, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(native(&c).show_tasks(&caller(&c, false), "", &id, "").await?))
+}
+async fn cancel_task(c: Ctx, Path(id): Path<String>) -> Reply {
+    let who = caller(&c, true);
+    let t = native(&c).show_tasks(&who, "", &id, "").await?;
+    let v = native(&c).cancel_task(&who, "", &id).await?;
+    Ok(audited(t["title"].as_str().unwrap_or(&id), v))
+}
+
+// ---- images and profiles for new machines ----
+
+async fn images(c: Ctx) -> ApiResult<Json<Value>> {
+    Ok(Json(native(&c).library_view().await?))
+}
+fn length(h: &HeaderMap) -> Option<u64> {
+    h.get(header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
+}
+#[derive(Deserialize)]
+struct NewImage {
+    name: String,
+    /// The checksum from the maker, to compare with.
+    #[serde(default)]
+    sha256: String,
+}
+async fn add_image(c: Ctx, Query(q): Query<NewImage>, h: HeaderMap, body: axum::body::Body) -> Reply {
+    let size = length(&h).ok_or_else(|| ApiError::bad("The size of the image is missing"))?;
+    let name = credential_name(&q.name)?.to_string();
+    let sum = q.sha256.trim().to_lowercase();
+    if !sum.is_empty() && (sum.len() != 64 || !sum.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return Err(ApiError::bad("A SHA-256 checksum has 64 digits from 0 to f"));
+    }
+    let n = native(&c);
+    let id = esxi::images::id_for(&name);
+    if n.image(&id).await?.is_some_and(|e| e.id == id) {
+        return Err(ApiError::conflict("The library has an image of this name already"));
+    }
+    let data = Source { size, stream: body.into_data_stream().map_err(std::io::Error::other).boxed() };
+    let e = n.add_image(&id, &name, &c.user.username, Some(sum.as_str()).filter(|s| !s.is_empty()), data).await?;
+    n.changed();
+    Ok(audited(format!("{name}, SHA-256 {}", e.sha256), json!(e)))
+}
+async fn fetch_image(c: Ctx, Path(id): Path<String>) -> Reply {
+    let v = native(&c).start_image_download(&caller(&c, true), &id).await?;
+    Ok(audited(id, v))
+}
+async fn delete_image(c: Ctx, Path(id): Path<String>) -> Reply {
+    native(&c).delete_image(&id).await?;
+    native(&c).changed();
+    Ok(audited(id, json!({"ok": true})))
+}
+
+async fn profiles(c: Ctx) -> ApiResult<Json<Value>> {
+    let all = esxi::profiles(native(&c)).await?;
+    Ok(Json(json!(
+        all.iter()
+            .map(|p| {
+                let mut v = json!({"id": p.id, "name": p.name, "config": p.profile, "has_product_key": !p.profile.product_key.is_empty()});
+                // It is never sent back, like every other secret.
+                v["config"].as_object_mut().map(|o| o.remove("product_key"));
+                v
+            })
+            .collect::<Vec<_>>()
+    )))
+}
+#[derive(Deserialize, JsonSchema)]
+struct SaveProfile {
+    name: String,
+    /// Without a product key, the stored one stays.
+    config: esxi::Profile,
+    #[serde(default)]
+    remove_product_key: bool,
+}
+async fn save_profile(c: &Ctx, id: &str, mut b: SaveProfile, new: bool) -> ApiResult<String> {
+    let name = credential_name(&b.name)?.to_string();
+    let all = esxi::profiles(native(c)).await?;
+    if all.iter().any(|p| p.id != id && p.name.eq_ignore_ascii_case(&name)) {
+        return Err(ApiError::conflict("That name is already in use"));
+    }
+    if !new {
+        let old = all.iter().find(|p| p.id == id).ok_or_else(|| ApiError::not_found("Profile"))?;
+        if b.config.product_key.is_empty() && !b.remove_product_key {
+            b.config.product_key = old.profile.product_key.clone();
+        }
+    }
+    esxi::valid_profile(&b.config)?;
+    // The script and the product key may be private, so the whole profile is stored like a credential.
+    let sealed = c.hub.key.seal(&format!("profile:{id}"), &serde_json::to_vec(&b.config)?)?;
+    sqlx::query("INSERT INTO esxi_profiles(id,name,config,created_by,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,config=excluded.config,updated_at=excluded.updated_at")
+        .bind(id)
+        .bind(&name)
+        .bind(sealed)
+        .bind(&c.user.username)
+        .bind(now_ms())
+        .execute(&c.hub.db)
+        .await?;
+    native(c).changed();
+    Ok(name)
+}
+async fn add_profile(c: Ctx, Body(b): Body<SaveProfile>) -> Reply {
+    let id = crypto::new_id();
+    let name = save_profile(&c, &id, b, true).await?;
+    Ok(audited(name, json!({"id": id})))
+}
+async fn change_profile(c: Ctx, Path(id): Path<String>, Body(b): Body<SaveProfile>) -> Reply {
+    let name = save_profile(&c, &id, b, false).await?;
+    Ok(audited(name, json!({"ok": true})))
+}
+async fn delete_profile(c: Ctx, Path(id): Path<String>) -> Reply {
+    let name: Option<String> = sqlx::query_scalar("DELETE FROM esxi_profiles WHERE id=? RETURNING name").bind(&id).fetch_optional(&c.hub.db).await?;
+    native(&c).changed();
+    Ok(audited(name.ok_or_else(|| ApiError::not_found("Profile"))?, json!({"ok": true})))
 }
 
 // ---- credentials ----
@@ -1004,7 +1277,7 @@ impl SaveGroup {
     fn check(&self) -> ApiResult<&str> {
         self.rule.validate().map_err(said)?;
         if !policy::fits(&self.rule, self.manager) {
-            return Err(ApiError::bad("These permissions belong to the other manager"));
+            return Err(ApiError::bad("These permissions belong to another service"));
         }
         credential_name(&self.name)
     }

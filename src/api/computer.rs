@@ -106,6 +106,9 @@ struct Change {
     name: Option<String>,
     #[serde(default)]
     enabled: Option<bool>,
+    /// Whether AI apps may know about it and use it.
+    #[serde(default)]
+    mcp_enabled: Option<bool>,
     /// All rules of the computer, as the list shows them.
     #[serde(default)]
     rules: Option<Value>,
@@ -125,7 +128,11 @@ async fn change(c: Ctx, Path(id): Path<String>, Body(b): Body<Change>) -> ApiRes
         None => None,
     };
     all(&c).change(&id, name.as_deref(), b.enabled, rules.as_ref()).await?;
+    if let Some(on) = b.mcp_enabled.filter(|on| *on != old.mcp_enabled) {
+        crate::devices::set(&c.hub.gateway, &[id], on).await?;
+    }
     let mut said = vec![old.name];
+    said.extend(b.mcp_enabled.filter(|on| *on != old.mcp_enabled).map(|on| if on { "AI access on".into() } else { "AI access off".into() }));
     said.extend(name.map(|n| format!("name: {n}")));
     said.extend(b.enabled.map(|e| if e { "on".into() } else { "off".into() }));
     said.extend(rules.filter(|r| *r != old.rules).map(|r| json!(r).to_string()));

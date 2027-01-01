@@ -65,6 +65,19 @@ pub fn set_known_secrets(mut values: Vec<String>) {
     *SECRETS.write().unwrap() = values;
 }
 
+/// Registers more of them, such as the session of a device, until the list is made again.
+pub fn add_secrets(values: impl IntoIterator<Item = String>) {
+    let mut all = SECRETS.write().unwrap();
+    for v in values {
+        if v.len() >= 6 && !all.contains(&v) {
+            all.push(v);
+        }
+    }
+    all.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    // Sessions come and go. What is old enough to fall out has ended long ago.
+    all.truncate(20_000);
+}
+
 pub fn redact(input: &str) -> String {
     let mut out = input.to_string();
     for s in SECRETS.read().unwrap().iter() {

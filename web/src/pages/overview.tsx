@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { TimeChart } from "@/components/chart";
 import { CopyButton, Empty, Loaded, PageHeader, Time } from "@/components/common";
+import { AccessNotice, type Changed } from "@/components/native/access";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { type Group, type Point, useApi } from "@/lib/api";
@@ -59,6 +60,7 @@ export function Overview() {
   const { can } = useSession();
   const q = useApi<any>("/overview", { every: 5000 });
   const main = useApi<Group[]>("/groups").data?.find((g) => g.slug === "");
+  const changed = useApi<{ notice: Changed | null }>(can("admin") ? "/devices" : null).data?.notice;
   return (
     <>
       <PageHeader title={t("Overview")}>
@@ -75,6 +77,13 @@ export function Overview() {
           const points = o.points as Point[];
           return (
             <div className="space-y-5">
+              {changed && (
+                <AccessNotice notice={changed}>
+                  <Button asChild size="sm">
+                    <Link to="/devices">{t("Device Access")}</Link>
+                  </Button>
+                </AccessNotice>
+              )}
               {o.servers === 0 && (
                 <Card>
                   <Empty icon={Plug} title={t("No servers yet")}>

@@ -133,4 +133,34 @@ mod tests {
         pool.close().await;
         let _ = std::fs::remove_dir_all(d);
     }
+
+    /// An update from a version without the switch keeps what worked, and opens nothing that was closed.
+    #[tokio::test]
+    async fn devices_keep_their_access() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(options(&dir.path().join(FILE))).await.unwrap();
+        let old = sqlx::migrate::Migrator {
+            migrations: MIGRATOR.iter().filter(|m| m.version < 4).cloned().collect::<Vec<_>>().into(),
+            ..sqlx::migrate::Migrator::DEFAULT
+        };
+        old.run(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO native_groups(id,manager,name) VALUES('g','ssh','Home');
+             INSERT INTO native_targets(id,manager,name,host,group_id,enabled,created_at,updated_at) VALUES('a','ssh','used','h','g',1,1,1),('b','ssh','off','h',NULL,0,1,1),('c','windows','other','h',NULL,1,1,1);
+             INSERT INTO native_host_keys(target_id,fingerprint) VALUES('a','SHA256:x');
+             INSERT INTO native_presets(id,manager,name,command) VALUES('p','ssh','Logs','true');
+             UPDATE servers SET enabled=1 WHERE native='ssh'; UPDATE servers SET enabled=0 WHERE native='windows';",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+        let on: Vec<String> = sqlx::query_scalar("SELECT id FROM native_targets WHERE mcp_enabled=1").fetch_all(&pool).await.unwrap();
+        assert_eq!(on, ["a"]);
+        let kept: (String, i64, String) =
+            sqlx::query_as("SELECT t.group_id,(SELECT count(*) FROM native_presets),k.fingerprint FROM native_targets t JOIN native_host_keys k ON k.target_id=t.id WHERE t.id='a'").fetch_one(&pool).await.unwrap();
+        assert_eq!(kept, ("g".into(), 1, "SHA256:x".into()));
+        let notice: String = sqlx::query_scalar("SELECT value FROM settings WHERE key='device_access_notice'").fetch_one(&pool).await.unwrap();
+        assert_eq!(notice, r#"{"on":1,"off":2}"#);
+    }
 }

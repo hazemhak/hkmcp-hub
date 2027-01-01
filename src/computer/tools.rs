@@ -2,13 +2,14 @@
 use super::{Computers, workflows};
 use crate::{
     gateway::upstream::ProgressSink,
-    native::{Caller, Fail},
+    native::{Caller, Fail, Mode},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hkcua_protocol::{Action, Image, Look, Outcome, Request, Shot};
 use rmcp::model::{ContentBlock, JsonObject, Tool, ToolAnnotations};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeSet,
     sync::{Arc, LazyLock},
     time::Duration,
 };
@@ -149,8 +150,16 @@ static ADVANCED: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     ]
 });
 
-pub fn all(advanced: bool) -> Vec<Tool> {
-    PRIMARY.iter().chain(ADVANCED.iter().filter(|_| advanced)).cloned().collect()
+pub fn all() -> Vec<Tool> {
+    PRIMARY.iter().chain(ADVANCED.iter()).cloned().collect()
+}
+/// Whether apps see a tool in this mode. The Full mode adds a tool for each of the common actions.
+pub fn shown(name: &str, mode: Mode, picked: &BTreeSet<String>) -> bool {
+    match mode {
+        Mode::Compact => PRIMARY.iter().any(|t| t.name == name),
+        Mode::Full | Mode::Both => true,
+        Mode::Custom => picked.contains(name),
+    }
 }
 /// Shown to the person who approves.
 pub fn help(op: &str) -> Option<&'static str> {
@@ -268,13 +277,13 @@ pub async fn run(
     let computer = take(&mut args, "computer_id")?;
     let action = if matches!(name, "computer_workflow" | "computer_control") { need(take(&mut args, "action")?, "action")? } else { String::new() };
     Ok(match name {
-        "computer_list" => vec![text(&json!({"computers": c.list().await.map_err(Fail::internal)?}))],
+        "computer_list" => vec![text(&json!({"computers": c.list(who).await.map_err(Fail::internal)?}))],
         "computer_state" => {
             let mut look: Look = serde_json::from_value(Value::Object(args)).map_err(|e| Fail::invalid(e.to_string()))?;
             if look.include.is_empty() {
                 look.include = vec!["windows".into(), "elements".into()];
             }
-            vec![text(&c.look(&need(computer, "computer_id")?, look, ct).await?)]
+            vec![text(&c.look(who, &need(computer, "computer_id")?, look, ct).await?)]
         }
         "computer_screenshot" => {
             let shot: Shot = serde_json::from_value(Value::Object(args)).map_err(|e| Fail::invalid(e.to_string()))?;
@@ -375,9 +384,10 @@ mod tests {
 
     #[test]
     fn tools_are_short_and_fit_the_actions() {
+        let small: Vec<Tool> = all().into_iter().filter(|t| shown(&t.name, Mode::Compact, &Default::default())).collect();
         let tokens = |t: &[Tool]| serde_json::to_string(t).unwrap().len() / 4;
-        assert_eq!(all(false).len(), 7);
-        assert!(tokens(&all(false)) < 1900, "about {} tokens", tokens(&all(false)));
+        assert_eq!(small.len(), 7);
+        assert!(tokens(&small) < 1900, "about {} tokens", tokens(&small));
         for t in ADVANCED.iter() {
             assert!(Action::NAMES.contains(&t.name.trim_start_matches("computer_")), "{}", t.name);
         }

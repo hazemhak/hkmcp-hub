@@ -42,7 +42,8 @@ API keys work only on the MCP addresses, not here. A leaked client key can there
 | `/playground` | Operator | Operator |
 | `/marketplace`, `/registries`, `/updates` | Viewer | Administrator |
 | `/library` | Viewer | Administrator |
-| `/native`: SSH and Windows Manager | Viewer. Connections, files, approvals and history: operator. Credentials and apps: administrator | Administrator. `/native/run` follows the permissions of the machine |
+| `/native`: SSH, Windows, ESXi, Synology, Infrastructure | Viewer. Connections, files, images, background work, approvals and history: operator. Credentials, apps and deployment profiles: administrator | Administrator. `/native/run` follows the permissions of the machine |
+| `/devices`: Device Access | Viewer | Administrator |
 | `/native/terminals`, `/native/targets/<id>/terminals` | Administrator: own terminals | Administrator |
 | `/computers`: Computer Use Manager | Viewer. Live view and workflows: operator | Administrator. Operators pause, resume and stop |
 | `/access`: Tailscale and Cloudflare Tunnel | Administrator | Administrator |

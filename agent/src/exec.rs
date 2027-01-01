@@ -954,11 +954,22 @@ impl Run<'_> {
                         e.toggle(*on)?;
                     }
                     Found::Node(n) => {
-                        if n.on != Some(*on) {
-                            self.on_page(limit(FIND), |b, alive| b.click(&n, "left", 1, 0, alive))?;
-                            let ok = self.until(1000, |x| Ok(matches!(x.find_now(target)?, Some(Found::Node(n)) if n.on == Some(*on)).then_some(())))?;
-                            if ok.is_none() {
+                        // A page that has only just appeared can lose a click, so the same again while it stays as it was.
+                        let mut n = n;
+                        let mut tries = 0;
+                        while n.on != Some(*on) {
+                            if tries == 3 {
                                 return fail("failed", format!("{} did not change.", describe(target)));
+                            }
+                            tries += 1;
+                            self.on_page(limit(FIND), |b, alive| b.click(&n, "left", 1, 0, alive))?;
+                            let changed = self.until(1000, |x| Ok(matches!(x.find_now(target)?, Some(Found::Node(n)) if n.on == Some(*on)).then_some(())))?;
+                            if changed.is_some() {
+                                break;
+                            }
+                            match self.find(target, limit(FIND), true)? {
+                                Found::Node(now) => n = now,
+                                _ => return fail("failed", format!("{} did not change.", describe(target))),
                             }
                         }
                     }

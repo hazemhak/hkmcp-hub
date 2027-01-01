@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2027-01-01, version 0.14.1.
+Only what was really run is listed as tested. Last update: 2027-01-01, version 0.15.0.
 
 ## Done
 
@@ -19,16 +19,17 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 | 11 | SSH Manager and Windows Manager |
 | 12 | Tailscale and Cloudflare Tunnel |
 | 13 | Computer Use Manager and the agent for Windows 10 and 11 |
+| 14 | Access of AI apps to each device, tool modes, VMware ESXi, Synology NAS, work over several devices |
 
 ## Tested
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 97 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 139 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 8 for device access and Synology, 3 for ESXi, 8 gateway, 10 security, 8 operations, 6 marketplace, 3 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 30 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Dashboard | 36 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
 | Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. An account that the provider refuses with status 403 and an ordinary answer, as Google does. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration. Of the 136 added in 0.5.0, 129 offer registration in that document, and Mailchimp in its guide (its address was not reached). The other six take the hub's public description instead, which needs a public https address and was not tried | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update that changed the database | Pass |
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |
@@ -86,6 +87,24 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 | Remote unlock after Remote Desktop | On Windows 10 22H2 and Windows 11 (x64) in virtual machines, with FreeRDP as the visitor: connect, close, unlock from the hub, work in a program, lock again, unlock again. Three times in a row, also with the add-on set up while the sign-in screen was already open. Unlocking took 430 to 620 ms | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
 
+**Device access, ESXi and Synology**
+
+No real ESXi host and no real NAS was used. ESXi was tried against `vcsim`, the simulator of VMware's govmomi project. The stand-in for the NAS was
+written for these tests. It offers the functions that a real NAS with DSM 7.2 listed (`tests/fixtures/synology-apis.json`), but its answers follow guides and guesses. Passing here does not prove that a real device answers the same.
+
+| What | How | Result |
+|---|---|---|
+| The switch for AI apps | With the official MCP library: a closed device is in no list and refused by id, name and address, in grouped and single tools and in work over two devices, and nothing reaches it. Closing ends a request that runs and makes approvals void. Operators and keys cannot open one | Pass |
+| Modes | Compact, Full and Custom for all and for one service, changed while an app was connected, which was told | Pass |
+| Update of a hub with 0.14.0 | Data made with the released program: groups, prepared commands, credentials, full control, modes and a paired computer the same, usable devices still open, others closed, and the same 58 tools for the app | Pass |
+| ESXi | Simulator: certificate shown, trusted and changed, lists and details, machines made, changed, copied, started, stopped and deleted, disks, network cards, port groups, snapshots, files, a whole backup to the stand-in NAS and its restore | Pass |
+| Machines that install themselves | All steps against the simulator with the real Ubuntu Server 24.04 image. The simulator runs no systems | Pass |
+| Systems that install themselves | `tests/installations.sh` on GitHub: the real installers in virtual machines with the discs that the hub makes. Checked afterwards over SSH: name, address, account, time zone, packages, Docker, whole disk, own script, and that no answers stay behind. 14 systems: Ubuntu Server 22.04, 24.04 and 26.04, Ubuntu Desktop 24.04, Debian 12 and 13, Rocky Linux and AlmaLinux 8, 9 and 10, Windows 10, Windows Server 2022. Linux with copies of VMware's PVSCSI disk controller and VMXNET3 network card. Windows with a SATA disk, because it does not start reliably with QEMU's copy of the LSI Logic SAS controller | Pass |
+| Synology | Stand-in: sign-in with password and with a code, a session that ends, changed certificate, files inside and outside the allowed folders, links that lead out, storage, containers, Compose files that ask for too much, projects changed from outside, reverse proxy, cameras, Drive, Photos, downloads | Pass |
+| Work over several devices | Overview, check, copying files between an SSH server, the stand-in NAS and the simulator with a comparison afterwards, packing a server's folders | Pass |
+| Dashboard | 3 tests in Chrome, and every page and dialog looked at in English, Arabic, light, dark and phone size | Pass |
+| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#devices-esxi-and-synology) | Measured |
+
 **Chat and voice of the agent, without a hub**
 
 | What | How | Result |
@@ -96,6 +115,13 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 | Voice | Windows' own voice said "Open the calculator, please" into a file, and Windows' own recognition understood it. Finding where speech starts and ends, with made-up sound | Pass |
 
 ## Not tested
+
+- **A real ESXi host**, of any version. Logs, start with the host, and taking disks out through VMware's export are not in the simulator at all. They follow VMware's documents
+- **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, Photos, details of backups, and building Compose projects
+- **Any installation on a real ESXi host.** Windows with the LSI Logic SAS controller that it gets there is the least certain part. Windows Server 2016, 2019 and 2025 were not installed anywhere
+- **Signatures (GPG) of installation images.** The hub only compares the SHA-256 from the maker's site
+- **Windows 11 as a virtual machine.** Not offered, because a standalone host has no virtual TPM
+- **ChatGPT, Claude and Hermes with the new tools.** The tests use the official MCP library
 
 - **The chat with real accounts**: OpenAI, a ChatGPT subscription, Gemini, Ollama and LM Studio. Only stand-ins were used
 - **Talking with a real microphone and loudspeaker**, and Arabic speech
@@ -135,5 +161,6 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 
 ## Open
 
+- [ ] Try the ESXi and Synology services on real devices, first with *Monitoring*
 - [ ] Try an update from one signed release to the next
 - [ ] Try the packages on the real server and on your own Windows computer

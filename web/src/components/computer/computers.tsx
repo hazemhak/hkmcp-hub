@@ -1,6 +1,7 @@
 import { CircleArrowUp, EllipsisVertical, LockOpen, Pencil, Power, ScreenShare, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CopyButton, Field, Loading, Notice, Time, useConfirm } from "@/components/common";
+import { AccessBadge, AccessBox, AccessBulk, AccessFilter, accessMatches, AccessRow, useAccess } from "@/components/native/access";
 import { PendingApprovals } from "@/components/native/approvals";
 import { DataTable } from "@/components/native/data-table";
 import { Facts, Meter, used } from "@/components/native/shared";
@@ -46,7 +47,7 @@ export function Overview({ data, onOpen }: { data: Computers; onOpen: Open }) {
               <h2 className="text-sm font-semibold" dir="auto">
                 {c.name}
               </h2>
-              <MoodBadge computer={c} />
+              <span className="flex flex-wrap gap-2"><AccessBadge on={c.mcp_enabled} /> <MoodBadge computer={c} /></span>
             </div>
             {c.status && c.online ? (
               <Facts
@@ -100,6 +101,8 @@ export function ComputerList({ data, onOpen }: { data: Computers; onOpen: Open }
   const confirm = useConfirm();
   const { run } = useAction();
   const [naming, setNaming] = useState<Computer | null>(null);
+  const [access, setAccess] = useState("");
+  const shown = data.computers.filter((c) => accessMatches(access, c.mcp_enabled));
   const revoke = async (c: Computer) => {
     if (await confirm({ title: t("Take away the access of {name}?", { name: c.name }), text: t("It is disconnected at once and its token stops working. To use it again you connect it with a new code."), action: t("Take access away"), danger: true }))
       await run(() => api("POST", `/computers/${c.id}/revoke`), t("Access taken away"));
@@ -114,8 +117,15 @@ export function ComputerList({ data, onOpen }: { data: Computers; onOpen: Open }
   };
   return (
     <Card>
+      <div className="flex flex-wrap items-center gap-2 p-4">
+        <AccessFilter value={access} onChange={setAccess} />
+        <div className="ms-auto flex flex-wrap gap-2">
+          <AccessBulk devices={shown} />
+        </div>
+      </div>
       <DataTable
-        rows={data.computers}
+        rows={shown}
+        empty={t("Nothing matches your search")}
         id={(c) => c.id}
         first={["name", 1]}
         columns={[
@@ -134,6 +144,7 @@ export function ComputerList({ data, onOpen }: { data: Computers; onOpen: Open }
               </>
             ),
           },
+          { key: "mcp", label: t("MCP Access"), sort: (c) => Number(!c.mcp_enabled), cell: (c) => <AccessBox device={c} /> },
           { key: "state", label: t("Status"), sort: (c) => Number(!c.online), cell: (c) => <MoodBadge computer={c} /> },
           {
             key: "app",
@@ -236,6 +247,7 @@ export function PairDialog({ known, onClose, onDownloads }: { known: Computer[];
   const [error, setError] = useState("");
   const [before] = useState(() => new Set(known.map((c) => c.id)));
   const now = useNow();
+  const access = useAccess();
   const added = useComputers().data?.computers.find((c) => !before.has(c.id));
   const make = useCallback(() => {
     api<Code>("POST", "/computers/pairing").then(
@@ -264,7 +276,8 @@ export function PairDialog({ known, onClose, onDownloads }: { known: Computer[];
         ) : added ? (
           <Notice>
             <p className="font-medium">{t("{name} is connected", { name: added.name })}</p>
-            <p>{t("AI apps can use it now, within the limits on the Permissions page.")}</p>
+            <p>{t("AI apps cannot see it yet. Turn MCP access on when they should use it, within the limits on the Permissions page.")}</p>
+            <AccessRow value={added.mcp_enabled} onChange={(on) => void access.set([added], on)} />
           </Notice>
         ) : (
           <div className="space-y-4 text-sm">

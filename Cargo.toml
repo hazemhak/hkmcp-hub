@@ -6,7 +6,7 @@ resolver = "3"
 
 [package]
 name = "hkmcp-hub"
-version = "0.14.1"
+version = "0.15.0"
 edition = "2024"
 rust-version = "1.94"
 description = "HKMCP Hub: self-hosted MCP gateway and management platform"
@@ -36,6 +36,15 @@ required-features = ["test-tools"]
 [[bin]]
 name = "mock-agent"
 path = "tests/support/mock_agent.rs"
+required-features = ["test-tools"]
+
+[[example]]
+name = "mock-nas"
+path = "tests/support/mock_nas.rs"
+
+[[example]]
+name = "installer-media"
+path = "tests/support/installer_media.rs"
 required-features = ["test-tools"]
 
 [features]
@@ -70,10 +79,11 @@ mimalloc = { version = "0.1", features = ["no_thp"] }
 minisign-verify = "0.3"
 moka = { version = "0.12", features = ["future", "sync"] }
 percent-encoding = "2"
+quick-xml = "0.42"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 regex = "1"
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream", "gzip", "form", "query", "http2", "system-proxy", "charset"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream", "gzip", "form", "query", "http2", "system-proxy", "charset", "multipart"] }
 rmcp = { version = "3.17", default-features = false, features = ["base64", "client", "server", "auth", "elicitation", "transport-child-process", "transport-io", "transport-streamable-http-client-reqwest", "transport-streamable-http-server", "reqwest-tls-no-provider", "which-command"] }
 russh = { version = "0.67.1", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
 russh-sftp = "4"
@@ -86,6 +96,7 @@ semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
+sha-crypt = "0.6"
 sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 subtle = "2"

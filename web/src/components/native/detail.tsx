@@ -10,19 +10,23 @@ import { Input } from "@/components/ui/input";
 import { api, useAction, useApi } from "@/lib/api";
 import { dateTime, ms } from "@/lib/format";
 import { mark, useI18n } from "@/lib/i18n";
-import { authNames, base, type Manager, type Target, useCatalog, useRun } from "@/lib/native";
+import { authNames, base, listTab, type Manager, managerNames, type Target, useCatalog, useRun, web } from "@/lib/native";
 import { useSession } from "@/lib/session";
 import { Activity } from "./activity";
+import { AccessBadge, AccessRow, useAccess } from "./access";
+import { CodeEntry } from "./code";
 import { Commands } from "./console";
+import { Backups, EsxiOverview, Hardware, HostLogs, hostPower, Isos, Machines, Networks, Snapshots, Storage } from "./esxi";
 import { EventViewer, Logs } from "./events";
 import { FileManager } from "./files";
 import { FullControl, FullControlBadge } from "./full-control";
 import { HostKey } from "./host-key";
 import { Processes, Services } from "./manage";
-import { managerNames } from "./page";
+import { RowMenu, useActs, Work } from "./ops";
 import { PermissionsDialog } from "./permissions";
-import { Facts, FromServer, LinkBadge, Problem, ProfileBadge } from "./shared";
+import { Facts, FromServer, LinkBadge, Problem, ProfileBadge, words } from "./shared";
 import { Applications, Packages, WindowsUpdates } from "./software";
+import { Capabilities, type Feature, has, nasPower, SynologyBackup, SynologyCameras, SynologyContainers, SynologyDownloads, SynologyDrive, SynologyFiles, SynologyLogs, SynologyNetwork, SynologyOverview, SynologyPackages, SynologyPhotos, SynologyStorage, SynologyUsers } from "./synology";
 import { SystemInformation } from "./system";
 import { TargetEditor } from "./target-editor";
 import { TargetMenu, useTargetActions } from "./targets";
@@ -95,11 +99,13 @@ function About({ target: x }: { target: Target }) {
   const { t } = useI18n();
   const { can } = useSession();
   const { run, busy } = useAction();
+  const access = useAccess();
   const answer = (trust: boolean) => run(() => api("POST", `/native/targets/${x.id}/host-key`, { fingerprint: x.seen_fingerprint, trust }), trust ? t("The fingerprint is trusted now") : t("Dismissed. The hub still does not connect."));
   return (
     <div className="space-y-4">
-      {can("admin") && x.seen_fingerprint && <HostKey fingerprint={x.seen_fingerprint} changed={!!x.fingerprint} old={x.fingerprint} busy={busy} onTrust={() => void answer(true)} onDismiss={() => void answer(false)} />}
+      {can("admin") && x.seen_fingerprint && <HostKey web={web(x.manager)} fingerprint={x.seen_fingerprint} changed={!!x.fingerprint} old={x.fingerprint} busy={busy} onTrust={() => void answer(true)} onDismiss={() => void answer(false)} />}
       {x.enabled && x.connection?.state === "failed" && !x.seen_fingerprint && <Problem error={{ code: x.connection.code ?? "", message: x.connection.error ?? "" }} />}
+      {can("admin") && x.enabled && x.connection?.code === "otp_required" && <CodeEntry id={x.id} />}
       {x.limits.length > 0 && (
         <Notice tone="warning">
           <p className="font-medium">{t("What does not work here")}</p>
@@ -109,6 +115,11 @@ function About({ target: x }: { target: Target }) {
             </p>
           ))}
         </Notice>
+      )}
+      {can("admin") && (
+        <Card className="px-4 py-1">
+          <AccessRow value={x.mcp_enabled} disabled={access.busy} onChange={(on) => void access.set([x], on)} />
+        </Card>
       )}
       {can("admin") && x.manager === "ssh" && (
         <Card className="px-4 py-1">
@@ -122,14 +133,14 @@ function About({ target: x }: { target: Target }) {
             items={[
               [t("Description"), x.description],
               [t("Address"), x.local ? t("This computer") : <span className="ltr font-mono text-[13px]">{`${x.username}@${x.host}:${x.port}`}</span>],
-              [t("Sign in with"), x.local ? null : `${t(authNames[x.auth])}${x.credential ? ` (${x.credential})` : ""}`],
+              [t("Sign in with"), x.local || web(x.manager) ? null : `${t(authNames[x.auth])}${x.credential ? ` (${x.credential})` : ""}`],
               [t("Latency"), x.connection?.state === "connected" ? ms(x.connection.latency_ms) : null],
               [t("Last connection"), <Time at={x.last_connected_at} />],
               [t("Group"), x.group],
               [t("Tags"), x.tags.join(", ")],
               [t("Permission profile"), <ProfileBadge profile={x.profile} />],
               [t("Allowed folders"), x.config.allowed_paths.length ? <span className="ltr font-mono text-[13px]">{x.config.allowed_paths.join(", ")}</span> : x.profile === "administrator" ? t("Every folder") : t("None yet")],
-              [t("Fingerprint"), x.fingerprint && <span className="ltr font-mono text-xs break-all">{x.fingerprint}</span>],
+              [web(x.manager) ? t("Trusted certificate") : t("Fingerprint"), x.fingerprint && <span className="ltr font-mono text-xs break-all">{x.fingerprint}</span>],
               [t("Confirmed by"), x.trusted_by && <><bdi>{x.trusted_by}</bdi> · <bdi>{dateTime(x.trusted_at!)}</bdi></>],
             ]}
           />
@@ -139,7 +150,7 @@ function About({ target: x }: { target: Target }) {
   );
 }
 
-type Tab = { key: string; label: string; operator?: boolean; admin?: boolean; count?: boolean; show: (t: Target) => React.ReactNode };
+type Tab = { key: string; label: string; operator?: boolean; admin?: boolean; count?: boolean; needs?: Feature; show: (t: Target) => React.ReactNode };
 const tabs: Record<Manager, Tab[]> = {
   ssh: [
     { key: "overview", label: mark("Overview"), show: (t) => <div className="space-y-4"><About target={t} /><SystemInformation target={t} /></div> },
@@ -164,7 +175,49 @@ const tabs: Record<Manager, Tab[]> = {
     { key: "commands", label: mark("PowerShell"), operator: true, show: (t) => <Commands target={t} /> },
     { key: "history", label: mark("Command History"), operator: true, show: (t) => <Activity manager="windows" target={t.id} /> },
   ],
+  esxi: [
+    { key: "overview", label: mark("Overview"), show: (t) => <div className="space-y-4"><EsxiOverview target={t} /><About target={t} /></div> },
+    { key: "machines", label: mark("Virtual machines"), show: (t) => <Machines target={t} /> },
+    { key: "snapshots", label: mark("Snapshots"), show: (t) => <Snapshots target={t} /> },
+    { key: "storage", label: mark("Storage"), show: (t) => <Storage target={t} /> },
+    { key: "networks", label: mark("Networks"), show: (t) => <Networks target={t} /> },
+    { key: "hardware", label: mark("Hardware"), show: (t) => <Hardware target={t} /> },
+    { key: "isos", label: mark("ISO images"), show: (t) => <Isos target={t} /> },
+    { key: "backups", label: mark("Backups"), show: (t) => <Backups target={t} /> },
+    { key: "work", label: mark("Background work"), show: (t) => <Work kind="esxi_" target={t.id} /> },
+    { key: "logs", label: mark("Host logs"), show: (t) => <HostLogs target={t} /> },
+    { key: "history", label: mark("Activity Log"), operator: true, show: (t) => <Activity manager="esxi" target={t.id} /> },
+  ],
+  synology: [
+    { key: "overview", label: mark("Overview"), show: (t) => <div className="space-y-4"><SynologyOverview target={t} /><About target={t} /></div> },
+    { key: "storage", label: mark("Storage"), needs: "storage", show: (t) => <SynologyStorage target={t} /> },
+    { key: "files", label: mark("Files"), operator: true, needs: "files", show: (t) => <SynologyFiles target={t} /> },
+    { key: "users", label: mark("Users"), needs: "users", show: (t) => <SynologyUsers target={t} /> },
+    { key: "packages", label: mark("Packages"), needs: "packages", show: (t) => <SynologyPackages target={t} /> },
+    { key: "containers", label: mark("Containers"), needs: "docker", show: (t) => <SynologyContainers target={t} /> },
+    { key: "backup", label: mark("Backups"), show: (t) => <SynologyBackup target={t} /> },
+    { key: "network", label: mark("Network"), show: (t) => <SynologyNetwork target={t} /> },
+    { key: "cameras", label: "Surveillance", needs: "surveillance", show: (t) => <SynologyCameras target={t} /> },
+    { key: "drive", label: "Synology Drive", operator: true, needs: "drive", show: (t) => <SynologyDrive target={t} /> },
+    { key: "photos", label: "Photos", operator: true, needs: "photos", show: (t) => <SynologyPhotos target={t} /> },
+    { key: "downloads", label: "Download Station", needs: "downloads", show: (t) => <SynologyDownloads target={t} /> },
+    { key: "logs", label: mark("Logs"), show: (t) => <SynologyLogs target={t} /> },
+    { key: "functions", label: mark("Functions"), show: (t) => <Capabilities target={t} /> },
+    { key: "work", label: mark("Background work"), show: (t) => <Work kind="synology_" target={t.id} /> },
+    { key: "history", label: mark("Activity Log"), operator: true, show: (t) => <Activity manager="synology" target={t.id} /> },
+  ],
 };
+/** Restart and power of a host or a NAS, which are operations like all others there. */
+function DevicePower({ target: x }: { target: Target }) {
+  const { t } = useI18n();
+  const use = useActs(x.id, () => x.name);
+  return (
+    <>
+      <RowMenu acts={x.manager === "esxi" ? hostPower : nasPower} row={x} use={use} name={x.name} button={<Button variant="outline"><Power /> {t("Restart or turn off")}</Button>} />
+      {use.dialogs}
+    </>
+  );
+}
 
 export function TargetPage({ manager }: { manager: Manager }) {
   const { t } = useI18n();
@@ -176,20 +229,21 @@ export function TargetPage({ manager }: { manager: Manager }) {
   const q = useApi<Target>(`/native/targets/${id}`, { every });
   const act = useTargetActions(manager);
   const [open, setOpen] = useState<"edit" | "rights" | "power" | "">("");
-  const mine = tabs[manager].filter((x) => can(x.admin ? "admin" : x.operator ? "operator" : "viewer"));
+  const mine = tabs[manager].filter((x) => can(x.admin ? "admin" : x.operator ? "operator" : "viewer") && (!x.needs || !q.data || has(q.data, x.needs)));
   const tab = mine.find((x) => x.key === params.get("tab")) ?? mine[0]!;
   if (q.data && q.data.manager !== manager) return <Navigate to={`${base[q.data.manager]}/${id}`} replace />;
   const x = q.data;
   const on = x?.connection?.state === "connected";
   return (
     <>
-      <Link to={`${base[manager]}?tab=${manager === "ssh" ? "servers" : "computers"}`} className="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link to={`${base[manager]}?tab=${listTab[manager]}`} className="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4 rtl:-scale-x-100" /> {t(managerNames[manager])}
       </Link>
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">
-            <span dir="auto">{x?.name ?? (manager === "ssh" ? t("Server") : t("Computer"))}</span> {x && <LinkBadge enabled={x.enabled} link={x.connection} />}
+            <span dir="auto">{x?.name ?? t(words(manager).one)}</span> {x && <LinkBadge enabled={x.enabled} link={x.connection} />}
+            {x && <AccessBadge on={x.mcp_enabled} />}
             {x && <FullControlBadge target={x} />}
           </span>
         }
@@ -197,12 +251,18 @@ export function TargetPage({ manager }: { manager: Manager }) {
       >
         {x && can("operator") && (
           <>
-            {x.enabled && (
+            {x.enabled && web(manager) && (
+              <Button variant="outline" busy={act.busy} onClick={() => act.test(x)}>
+                {!act.busy && <Plug />} {t("Test Connection")}
+              </Button>
+            )}
+            {x.enabled && web(manager) && <DevicePower target={x} />}
+            {x.enabled && !web(manager) && (
               <Button variant="outline" busy={act.busy} onClick={() => (on ? act.disconnect(x) : act.connect(x))}>
                 {!act.busy && (on ? <Unplug /> : <Plug />)} {on ? t("Disconnect") : t("Connect")}
               </Button>
             )}
-            {x.enabled && (
+            {x.enabled && !web(manager) && (
               <Button variant="outline" onClick={() => setOpen("power")}>
                 <RotateCcw /> {t("Restart or turn off")}
               </Button>
@@ -217,7 +277,7 @@ export function TargetPage({ manager }: { manager: Manager }) {
                 </Button>
               </>
             )}
-            <TargetMenu target={x} onEdit={() => setOpen("edit")} onPermissions={() => setOpen("rights")} onGone={() => void go(`${base[manager]}?tab=${manager === "ssh" ? "servers" : "computers"}`)} />
+            <TargetMenu target={x} onEdit={() => setOpen("edit")} onPermissions={() => setOpen("rights")} onGone={() => void go(`${base[manager]}?tab=${listTab[manager]}`)} />
           </>
         )}
       </PageHeader>

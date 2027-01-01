@@ -7,6 +7,7 @@ pub mod backup;
 pub mod computer;
 pub mod crypto;
 pub mod db;
+pub mod devices;
 pub mod error;
 pub mod gateway;
 pub mod logs;

@@ -31,6 +31,14 @@ fn now_us() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros()
 }
 
+/// The screen at a failure, in the log, which is all that a virtual computer leaves behind.
+async fn picture(c: &Client, computer: &str) {
+    if let Ok(r) = call(c, "computer_screenshot", json!({"computer_id": computer, "max_side": 800})).await {
+        if let Some(i) = r.content.iter().find_map(|c| c.as_image()) {
+            println!("the screen, as a JPEG in base64:\n{}", i.data);
+        }
+    }
+}
 struct Desk {
     hub: TestHub,
     tmp: tempfile::TempDir,
@@ -65,6 +73,7 @@ impl Desk {
         self.start(name, &["--tray", "--hub", &url, "--code", &code, "--name", name]);
         eventually("the agent to connect", async || self.one(name).await["online"] == true).await;
         let id = self.one(name).await["id"].as_str().unwrap().to_string();
+        self.hub.admin.post("/devices/access", json!({"ids": [id], "enabled": true})).await;
         // Nobody uses this computer, but the runner's own programs may.
         self.rules(&id, |r| {
             r["pause_on_user"] = json!(false);
@@ -96,6 +105,7 @@ impl Desk {
         if v["ok"] != true {
             // What was on the screen helps to understand it.
             let s = self.tool("computer_state", json!({"computer_id": computer})).await;
+            picture(&self.c, computer).await;
             panic!("{v:#}\n{s:#}");
         }
         v

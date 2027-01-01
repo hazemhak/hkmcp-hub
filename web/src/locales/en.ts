@@ -24,4 +24,8 @@ export const one: Record<string, string> = {
   "{n} logical processors": "1 logical processor",
   "{n} devices": "1 device",
   "Can you still reach the hub and your devices? Without an answer the change is undone in {n} seconds.": "Can you still reach the hub and your devices? Without an answer the change is undone in 1 second.",
+  "Let AI apps use {n} devices?": "Let AI apps use 1 device?",
+  "Hide {n} devices from AI apps?": "Hide 1 device from AI apps?",
+  "{n} devices stay open to AI apps, because apps could use them before.": "1 device stays open to AI apps, because apps could use it before.",
+  "{n} devices are closed, because they or their service were off. Turn on those that AI apps should use.": "1 device is closed, because it or its service was off. Turn it on if AI apps should use it.",
 };

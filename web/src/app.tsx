@@ -32,6 +32,12 @@ const SshManager = page(() => import("./pages/native"), "SshManager");
 const SshServer = page(() => import("./pages/native"), "SshServer");
 const WindowsManager = page(() => import("./pages/native"), "WindowsManager");
 const WindowsComputer = page(() => import("./pages/native"), "WindowsComputer");
+const EsxiManager = page(() => import("./pages/native"), "EsxiManager");
+const EsxiHost = page(() => import("./pages/native"), "EsxiHost");
+const SynologyManager = page(() => import("./pages/native"), "SynologyManager");
+const SynologyNas = page(() => import("./pages/native"), "SynologyNas");
+const Infrastructure = page(() => import("./pages/infrastructure"), "Infrastructure");
+const Devices = page(() => import("./pages/devices"), "Devices");
 const ComputerUse = page(() => import("./pages/computers"), "ComputerUse");
 const Analytics = page(() => import("./pages/analytics"), "Analytics");
 const Logs = page(() => import("./pages/logs"), "Logs");
@@ -71,6 +77,12 @@ function Signed({ state }: { state: AuthState }) {
           <Route path="/ssh/:id" element={<SshServer />} />
           <Route path="/windows" element={<WindowsManager />} />
           <Route path="/windows/:id" element={<WindowsComputer />} />
+          <Route path="/esxi" element={<EsxiManager />} />
+          <Route path="/esxi/:id" element={<EsxiHost />} />
+          <Route path="/synology" element={<SynologyManager />} />
+          <Route path="/synology/:id" element={<SynologyNas />} />
+          <Route path="/infrastructure" element={<Infrastructure />} />
+          <Route path="/devices" element={<Devices />} />
           <Route path="/computers" element={<ComputerUse />} />
           <Route path="/computers/live/:id" element={<ComputerUse />} />
           <Route path="/analytics" element={<Analytics />} />

@@ -28,6 +28,8 @@ export type Computer = {
   name: string;
   enabled: boolean;
   revoked: boolean;
+  /** Whether AI apps may know about it and use it. */
+  mcp_enabled: boolean;
   rules: Rules;
   info: Info;
   online: boolean;

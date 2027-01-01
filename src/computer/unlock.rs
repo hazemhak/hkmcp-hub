@@ -98,7 +98,7 @@ impl Computers {
             .await
             .map_err(|_| Fail::new("busy", format!("{} is busy. Try again shortly.", c.name)))?;
         // The person may have stopped the computer, or taken the permission away, while the request waited.
-        let now = self.find(&c.id).await?;
+        let now = self.find(who, &c.id).await?;
         if !possible(&now, &l.info.load()) {
             return Err(rules::not_allowed(&c.name, "unlocking"));
         }

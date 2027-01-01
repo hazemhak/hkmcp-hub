@@ -47,6 +47,8 @@ pub struct Computer {
     pub id: String,
     pub name: String,
     pub enabled: bool,
+    /// Whether AI apps may know about it and use it.
+    pub mcp_enabled: bool,
     /// Its access was taken away. It has to be paired again.
     pub revoked: bool,
     pub rules: Rules,
@@ -60,6 +62,7 @@ struct Row {
     id: String,
     name: String,
     enabled: bool,
+    mcp_enabled: bool,
     token_hash: Option<String>,
     rules: String,
     info: String,
@@ -76,13 +79,14 @@ impl std::convert::From<Row> for Computer {
             id: r.id,
             name: r.name,
             enabled: r.enabled,
+            mcp_enabled: r.mcp_enabled,
             created_by: r.created_by,
             created_at: r.created_at,
             last_seen_at: r.last_seen_at,
         }
     }
 }
-const COLUMNS: &str = "SELECT id,name,enabled,token_hash,rules,info,created_by,created_at,last_seen_at FROM computers";
+const COLUMNS: &str = "SELECT id,name,enabled,mcp_enabled,token_hash,rules,info,created_by,created_at,last_seen_at FROM computers";
 
 struct Code {
     by: String,
@@ -151,15 +155,27 @@ impl Computers {
         let r: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} WHERE id=?"))).bind(id).fetch_optional(&self.db).await?;
         Ok(r.map(Computer::from))
     }
-    /// By its id or its exact name.
-    async fn find(&self, asked: &str) -> Result<Computer, Fail> {
-        let r: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} WHERE enabled=1 AND (id=? OR name=?) ORDER BY id=? DESC LIMIT 1")))
-            .bind(asked)
-            .bind(asked)
-            .bind(asked)
-            .fetch_optional(&self.db)
-            .await
-            .map_err(Fail::internal)?;
+    /// Tells the gate which computers AI apps may use.
+    pub async fn sync_access(&self) -> Result<()> {
+        let open: Vec<String> = if self.on() {
+            sqlx::query_scalar("SELECT id FROM computers WHERE enabled=1 AND mcp_enabled=1 AND token_hash IS NOT NULL").fetch_all(&self.db).await?
+        } else {
+            vec![]
+        };
+        self.native.gate.sync("computer", &open.into_iter().collect());
+        Ok(())
+    }
+    /// By its id or its exact name. One that is closed for AI apps does not exist for them.
+    async fn find(&self, who: &Caller, asked: &str) -> Result<Computer, Fail> {
+        let r: Option<Row> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} WHERE enabled=1 AND (mcp_enabled=1 OR ?) AND (id=? OR name=?) ORDER BY id=? DESC LIMIT 1")))
+                .bind(who.from != From::Mcp)
+                .bind(asked)
+                .bind(asked)
+                .bind(asked)
+                .fetch_optional(&self.db)
+                .await
+                .map_err(Fail::internal)?;
         r.map(Computer::from).ok_or_else(|| Fail::new("not_found", format!("There is no computer \"{asked}\", or it is turned off. Use computer_list.")))
     }
     pub fn link(&self, id: &str) -> Option<Arc<Link>> {
@@ -192,6 +208,7 @@ impl Computers {
     /// Takes the access away. The agent forgets its token, and an old copy of it is worth nothing.
     pub async fn revoke(&self, id: &str, delete: bool) -> Result<bool> {
         let q = if delete { "DELETE FROM computers WHERE id=?" } else { "UPDATE computers SET token_hash=NULL WHERE id=?" };
+        self.native.gate.close(id);
         let r = sqlx::query(q).bind(id).execute(&self.db).await?;
         if let Some(l) = self.link(id) {
             l.revoke();
@@ -269,6 +286,7 @@ impl Computers {
             target: &c.name,
             user: &who.user,
             client: &who.client,
+            mcp: who.from == From::Mcp,
             op,
             params: if params.chars().count() > 2000 { params.chars().take(2000).collect::<String>() + "…" } else { params },
             took,
@@ -303,11 +321,13 @@ impl Computers {
         ct: &CancellationToken,
         progress: Option<ProgressSink>,
     ) -> Result<(String, Outcome), Fail> {
-        let c = self.find(computer).await?;
+        let c = self.find(who, computer).await?;
+        let pass = self.native.gate.pass(who, &c.id)?;
+        let stop = ct.child_token();
         let started = Instant::now();
         let mut approval = String::new();
         let shown = rules::shown(&request);
-        let r = self.run(who, &c, request, timeout, ct, progress, &mut approval).await;
+        let r = pass.hold(&stop, self.run(who, &c, request, timeout, &stop, progress, &mut approval)).await;
         let error = match &r {
             Ok((_, o)) => o.error.clone().map(|e| redact(&e)),
             Err(f) => Some(redact(&format!("{}: {}", f.code, f.message))),
@@ -364,23 +384,28 @@ impl Computers {
         Ok((id, *o))
     }
 
-    pub async fn look(&self, computer: &str, look: Look, ct: &CancellationToken) -> Result<Value, Fail> {
-        let c = self.find(computer).await?;
+    pub async fn look(&self, who: &Caller, computer: &str, look: Look, ct: &CancellationToken) -> Result<Value, Fail> {
+        let c = self.find(who, computer).await?;
+        let pass = self.native.gate.pass(who, &c.id)?;
         let l = self.online(&c)?;
         if !c.rules.permissions.and(l.info.load().permissions).view {
             return Err(rules::not_allowed(&c.name, "looking at the screen"));
         }
         let id = crypto::new_id();
-        match l.ask(&id, ToAgent::State { id: id.clone(), look }, Duration::from_secs(20), ct, None).await? {
+        let stop = ct.child_token();
+        let r = pass.hold(&stop, l.ask(&id, ToAgent::State { id: id.clone(), look }, Duration::from_secs(20), &stop, None)).await?;
+        match r {
             Answer::Look(v) => Ok(v),
             _ => Err(unexpected()),
         }
     }
 
     pub async fn screenshot(&self, who: &Caller, computer: &str, mut shot: Shot, ct: &CancellationToken) -> Result<hkcua_protocol::Image, Fail> {
-        let c = self.find(computer).await?;
+        let c = self.find(who, computer).await?;
+        let pass = self.native.gate.pass(who, &c.id)?;
+        let stop = ct.child_token();
         let started = Instant::now();
-        let r = async {
+        let work = async {
             let l = self.online(&c)?;
             if !c.rules.permissions.and(l.info.load().permissions).view {
                 return Err(rules::not_allowed(&c.name, "looking at the screen"));
@@ -389,12 +414,12 @@ impl Computers {
             shot.max_side.get_or_insert(s.shot_side);
             shot.quality.get_or_insert(s.shot_quality);
             let id = crypto::new_id();
-            match l.ask(&id, ToAgent::Screenshot { id: id.clone(), shot }, Duration::from_secs(20), ct, None).await? {
+            match l.ask(&id, ToAgent::Screenshot { id: id.clone(), shot }, Duration::from_secs(20), &stop, None).await? {
                 Answer::Picture(i) => Ok(*i),
                 _ => Err(unexpected()),
             }
-        }
-        .await;
+        };
+        let r = pass.hold(&stop, work).await;
         let error = r.as_ref().err().map(|f: &Fail| format!("{}: {}", f.code, f.message));
         if let Ok(i) = &r {
             let times = hkcua_protocol::Times { total: i.capture_us + i.encode_us, capture: i.capture_us, encode: i.encode_us, ..Default::default() };
@@ -406,9 +431,11 @@ impl Computers {
 
     /// Stops, pauses, resumes, locks or unlocks. `person` is somebody in the dashboard: only they end an emergency stop.
     pub async fn control(&self, who: &Caller, computer: &str, action: &str, ct: &CancellationToken) -> Result<Value, Fail> {
-        let c = self.find(computer).await?;
+        let c = self.find(who, computer).await?;
+        let pass = self.native.gate.pass(who, &c.id)?;
         if matches!(action, "lock" | "unlock") {
-            return self.lock_or_unlock(who, &c, action == "unlock", ct).await;
+            let stop = ct.child_token();
+            return pass.hold(&stop, self.lock_or_unlock(who, &c, action == "unlock", &stop)).await;
         }
         let l = self.online(&c)?;
         let person = who.from == From::Admin;
@@ -434,7 +461,7 @@ impl Computers {
     /// Ends the work on one computer, or on all.
     pub async fn stop_work(&self, who: &Caller, computer: Option<&str>, execution: Option<&str>) -> Result<Value, Fail> {
         if let (Some(id), Some(c)) = (execution, computer) {
-            let c = self.find(c).await?;
+            let c = self.find(who, c).await?;
             return Ok(json!({"cancelled": self.online(&c)?.cancel(id)}));
         }
         if let Some(c) = computer {
@@ -442,20 +469,21 @@ impl Computers {
             return Ok(json!({"ok": true}));
         }
         let all: Vec<String> = self.links.iter().map(|l| l.key().clone()).collect();
+        let mut stopped = 0;
         for id in &all {
-            // One that left just now needs no stop.
-            let _ = self.control(who, id, "stop", &CancellationToken::new()).await;
+            // One that left just now needs no stop, and one that is closed for this app is not its business.
+            stopped += usize::from(self.control(who, id, "stop", &CancellationToken::new()).await.is_ok());
         }
-        Ok(json!({"stopped": all.len()}))
+        Ok(json!({"stopped": stopped}))
     }
 
     /// What an app sees of the computers.
-    pub async fn list(&self) -> Result<Vec<Value>> {
+    pub async fn list(&self, who: &Caller) -> Result<Vec<Value>> {
         Ok(self
             .all()
             .await?
             .iter()
-            .filter(|c| c.enabled && !c.revoked)
+            .filter(|c| c.enabled && !c.revoked && (c.mcp_enabled || who.from != From::Mcp))
             .map(|c| match self.link(&c.id) {
                 Some(l) => l.brief(c),
                 None => json!({"id": c.id, "name": c.name, "online": false}),

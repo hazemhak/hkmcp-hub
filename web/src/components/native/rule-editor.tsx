@@ -3,7 +3,7 @@ import { SearchInput } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox, Select } from "@/components/ui/controls";
 import { useI18n } from "@/lib/i18n";
-import { categoryNames, includes, inRule, type Manager, type Op, type Profile, profiles, type Rule, useCatalog } from "@/lib/native";
+import { categoryNames, includes, inRule, type Manager, type Op, type Profile, profiles, type Rule, useCatalog, web } from "@/lib/native";
 
 const without = (list: string[], names: string[]) => list.filter((x) => !names.includes(x));
 /** Replaces "the whole category" by its operations, so that one of them can be changed. */
@@ -38,6 +38,11 @@ export function RuleEditor({ manager, value, onChange, kind, inherited }: { mana
     onChange({ ...value, approve: v === "ask" ? [...approve, o.name] : approve, auto: v === "auto" ? [...auto, o.name] : auto });
   };
   const hints = { monitoring: t("Look only: status, processes, services, logs and events. No commands, no files and no changes."), operator: t("Monitoring, plus files in the allowed folders, allowed services and programs, and prepared commands."), administrator: t("Everything the account on the server can do, including any command. Risky steps still wait for your approval."), custom: t("Only what you tick below.") };
+  if (manager && web(manager)) {
+    hints.monitoring = t("Look only: status, lists and logs. No files and no changes.");
+    hints.operator = t("Monitoring, plus files in the allowed folders and everyday work such as starting and stopping.");
+    hints.administrator = t("Everything the account on the device can do. Risky steps still wait for your approval.");
+  }
   const none = kind === "client" ? t("No extra limit") : kind === "group" ? t("None (Monitoring)") : inherited ? t("From the group ({profile})", { profile: t(profiles[inherited]) }) : t("From the group, or Monitoring");
   const text = find.toLowerCase();
   return (
