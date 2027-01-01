@@ -3,10 +3,14 @@
 mod common;
 #[path = "common/dsm.rs"]
 mod dsm;
+#[path = "common/esx.rs"]
+mod front;
 use common::*;
+use futures::{SinkExt, StreamExt};
 use reqwest::Method;
 use serde_json::{Value, json};
 use std::process::{Command, Stdio};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 
 struct Esx {
     _proc: Proc,
@@ -35,63 +39,12 @@ fn vcsim() -> Option<Esx> {
     }
     panic!("vcsim did not start");
 }
-/// vcsim has no export of machines. This stands in front of it, answers that one request as the guide describes it, and
-/// passes everything else on.
-async fn with_export(mut esx: Esx, disks: usize) -> Esx {
-    use axum::{body::Body, extract::Request, response::IntoResponse};
-    let (port, behind) = (free_port(), esx.port);
-    hkmcp_hub::net::tls::install_crypto();
-    let k = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
-    let tls = axum_server::tls_rustls::RustlsConfig::from_der(vec![k.cert.der().to_vec()], k.signing_key.serialize_der()).await.unwrap();
-    let http = reqwest::Client::builder().no_proxy().tls_danger_accept_invalid_certs(true).build().unwrap();
-    let app = axum::Router::new().fallback(move |r: Request| {
-        let http = http.clone();
-        async move {
-            let soap = |body: String| ([("content-type", "text/xml")], format!(r#"<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema"><soapenv:Body>{body}</soapenv:Body></soapenv:Envelope>"#)).into_response();
-            let (head, body) = r.into_parts();
-            if let Some(n) = head.uri.path().strip_prefix("/fake/disk") {
-                return exported(n.parse().unwrap()).into_response();
-            }
-            let body = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
-            if head.uri.path() == "/sdk" {
-                let t = String::from_utf8_lossy(&body);
-                if t.contains("<ExportVm") {
-                    return soap(r#"<ExportVmResponse xmlns="urn:vim25"><returnval type="HttpNfcLease">fake</returnval></ExportVmResponse>"#.into());
-                }
-                if t.contains(">fake<") && t.contains("<RetrieveProperties") {
-                    let urls: String = (0..disks).map(|i| format!("<deviceUrl><key>/vm/disk{i}</key><importKey></importKey><url>https://*/fake/disk{i}</url><disk>true</disk><targetId>disk-{i}.vmdk</targetId></deviceUrl>")).collect();
-                    return soap(format!(r#"<RetrievePropertiesExResponse xmlns="urn:vim25"><returnval><objects><obj type="HttpNfcLease">fake</obj><propSet><name>state</name><val xsi:type="HttpNfcLeaseState">ready</val></propSet><propSet><name>info</name><val xsi:type="HttpNfcLeaseInfo"><lease type="HttpNfcLease">fake</lease><entity type="VirtualMachine">vm-1</entity>{urls}<leaseTimeout>300</leaseTimeout></val></propSet></objects></returnval></RetrievePropertiesExResponse>"#));
-                }
-                if t.contains(">fake<") {
-                    return soap("<OkResponse/>".into());
-                }
-            }
-            let mut q = http.request(head.method, format!("https://127.0.0.1:{behind}{}", head.uri)).body(body);
-            for k in ["cookie", "content-type", "soapaction"] {
-                if let Some(v) = head.headers.get(k) {
-                    q = q.header(k, v);
-                }
-            }
-            let a = q.send().await.unwrap();
-            let mut out = axum::http::Response::builder().status(a.status());
-            for k in ["set-cookie", "content-type"] {
-                for v in a.headers().get_all(k) {
-                    out = out.header(k, v);
-                }
-            }
-            out.body(Body::from(a.bytes().await.unwrap())).unwrap()
-        }
-    });
-    tokio::spawn(
-        async move { axum_server::bind_rustls(std::net::SocketAddr::from(([127, 0, 0, 1], port)), tls).serve(app.into_make_service()).await.unwrap() },
-    );
-    eventually("the stand-in", async || tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok()).await;
+/// Stands in front of the simulator and adds what it does not have.
+async fn with_extras(mut esx: Esx, disks: usize, screen: front::Screen) -> Esx {
+    let port = free_port();
+    front::start(port, esx.port, disks, screen).await;
     esx.port = port;
     esx
-}
-/// The first disk needs two pieces.
-fn exported(i: usize) -> Vec<u8> {
-    vec![i as u8 + 1; if i == 0 { 70 << 20 } else { 1000 }]
 }
 
 struct Lab {
@@ -251,7 +204,7 @@ async fn a_deployment_goes_on_after_a_restart() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_machine_is_backed_up_to_a_nas() {
     let Some(esx) = vcsim() else { return };
-    let l = Lab::on(with_export(esx, 2).await).await;
+    let l = Lab::on(with_extras(esx, 2, Default::default()).await).await;
     let d = dsm::Dsm::start().await;
     l.hub.admin.post("/servers/native-synology/enabled", json!({"enabled": true})).await;
     l.hub.admin.post("/native/targets", d.target("nas", json!({}))).await;
@@ -263,7 +216,7 @@ async fn a_machine_is_backed_up_to_a_nas() {
     assert_eq!(v["state"], "done", "{v}");
     let folder = v["report"]["folder"].as_str().unwrap().to_string();
     let whole = [d.file(&format!("{folder}/disk0.vmdk.0000")).unwrap(), d.file(&format!("{folder}/disk0.vmdk.0001")).unwrap()].concat();
-    assert!(whole == exported(0) && d.file(&format!("{folder}/disk1.vmdk.0000")).unwrap() == exported(1));
+    assert!(whole == front::exported(0) && d.file(&format!("{folder}/disk1.vmdk.0000")).unwrap() == front::exported(1));
     let v = l.run("esxi_list_backups", json!({"nas": "nas", "folder": "/backup"})).await;
     assert_eq!((v["backups"][0]["machine"].as_str(), v["backups"][0]["disks"].as_i64()), (Some("made"), Some(2)), "{v}");
 
@@ -279,4 +232,105 @@ async fn a_machine_is_backed_up_to_a_nas() {
     let v = l.until(&l.run("esxi_restore_vm", again).await, "the end").await;
     assert_eq!(v["state"], "failed", "{v}");
     assert_eq!(l.fails("esxi_vm_info", json!({"vm": "again"})).await, "not_found");
+}
+
+type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+/// A session with its cookie, which a WebSocket needs.
+async fn session(hub: &TestHub, name: &str) -> (User, String) {
+    let (http, base) = (client(), hub.base().to_string());
+    let r = http.post(format!("{base}/api/v1/auth/login")).json(&json!({"username": name, "password": PASSWORD})).send().await.unwrap();
+    let cookie = r.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let csrf = r.json::<Value>().await.unwrap()["csrf"].as_str().unwrap().to_string();
+    (User { http, base, csrf }, cookie)
+}
+async fn watch((u, cookie): &(User, String), id: &str, csrf: &str) -> Socket {
+    let mut r = format!("{}/api/v1/native/screens/{id}/socket", u.base.replace("http", "ws")).into_client_request().unwrap();
+    r.headers_mut().insert("cookie", cookie.parse().unwrap());
+    let mut s = tokio_tungstenite::connect_async(r).await.unwrap().0;
+    s.send(Message::text(json!({"csrf": csrf}).to_string())).await.unwrap();
+    s
+}
+/// The next message with something in it, or nothing once the connection has ended.
+async fn hear(s: &mut Socket) -> Option<Message> {
+    let next = async {
+        loop {
+            match s.next().await {
+                Some(Ok(Message::Ping(_))) => {}
+                Some(Ok(m @ (Message::Text(_) | Message::Binary(_)))) => return Some(m),
+                _ => return None,
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), next).await.expect("the screen says nothing")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screen_is_opened_only_when_allowed() {
+    let Some(esx) = vcsim() else { return };
+    let screen = front::Screen::default();
+    let l = Lab::on(with_extras(esx, 0, screen.clone()).await).await;
+    let me = session(&l.hub, "admin").await;
+    let admin = &me.0;
+    let path = format!("/native/targets/{}/machines/ha-host_VM0/screen", l.id);
+    let open = async |u: &User| u.call(Method::POST, &path, Some(json!(null))).await;
+    let code = |v: &Value| v["error"]["code"].as_str().unwrap_or_default().to_string();
+
+    // Off until an administrator allows it, and not through the ordinary form.
+    let (_, v) = open(admin).await;
+    assert_eq!(code(&v), "screens_off", "{v}");
+    let t = admin.get(&format!("/native/targets/{}", l.id)).await;
+    assert_eq!(t["config"]["screens"], false);
+    let sneaky = json!({"manager": "esxi", "name": "two", "host": "127.0.0.1", "port": 9, "username": "root", "auth": "password", "secret": {"password": "x"}, "config": {"screens": true}});
+    assert_eq!(admin.post("/native/targets", sneaky).await["config"]["screens"], false);
+    admin.post(&format!("/native/targets/{}/screens", l.id), json!({"on": true})).await;
+    let (_, operator) = l.hub.user("olga", "operator").await;
+    assert_eq!(open(&operator).await.0, 403);
+    assert_eq!(operator.call(Method::POST, &format!("/native/targets/{}/screens", l.id), Some(json!({"on": true}))).await.0, 403);
+
+    // A machine that is off has none, and one that is not there neither.
+    l.run("esxi_create_vm", json!({"name": "made", "guest": "ubuntu64Guest", "disk_gb": 1})).await;
+    for (vm, want) in [("made", "wrong_state"), ("nothing", "not_found")] {
+        let (_, v) = admin.call(Method::POST, &format!("/native/targets/{}/machines/{vm}/screen", l.id), Some(json!(null))).await;
+        assert_eq!(code(&v), want, "{v}");
+    }
+
+    let (s, v) = open(admin).await;
+    assert_eq!((s.as_u16(), v["name"].as_str()), (200, Some("ha-host_VM0")), "{v}");
+    assert!(!v.to_string().contains(front::TICKET));
+    let id = v["id"].as_str().unwrap().to_string();
+    // Another page does not know the token, and another person's session does not get it.
+    assert!(hear(&mut watch(&me, &id, "wrong").await).await.is_none());
+    l.hub.user("anna", "admin").await;
+    let other = session(&l.hub, "anna").await;
+    assert!(hear(&mut watch(&other, &id, &other.0.csrf).await).await.is_none());
+    let mut w = watch(&me, &id, &me.0.csrf).await;
+    assert_eq!(hear(&mut w).await, Some(Message::text(r#"{"ready":true}"#)));
+    assert_eq!(hear(&mut w).await, Some(Message::binary(b"RFB 003.008\n".to_vec())));
+    for (send, want) in [(&b"RFB 003.008\n"[..], &[1u8, 1][..]), (&[1], &[0; 4])] {
+        w.send(Message::binary(send.to_vec())).await.unwrap();
+        assert_eq!(hear(&mut w).await, Some(Message::binary(want.to_vec())));
+    }
+    w.send(Message::binary(vec![1])).await.unwrap();
+    assert!(matches!(hear(&mut w).await, Some(Message::Binary(b)) if b[..4] == [1, 64, 0, 200]));
+    w.send(Message::binary(vec![4, 1, 0, 0, 0, 0, 0, 0x61])).await.unwrap();
+    eventually("the key", async || screen.said.lock().unwrap().contains(&"key 1 61".to_string())).await;
+    // Once is enough: the number does not open it again.
+    assert!(hear(&mut watch(&me, &id, &me.0.csrf).await).await.is_none());
+
+    // Turning it off ends what is open.
+    admin.post(&format!("/native/targets/{}/screens", l.id), json!({"on": false})).await;
+    assert!(hear(&mut w).await.is_none());
+    eventually("the end at the host", async || screen.said.lock().unwrap().contains(&"closed".to_string())).await;
+
+    // One that nobody fetches is closed again.
+    admin.post(&format!("/native/targets/{}/screens", l.id), json!({"on": true})).await;
+    screen.said.lock().unwrap().clear();
+    open(admin).await;
+    eventually("the end of the forgotten one", async || screen.said.lock().unwrap().contains(&"closed".to_string())).await;
+
+    // Who opened what is written down, and the ticket is not.
+    let log = admin.get(&format!("/native/activity?manager=esxi&target={}", l.id)).await.to_string();
+    assert!(log.contains(r#""op":"screen""#) && log.contains("ha-host_VM0") && !log.contains(front::TICKET), "{log}");
+    let audit = admin.get("/audit").await.to_string();
+    assert!(audit.contains("native.screen.open") && audit.contains("native.target.screens") && !audit.contains(front::TICKET), "{audit}");
 }

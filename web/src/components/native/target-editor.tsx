@@ -21,7 +21,7 @@ import { SystemFacts } from "./system-facts";
 
 const blank: TargetConfig = {
   os: "", connect_timeout_secs: null, command_timeout_secs: null, keepalive_secs: null, idle_minutes: null, max_parallel: null, reconnect: true, monitor: true, default_dir: "",
-  allowed_paths: [], allowed_services: [], allowed_apps: [], allowed_tasks: [], event_logs: [], elevation: "none", shell: "auto", full_control: false,
+  allowed_paths: [], allowed_services: [], allowed_apps: [], allowed_tasks: [], event_logs: [], elevation: "none", shell: "auto", full_control: false, screens: false,
   experimental: true, media: false, privileged_containers: false, capability_hours: null,
 };
 const ports: Record<Manager, number> = { ssh: 22, windows: 22, esxi: 443, synology: 5001 };

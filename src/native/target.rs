@@ -55,6 +55,8 @@ pub struct TargetConfig {
     pub shell: Shell,
     /// AI apps may do everything here, as root too, and nothing asks first. Changed only through its own request.
     pub full_control: bool,
+    /// ESXi: administrators may see and use the screens of the machines in the dashboard. Changed only through its own request.
+    pub screens: bool,
     /// NAS: also use functions of DSM without a public guide from Synology.
     pub experimental: bool,
     /// NAS: AI apps may see camera pictures, recordings and photos.
@@ -84,6 +86,7 @@ impl Default for TargetConfig {
             elevation: Elevation::default(),
             shell: Shell::default(),
             full_control: false,
+            screens: false,
             experimental: true,
             media: false,
             privileged_containers: false,
@@ -209,6 +212,9 @@ impl Target {
         }
         if self.manager != Manager::Ssh && c.full_control {
             bail!("Full control is only for the SSH Manager");
+        }
+        if self.manager != Manager::Esxi && c.screens {
+            bail!("Screens of virtual machines are only for ESXi");
         }
         self.rule.validate()?;
         if !super::policy::fits(&self.rule, self.manager) {

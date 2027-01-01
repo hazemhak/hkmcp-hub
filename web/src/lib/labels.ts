@@ -93,6 +93,8 @@ const actions: Record<string, string> = {
   "native.target.switch": mark("switched a server or computer"),
   "native.target.permissions": mark("changed the permissions of a server or computer"),
   "native.target.full_control": mark("switched full control of a server"),
+  "native.target.screens": mark("allowed or forbade the screens of a host"),
+  "native.screen.open": mark("opened the screen of a virtual machine"),
   "native.target.test": mark("tested a server or computer"),
   "native.host_key": mark("answered about a server's fingerprint"),
   "native.credential.add": mark("stored a credential"),

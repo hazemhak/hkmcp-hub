@@ -79,7 +79,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo build --locked --features test-tools --bins --example mock-nas
+      - run: cargo build --locked --features test-tools --bins --example mock-nas --example mock-esxi
       - name: VMware's simulator of an ESXi host, for the tests of that service
         shell: bash
         run: |

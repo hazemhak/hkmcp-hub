@@ -51,6 +51,7 @@ The limit for an *app* goes by its own name; give apps you do not trust their ow
 
 - **A device is closed until an administrator opens it.** The hub checks this on every call, in every mode, for single tools, grouped tools, lists of commands and work over several devices, and again right before it talks to the device. Closing ends running work. No tool and no API key can open one.
 - **Full, Compact and Custom Mode only change what is shown.** The check of a call is the same code.
+- **Screens of virtual machines** are off for each ESXi host until an administrator allows them, and only administrators can use them. There is no tool for AI apps. The hub asks the host for a ticket that counts once, opens the connection itself with the confirmed certificate, and passes only the data on: neither the ticket nor the password reaches the browser, a log or an answer. Each opening is in the history and the audit log. Turning the switch or the host off, or signing out, ends open screens.
 - **Certificates** of ESXi and Synology are checked. One that no public authority signed has to be confirmed by its SHA-256 fingerprint before the password is sent, and then only that one counts. There is no switch to ignore them.
 - **Only written operations.** The hub has a fixed list. An app cannot send a request of its own to VMware's or Synology's interface.
 - **Sessions and passwords** never appear in answers, errors, logs or the history. The sign-in cookie or session id is taken out of addresses before an error is shown.

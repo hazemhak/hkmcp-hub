@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- **Screens of virtual machines.** See and control the screen of a machine on an ESXi host in the dashboard, with mouse, touch and keyboard, on a computer or a phone. It is VMware's own console, so it also works during an installation or without a network. Off for each host until an administrator allows it, only for administrators, and not for AI apps. See [docs/ESXI.md](docs/ESXI.md#the-screen-of-a-machine). **Only tried with a stand-in for the host, not with a real one**
+
 ## 0.15.0
 
 - **Allow MCP Access, for every device.** You decide for each server, computer, host and NAS whether AI apps may see and use it. The new page **Device Access** shows them all, with search and changes for many at once. New devices start closed. Devices that apps could use before the update stay open; the others are closed, and a notice shows how many. See [docs/MANAGERS.md](docs/MANAGERS.md#which-devices-ai-apps-may-use)

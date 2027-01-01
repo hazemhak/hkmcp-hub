@@ -53,7 +53,8 @@ API keys work only on the MCP addresses, not here. A leaked client key can there
 
 `/events` and `/logs/stream` are live streams (server-sent events). A terminal is a WebSocket at `/native/terminals/<id>/socket`,
 or a stream at `/native/terminals/<id>/stream` where WebSockets do not work. The live view of a computer is a WebSocket at
-`/computers/<id>/screen`. Agents connect at `/computers/agent` with a token of their own.
+`/computers/<id>/screen`. The screen of a virtual machine is opened with a request to `/native/targets/<id>/machines/<machine>/screen` and then is a
+WebSocket at `/native/screens/<id>/socket`, once and within 30 seconds, for administrators. Agents connect at `/computers/agent` with a token of their own.
 
 ## Errors
 
