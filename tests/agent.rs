@@ -904,9 +904,12 @@ async fn sign_in_before_anybody() {
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    let mut reset = Command::new("rwinsta").arg(console.expect("a session")).spawn().unwrap();
+    // It asks whether that is meant.
+    let reset = ["/c", &format!("echo y| rwinsta {}", console.expect("a session"))];
+    let mut reset = Command::new("cmd").args(reset).spawn().unwrap();
     let v = sign_in(one).await;
-    println!("{}", reset.wait().unwrap());
+    println!("the replacement ended with {:?}", reset.try_wait());
+    let _ = reset.kill();
     assert!(v["ok"] == true && v["locks_again_after_secs"] == 40, "{v}");
     assert_eq!(d.one("desk").await["info"]["user"], one);
     d.open_lab("desk").await;
