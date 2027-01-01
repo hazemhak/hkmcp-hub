@@ -294,7 +294,8 @@ async fn remote_desktop() {
     }
     d.keep("windows-notepad");
     check(there, format!("Notepad did not start: {}", d.over));
-    d.send(json!([{"k": "text", "text": "Grüße سلام 🙂 "}])).await;
+    let long: String = (0..60).map(|n| format!("word{n} ")).collect();
+    d.send(json!([{"k": "text", "text": format!("Grüße سلام 🙂 {long}")}])).await;
     d.press(&["ShiftLeft", "KeyA"]).await;
     d.send(json!([{"k": "clip", "text": "from the\nbrowser"}])).await;
     d.until(2, |_| false).await;
@@ -302,17 +303,17 @@ async fn remote_desktop() {
     d.until(2, |_| false).await;
     d.press(&["ControlLeft", "KeyA"]).await;
     d.press(&["ControlLeft", "KeyC"]).await;
-    let text = "Grüße سلام 🙂 Afrom the\nbrowser";
-    let copied = d.until(20, |d| d.clips.iter().any(|c| c == text)).await;
+    let text = format!("Grüße سلام 🙂 {long}Afrom the\nbrowser");
+    let copied = d.until(20, |d| d.clips.iter().any(|c| *c == text)).await;
     d.keep("windows-text");
     check(copied, format!("copied: {:?}", d.clips));
     check(d.pointers > 0, "no pointer".into());
 
     // The mouse: the right button opens a menu, the left one on the empty desktop closes it again.
     let before = d.rgb.clone();
-    for (button, name) in [(2, "windows-menu"), (0, "windows-menu-closed")] {
+    for (button, x, name) in [(2, 640, "windows-menu"), (0, 1200, "windows-menu-closed")] {
         for down in [true, false] {
-            d.send(json!([{"k": "button", "x": 640, "y": 300, "button": button, "down": down}])).await;
+            d.send(json!([{"k": "button", "x": x, "y": 300, "button": button, "down": down}])).await;
         }
         d.until(3, |_| false).await;
         d.keep(name);
@@ -328,9 +329,10 @@ async fn remote_desktop() {
 
     d.press(&["MetaLeft", "KeyR"]).await;
     d.until(2, |_| false).await;
-    d.send(json!([{"k": "text", "text": "powershell -c \"(New-Object Media.SoundPlayer C:\\Windows\\Media\\notify.wav).PlaySync()\"\n"}])).await;
+    d.send(json!([{"k": "text", "text": "powershell -c \"(New-Object Media.SoundPlayer (dir C:\\Windows\\Media\\*.wav)[0].FullName).PlaySync()\"\n"}])).await;
     let heard = d.until(25, |d| d.sound > 50_000).await;
     println!("{} bytes of sound", d.sound);
+    d.keep("windows-sound");
     check(heard, "no sound".into());
 
     // Somebody else with the same account takes over, and finds the programs as they were.
@@ -346,6 +348,7 @@ async fn remote_desktop() {
     second.until(2, |_| false).await;
     second.send(json!([{"k": "text", "text": "taskkill /f /im notepad.exe\n"}])).await;
     second.until(4, |_| false).await;
+    second.keep("windows-before-signing-out");
     second.press(&["MetaLeft", "KeyR"]).await;
     second.until(2, |_| false).await;
     second.send(json!([{"k": "text", "text": "logoff\n"}])).await;

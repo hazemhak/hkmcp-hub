@@ -491,7 +491,13 @@ struct Desk {
     unseen: VecDeque<u32>,
     packing: Option<Packing>,
     wheel: (f32, f32),
+    /// Keys and mouse that wait for their turn, and when that is.
+    typing: VecDeque<FastPathInputEvent>,
+    pause: Option<Instant>,
 }
+/// Four letters, pressed and released.
+const AT_ONCE: usize = 8;
+const PAUSE: Duration = Duration::from_millis(15);
 
 async fn run(dial: impl AsyncFnOnce() -> Result<Box<dyn Stream>, Fail>, w: Wish, mut hands: mpsc::Receiver<Hand>, out: Out) -> Result<(), Fail> {
     let told = out.clone();
@@ -533,13 +539,15 @@ async fn run(dial: impl AsyncFnOnce() -> Result<Box<dyn Stream>, Fail>, w: Wish,
         unseen: VecDeque::new(),
         packing: None,
         wheel: (0.0, 0.0),
+        typing: VecDeque::new(),
+        pause: None,
     };
     d.out.say(json!({"state": "open"}));
     // The first picture of a session is black until Windows draws, which says nothing.
     d.screen.take(d.image.data());
     loop {
         d.pack();
-        let wake = [d.resize.as_ref().map(|r| r.0), d.screen.polish_at().filter(|_| d.packing.is_none() && d.unseen.is_empty())];
+        let wake = [d.pause, d.resize.as_ref().map(|r| r.0), d.screen.polish_at().filter(|_| d.packing.is_none() && d.unseen.is_empty())];
         let wake = wake.into_iter().flatten().min();
         tokio::select! {
             f = d.framed.read_pdu() => {
@@ -703,8 +711,11 @@ impl Desk {
         Ok(())
     }
 
-    /// Does what was put off: a new size, which waits until the window stops changing.
+    /// Does what was put off: the rest of a text, and a new size, which waits until the window stops changing.
     async fn due(&mut self) -> Result<(), Fail> {
+        if self.pause.is_some_and(|t| t <= Instant::now()) {
+            self.type_some().await?;
+        }
         let Some((_, size, scale)) = self.resize.take_if(|r| r.0 <= Instant::now()) else { return Ok(()) };
         if (size.width, size.height) == (self.image.width(), self.image.height()) {
             return Ok(());
@@ -798,9 +809,16 @@ impl Desk {
         self.input(&e).await
     }
     async fn input(&mut self, e: &[FastPathInputEvent]) -> Result<(), Fail> {
-        // One message holds at most 15 events without a longer form.
-        for e in e.chunks(15) {
-            let o = self.stage.process_fastpath_input(&mut self.image, e).map_err(broken)?;
+        self.typing.extend(e.iter().cloned());
+        if self.pause.is_none() { self.type_some().await } else { Ok(()) }
+    }
+    /// Passes on a few of the waiting events. Windows loses letters of a longer text that comes at once.
+    async fn type_some(&mut self) -> Result<(), Fail> {
+        let n = self.typing.len().min(AT_ONCE);
+        let now: Vec<_> = self.typing.drain(..n).collect();
+        self.pause = (!self.typing.is_empty()).then(|| Instant::now() + PAUSE);
+        if !now.is_empty() {
+            let o = self.stage.process_fastpath_input(&mut self.image, &now).map_err(broken)?;
             self.show(o).await?;
         }
         Ok(())
