@@ -644,6 +644,9 @@ async fn a_visitor_and_remote_unlock() {
         let v = control("unlock").await;
         assert_eq!(v["ok"], true, "{v}");
     }
+    // The next test starts without it.
+    let mut c = Command::new(exe("HKCUA_EXE"));
+    assert!(c.args(["--unlock-off", "--quiet"]).env("HKCUA_DIR", d.tmp.path().join("desk")).status().unwrap().success());
 }
 
 /// Locks the desktop and signs in again through the add-on for Windows' sign-in screen. It needs the password of the

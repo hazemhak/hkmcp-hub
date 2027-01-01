@@ -1,5 +1,10 @@
 # Changes
 
+## 0.14.1
+
+- **Remote unlock for computers that you use over Remote Desktop.** When you closed Remote Desktop, unlocking ended with "The sign-in screen of the computer does not answer". Now the hub signs you in on the computer's own screen, and your open programs appear there until it locks again. Only the agent on the computer needs this version
+- After this update, turn remote unlock on again at each computer, in the window of the agent, because only an administrator can replace its part in the sign-in screen. The window says so when it is needed
+
 ## 0.14.0
 
 - **Chat and talk with the agent at the computer.** HK Computer Use Agent now also works on its own, without a hub or beside one. Choose the AI under **AI models…**: ChatGPT with your subscription or an API key, Google Gemini with an API key, or your own OpenAI-compatible provider. How it works and what it may do: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md#chat-and-talk-without-a-hub). What was tested, and what was not, is in [TASKS.md](TASKS.md)
