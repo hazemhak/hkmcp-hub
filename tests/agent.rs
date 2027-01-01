@@ -664,7 +664,12 @@ async fn a_visitor_and_remote_unlock() {
         let v = control("unlock").await;
         assert_eq!(v["ok"], true, "{v}");
     }
-    // The next test starts without it.
+    // The next test starts without it, and with a desktop that a person unlocked: the agent locks the hub's when it ends,
+    // and a sign-in screen that is open by then does not know what is set up later.
+    control("lock").await;
+    d.mood("desk", "locked").await;
+    client().put(std::env::var("HKCUA_TYPIST").unwrap()).body("please").send().await.unwrap().error_for_status().unwrap();
+    d.mood("desk", "ready").await;
     let mut c = Command::new(exe("HKCUA_EXE"));
     assert!(c.args(["--unlock-off", "--quiet"]).env("HKCUA_DIR", d.tmp.path().join("desk")).status().unwrap().success());
 }
