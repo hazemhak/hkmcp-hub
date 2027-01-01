@@ -11,7 +11,7 @@ import { duration, ms } from "@/lib/format";
 import { mark, useI18n } from "@/lib/i18n";
 import { type Job, type Link, type Manager, useRun } from "@/lib/native";
 import { DataTable } from "./data-table";
-import { FromServer, LinkBadge, TargetLink } from "./shared";
+import { FromServer, LinkBadge, TargetLink, ownerWord } from "./shared";
 
 const jobStates: Record<string, { label: string; tone: "good" | "bad" | "neutral" | "accent" }> = {
   running: { label: mark("Running"), tone: "accent" },
@@ -95,7 +95,7 @@ export function Jobs({ manager, jobs, hideEmpty }: { manager: Manager; jobs: Job
         empty={t("No jobs")}
         columns={[
           { key: "at", label: t("Started"), sort: (j) => j.started_at, cell: (j) => <Time at={j.started_at} /> },
-          { key: "target", label: manager === "ssh" ? t("Server") : t("Computer"), sort: (j) => j.target, cell: (j) => <TargetLink manager={manager} id={j.target_id} name={j.target} /> },
+          { key: "target", label: t(ownerWord(manager)), sort: (j) => j.target, cell: (j) => <TargetLink manager={manager} id={j.target_id} name={j.target} /> },
           { key: "label", label: t("Command"), className: "max-w-72", cell: (j) => <span className="ltr block truncate font-mono text-[13px]">{j.label}</span> },
           { key: "client", label: t("App"), sort: (j) => j.client, cell: (j) => <span dir="auto">{j.client}</span> },
           { key: "time", label: t("Duration"), sort: (j) => (j.ended_at ?? Date.now()) - j.started_at, cell: (j) => <span className="whitespace-nowrap">{duration((j.ended_at ?? Date.now()) - j.started_at)}</span> },
@@ -133,7 +133,7 @@ export function Connections({ manager, every }: { manager: Manager; every: numbe
                 id={(c) => c.id}
                 first={["name", 1]}
                 columns={[
-                  { key: "name", label: manager === "ssh" ? t("Server") : t("Computer"), sort: (c) => c.name, cell: (c) => <TargetLink manager={manager} id={c.id} name={c.name} /> },
+                  { key: "name", label: t(ownerWord(manager)), sort: (c) => c.name, cell: (c) => <TargetLink manager={manager} id={c.id} name={c.name} /> },
                   { key: "to", label: t("Address"), cell: (c) => (c.local ? t("This computer") : <span className="ltr font-mono text-[13px]">{`${c.username}@${c.host}:${c.port}`}</span>) },
                   { key: "state", label: t("Status"), sort: (c) => c.state, cell: (c) => <LinkBadge link={c} /> },
                   { key: "since", label: t("Since"), sort: (c) => c.since, cell: (c) => <Time at={c.since} /> },

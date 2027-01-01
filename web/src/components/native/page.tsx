@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Switch, Tabs, TabsList, TabsTrigger } from "@/components/ui/controls";
 import { api, useAction } from "@/lib/api";
 import { mark, useI18n } from "@/lib/i18n";
-import { type Manager, type Target, useCatalog, useTargets } from "@/lib/native";
+import { listTab, type Manager, managerNames, type Target, useCatalog, useTargets } from "@/lib/native";
 import { useSession } from "@/lib/session";
 import { Activity } from "./activity";
 import { ApprovalHistory } from "./approvals";
@@ -17,7 +17,9 @@ import { FileManager } from "./files";
 import { Processes, Services } from "./manage";
 import { NativeOverview } from "./overview";
 import { NativeSettings } from "./settings";
-import { FromServer, NoTargets, TargetPicker } from "./shared";
+import { ImageLibrary, Profiles } from "./images";
+import { Work } from "./ops";
+import { FromServer, NoTargets, TargetPicker, words } from "./shared";
 import { Applications, WindowsUpdates } from "./software";
 import { SystemInformation } from "./system";
 import { Targets } from "./targets";
@@ -47,9 +49,30 @@ const tabs: Record<Manager, Tab[]> = {
     { key: "history", label: mark("Command History"), role: "operator" },
     { key: "settings", label: mark("Settings"), role: "admin" },
   ],
+  esxi: [
+    { key: "overview", label: mark("Overview") },
+    { key: "hosts", label: mark("Hosts") },
+    { key: "images", label: mark("OS Image Library"), role: "operator" },
+    { key: "profiles", label: mark("Deployment Profiles"), role: "operator" },
+    { key: "work", label: mark("Background work") },
+    { key: "history", label: mark("Activity Log"), role: "operator" },
+    { key: "settings", label: mark("Settings"), role: "admin" },
+  ],
+  synology: [
+    { key: "overview", label: mark("Overview") },
+    { key: "devices", label: mark("Devices") },
+    { key: "work", label: mark("Background work") },
+    { key: "history", label: mark("Activity Log"), role: "operator" },
+    { key: "settings", label: mark("Settings"), role: "admin" },
+  ],
 };
 
-export const managerNames: Record<Manager, string> = { ssh: mark("SSH Manager"), windows: mark("Windows Manager") };
+const abouts: Record<Manager, string> = {
+  ssh: mark("Look after your Linux servers, NAS and Raspberry Pi, and let AI apps help within the limits you set."),
+  windows: mark("Look after your Windows computers, and let AI apps help within the limits you set."),
+  esxi: mark("Look after your ESXi hosts and their virtual machines, and install systems on them by themselves."),
+  synology: mark("Look after your Synology NAS devices: storage, files, containers, backups and apps."),
+};
 
 export function ManagerPage({ manager }: { manager: Manager }) {
   const { t } = useI18n();
@@ -66,7 +89,7 @@ export function ManagerPage({ manager }: { manager: Manager }) {
   const target = usable.find((x) => x.id === params.get("id")) ?? usable[0];
   return (
     <>
-      <PageHeader title={t(managerNames[manager])} hint={manager === "ssh" ? t("Look after your Linux servers, NAS and Raspberry Pi, and let AI apps help within the limits you set.") : t("Look after your Windows computers, and let AI apps help within the limits you set.")}>
+      <PageHeader title={t(managerNames[manager])} hint={t(abouts[manager])}>
         {can("admin") && catalog.data?.enabled[manager] && (
           <label className="flex items-center gap-2 text-sm">
             {t("On")} <Switch checked disabled={busy} onCheckedChange={() => void set(false)} aria-label={t("{name} on or off", { name: t(managerNames[manager]) })} />
@@ -109,7 +132,7 @@ export function ManagerPage({ manager }: { manager: Manager }) {
                       </div>
                     ) : (
                       <NoTargets manager={manager}>
-                        {can("admin") && <Button onClick={() => go({ tab: manager === "ssh" ? "servers" : "computers" })}>{manager === "ssh" ? t("Go to the servers") : t("Go to the computers")}</Button>}
+                        {can("admin") && <Button onClick={() => go({ tab: listTab[manager] })}>{t(words(manager).go)}</Button>}
                       </NoTargets>
                     )
                   }
@@ -118,6 +141,12 @@ export function ManagerPage({ manager }: { manager: Manager }) {
                 <NativeOverview manager={manager} every={c.refresh_secs * 1000} />
               ) : tab.key === "connections" ? (
                 <Connections manager={manager} every={c.refresh_secs * 1000} />
+              ) : tab.key === "images" ? (
+                <ImageLibrary />
+              ) : tab.key === "profiles" ? (
+                <Profiles />
+              ) : tab.key === "work" ? (
+                <Work kind={`${manager}_`} />
               ) : tab.key === "history" ? (
                 <div className="space-y-4">
                   <Activity manager={manager} />

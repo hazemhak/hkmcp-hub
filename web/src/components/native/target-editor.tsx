@@ -10,8 +10,10 @@ import { Dialog, SheetContent } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { ApiError, api, type Settings, useApi } from "@/lib/api";
 import { ms } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
-import { type Auth, authNames, type Credential, type Group, idName, type Manager, noRule, osNames, type Rule, type Target, type TargetConfig, useCatalog } from "@/lib/native";
+import { mark, useI18n } from "@/lib/i18n";
+import { type Auth, authNames, type Credential, folderExample, type Group, idName, type Manager, noRule, osNames, type Rule, type Target, type TargetConfig, useCatalog, web } from "@/lib/native";
+import { AccessRow } from "./access";
+import { CodeEntry } from "./code";
 import { HostKey } from "./host-key";
 import { RuleEditor } from "./rule-editor";
 import { Problem } from "./shared";
@@ -20,6 +22,14 @@ import { SystemFacts } from "./system-facts";
 const blank: TargetConfig = {
   os: "", connect_timeout_secs: null, command_timeout_secs: null, keepalive_secs: null, idle_minutes: null, max_parallel: null, reconnect: true, monitor: true, default_dir: "",
   allowed_paths: [], allowed_services: [], allowed_apps: [], allowed_tasks: [], event_logs: [], elevation: "none", shell: "auto", full_control: false,
+  experimental: true, media: false, privileged_containers: false, capability_hours: null,
+};
+const ports: Record<Manager, number> = { ssh: 22, windows: 22, esxi: 443, synology: 5001 };
+const titles: Record<Manager, [string, string, string]> = {
+  ssh: [mark("Add an SSH server"), mark("Any machine with an SSH server: Ubuntu, Debian, Raspberry Pi OS, Synology and others."), mark("Server name")],
+  windows: [mark("Add a Windows computer"), mark("The computer needs OpenSSH Server, which is part of Windows. No other program is installed on it."), mark("Computer name")],
+  esxi: [mark("Add a VMware ESXi host"), mark("The hub uses the web service of the host itself. Neither vCenter nor SSH is needed."), mark("Name of the host")],
+  synology: [mark("Add a Synology NAS"), mark("The hub uses the web service of DSM. An account with administrator rights can do more; a limited one is enough for files."), mark("Name of the NAS")],
 };
 type Step = "test" | "save" | "connect";
 type Asked = { fingerprint: string; key: string; algorithm?: string; changed: boolean; step: Step };
@@ -40,6 +50,8 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
   const { t } = useI18n();
   const qc = useQueryClient();
   const win = manager === "windows";
+  const device = web(manager);
+  const [title, about, nameLabel] = titles[manager];
   const catalog = useCatalog().data;
   const groups = useApi<Group[]>(`/native/groups?manager=${manager}`).data ?? [];
   const stored = useApi<Credential[]>("/native/credentials").data ?? [];
@@ -52,7 +64,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
     description: target?.description ?? "",
     local: target?.local ?? false,
     host: target?.host ?? "",
-    port: String(target?.port ?? 22),
+    port: String(target?.port ?? ports[manager]),
     username: domainAt > 0 ? target!.username.slice(domainAt + 1) : (target?.username ?? ""),
     account: domainAt > 0 ? "domain" : "local",
     domain: domainAt > 0 ? target!.username.slice(0, domainAt) : "",
@@ -66,6 +78,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
     newGroup: "",
     tags: (target?.tags ?? []).join(", "),
     enabled: target?.enabled ?? true,
+    access: target?.mcp_enabled ?? false,
     hostKey: "",
   });
   const [config, setConfig] = useState<TargetConfig>(target?.config ?? blank);
@@ -101,6 +114,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
       config: { ...config, ...Object.fromEntries((["allowed_paths", "allowed_services", "allowed_apps", "allowed_tasks", "event_logs"] as const).map((k) => [k, config[k].map((x) => x.trim()).filter(Boolean)])) },
       rule,
       enabled: f.enabled,
+      mcp_enabled: f.access,
       host_key: hostKey || null,
     };
   };
@@ -123,7 +137,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
       const r = await api<Target>(saved ? "PUT" : "POST", saved ? `/native/targets/${saved.id}` : "/native/targets", b);
       setSaved(r);
       void qc.invalidateQueries();
-      if (step === "connect") await api("POST", "/native/run", { op: `${manager}_connect`, params: { [idName[manager]]: r.id } });
+      if (step === "connect") await api("POST", "/native/run", { op: `${manager}_${device ? "test_connection" : "connect"}`, params: { [idName[manager]]: r.id } });
       toast.success(step === "connect" ? t("{name} is connected", { name: r.name }) : t("{name} is saved", { name: r.name }));
       void qc.invalidateQueries();
       onSaved?.(r);
@@ -153,13 +167,13 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <SheetContent
-        title={target ? t("Edit {name}", { name: target.name }) : win ? t("Add a Windows computer") : t("Add an SSH server")}
-        description={win ? t("The computer needs OpenSSH Server, which is part of Windows. No other program is installed on it.") : t("Any machine with an SSH server: Ubuntu, Debian, Raspberry Pi OS, Synology and others.")}
+        title={target ? t("Edit {name}", { name: target.name }) : t(title)}
+        description={t(about)}
         onInteractOutside={(e) => e.preventDefault()}
         footer={
           <>
             <Button variant="outline" className="me-auto" disabled={!canTest || !!busy} busy={busy === "test"} onClick={() => go("test")}>
-              {win ? t("Test and detect system") : t("Test Connection")}
+              {win || device ? t("Test and detect system") : t("Test Connection")}
             </Button>
             <Button variant="outline" disabled={!!busy} onClick={onClose}>
               {t("Cancel")}
@@ -175,7 +189,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
       >
         <form className="space-y-5" autoComplete="off" onSubmit={(e) => e.preventDefault()}>
           <Section title={t("Basic settings")}>
-            <Field label={win ? t("Computer name") : t("Server name")} required>
+            <Field label={t(nameLabel)} required>
               {(id) => <Input id={id} value={f.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} />}
             </Field>
             <Field label={t("Description")}>{(id) => <Input id={id} value={f.description} maxLength={500} onChange={(e) => set({ description: e.target.value })} />}</Field>
@@ -202,7 +216,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
                   <Field label={t("IP address or hostname")} required>
                     {(id) => <Input id={id} value={f.host} className="ltr" spellCheck={false} onChange={(e) => set({ host: e.target.value })} />}
                   </Field>
-                  <Field label={t("SSH port")}>{(id) => <Input id={id} type="number" min={1} max={65535} value={f.port} className="ltr" onChange={(e) => set({ port: e.target.value })} />}</Field>
+                  <Field label={device ? t("Port") : t("SSH port")}>{(id) => <Input id={id} type="number" min={1} max={65535} value={f.port} className="ltr" onChange={(e) => set({ port: e.target.value })} />}</Field>
                 </div>
                 {win && (
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -228,12 +242,12 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
               </>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              {!win && (
+              {manager === "ssh" && (
                 <Field label={t("Operating system")}>
                   {(id) => <Select id={id} value={config.os} onChange={(os) => conf({ os })} options={[{ value: "", label: t("Detect automatically") }, ...osNames.map(([value, label]) => ({ value, label }))]} />}
                 </Field>
               )}
-              <Field label={win ? t("Computer group") : t("Server group")}>
+              <Field label={win ? t("Computer group") : device ? t("Group") : t("Server group")}>
                 {(id) => <Select id={id} value={f.group} onChange={(v) => set({ group: v })} options={[{ value: "", label: t("No group") }, ...groups.map((g) => ({ value: g.id, label: g.name })), { value: NEW_GROUP, label: t("New group") }]} />}
               </Field>
               {f.group === NEW_GROUP && <Field label={t("Name of the new group")}>{(id) => <Input id={id} value={f.newGroup} onChange={(e) => set({ newGroup: e.target.value })} />}</Field>}
@@ -242,15 +256,16 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
               </Field>
             </div>
             <Row label={t("Enabled")} hint={t("When off, nothing connects to it.")}>{(id) => <Switch id={id} checked={f.enabled} onCheckedChange={(enabled) => set({ enabled })} />}</Row>
+            <AccessRow value={f.access} onChange={(access) => set({ access })} />
           </Section>
 
           {!f.local && (
             <Section title={t("Authentication")}>
-              <Field label={t("Sign in with")}>
+              {!device && <Field label={t("Sign in with")}>
                 {(id) => (
                   <Select id={id} value={f.auth} onChange={(v) => set({ auth: v as Auth, credential: v === saved?.auth && saved.credential_id ? saved.credential_id : NEW })} options={(Object.keys(authNames) as Auth[]).map((a) => ({ value: a, label: t(authNames[a]) }))} />
                 )}
-              </Field>
+              </Field>}
               {f.auth === "agent" ? (
                 <Notice>{t("The hub asks the SSH agent that runs for its own account. A service often has none; then store a key instead.")}</Notice>
               ) : (
@@ -297,12 +312,12 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
 
           <Section title={t("Permissions for AI apps")}>
             <RuleEditor manager={manager} kind="target" value={rule} onChange={setRule} inherited={group?.rule.profile ?? null} />
-            <Field label={win ? t("Allowed directories") : t("Allowed filesystem paths")} hint={t("The file tools stay inside these folders. With the Administrator profile an empty list means every folder; otherwise it means none.")}>
-              {(id) => <ListEditor id={id} value={config.allowed_paths} placeholder={win ? "D:\\Shared" : "/srv/data"} addLabel={t("Add a folder")} onChange={(allowed_paths) => conf({ allowed_paths })} />}
+            <Field label={win ? t("Allowed directories") : device ? t("Allowed folders") : t("Allowed filesystem paths")} hint={t("The file tools stay inside these folders. With the Administrator profile an empty list means every folder; otherwise it means none.")}>
+              {(id) => <ListEditor id={id} value={config.allowed_paths} placeholder={folderExample[manager]} addLabel={t("Add a folder")} onChange={(allowed_paths) => conf({ allowed_paths })} />}
             </Field>
-            <Field label={t("Services an Operator may start and stop")} hint={t("Exact names.")}>
+            {!device && <Field label={t("Services an Operator may start and stop")} hint={t("Exact names.")}>
               {(id) => <ListEditor id={id} value={config.allowed_services} placeholder={win ? "Spooler" : "nginx"} addLabel={t("Add a service")} onChange={(allowed_services) => conf({ allowed_services })} />}
-            </Field>
+            </Field>}
             {win && (
               <>
                 <Field label={t("Applications an Operator may start and update")} hint={t("Full paths of programs, or WinGet package ids.")}>
@@ -316,6 +331,14 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
             )}
           </Section>
 
+          {manager === "synology" && (
+            <Section title={t("What this NAS may be used for")}>
+              <Row label={t("Functions without a public guide")} hint={t("Containers, backups, Drive, Photos, certificates and network settings. Synology does not document them, so an update of DSM can change them.")}>{(id) => <Switch id={id} checked={config.experimental} onCheckedChange={(experimental) => conf({ experimental })} />}</Row>
+              <Row label={t("Pictures of cameras and photos for AI apps")} hint={t("When off, AI apps get no picture from Surveillance Station or Photos, whatever their permissions are.")}>{(id) => <Switch id={id} checked={config.media} onCheckedChange={(media) => conf({ media })} />}</Row>
+              <Row label={t("Containers with full rights")} hint={t("Allows Compose files that ask for privileged mode, the network of the NAS or its system folders. Such a container can take over the NAS.")}>{(id) => <Switch id={id} checked={config.privileged_containers} onCheckedChange={(privileged_containers) => conf({ privileged_containers })} />}</Row>
+              <Field label={t("Look for new functions every (hours)")}>{(id) => <Input id={id} type="number" min={1} max={720} placeholder={String(defaults.capability_hours ?? 24)} value={config.capability_hours ?? ""} onChange={(e) => conf({ capability_hours: e.target.value === "" ? null : e.target.valueAsNumber })} />}</Field>
+            </Section>
+          )}
           <details className="group" open={!!target || undefined}>
             <summary className="cursor-pointer text-sm font-semibold">{t("Advanced settings")}</summary>
             <div className="mt-4 space-y-4">
@@ -323,7 +346,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
               <div className="grid gap-4 sm:grid-cols-2">
                 {!f.local && num(t("Connection timeout (seconds)"), "connect_timeout_secs", 1, 300)}
                 {num(t("Command timeout (seconds)"), "command_timeout_secs", 1, 3600)}
-                {!f.local && num(t("Keep-alive (seconds)"), "keepalive_secs", 0, 3600, t("0 turns it off."))}
+                {!f.local && !device && num(t("Keep-alive (seconds)"), "keepalive_secs", 0, 3600, t("0 turns it off."))}
                 {num(t("Disconnect when idle (minutes)"), "idle_minutes", 0, 10080, t("0 keeps the connection open."))}
                 {num(t("Operations at the same time"), "max_parallel", 1, 64)}
                 {win && (
@@ -342,7 +365,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
                     )}
                   </Field>
                 )}
-                {!win && (
+                {manager === "ssh" && (
                   <Field label={t("Administrator rights")} hint={config.elevation === "sudo_password" ? t("The stored password is sent to sudo on the server, never on a command line.") : undefined}>
                     {(id) => (
                       <Select
@@ -358,16 +381,17 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
                     )}
                   </Field>
                 )}
-                <Field label={t("Default working directory")}>{(id) => <Input id={id} value={config.default_dir} className="ltr font-mono text-[13px]" placeholder={win ? "C:\\Users\\Public" : "/home"} onChange={(e) => conf({ default_dir: e.target.value })} />}</Field>
+                {!device && <Field label={t("Default working directory")}>{(id) => <Input id={id} value={config.default_dir} className="ltr font-mono text-[13px]" placeholder={win ? "C:\\Users\\Public" : "/home"} onChange={(e) => conf({ default_dir: e.target.value })} />}</Field>}
               </div>
-              {!f.local && <Row label={t("Reconnect automatically")} hint={t("After a lost connection, with growing pauses. A command that may have run already is never repeated.")}>{(id) => <Switch id={id} checked={config.reconnect} onCheckedChange={(reconnect) => conf({ reconnect })} />}</Row>}
+              {!f.local && !device && <Row label={t("Reconnect automatically")} hint={t("After a lost connection, with growing pauses. A command that may have run already is never repeated.")}>{(id) => <Switch id={id} checked={config.reconnect} onCheckedChange={(reconnect) => conf({ reconnect })} />}</Row>}
               <Row label={t("Show CPU, memory and disk use")} hint={t("Asked only while somebody looks at the dashboard.")}>{(id) => <Switch id={id} checked={config.monitor} onCheckedChange={(monitor) => conf({ monitor })} />}</Row>
             </div>
           </details>
 
           <div aria-live="polite" className="space-y-3">
-            {asked && <HostKey fingerprint={asked.fingerprint} algorithm={asked.algorithm} changed={asked.changed} old={saved?.fingerprint} busy={!!busy} onTrust={trust} />}
+            {asked && <HostKey web={device} fingerprint={asked.fingerprint} algorithm={asked.algorithm} changed={asked.changed} old={saved?.fingerprint} busy={!!busy} onTrust={trust} />}
             {error && <Problem error={error} />}
+            {error?.code === "otp_required" && (saved ? <CodeEntry id={saved.id} onDone={() => void go("connect")} /> : <Notice>{t("Press Save and Connect. Then you can enter the code.")}</Notice>)}
             {found && (
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="flex items-center gap-2 text-sm font-medium">

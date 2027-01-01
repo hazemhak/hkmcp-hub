@@ -38,6 +38,10 @@ name = "mock-agent"
 path = "tests/support/mock_agent.rs"
 required-features = ["test-tools"]
 
+[[example]]
+name = "mock-nas"
+path = "tests/support/mock_nas.rs"
+
 [features]
 default = []
 # Builds the mock MCP server. Never shipped in releases.

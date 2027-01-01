@@ -9,22 +9,23 @@ import { Dialog, DialogContent, SheetContent } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { api, type Settings, useAction, useApi } from "@/lib/api";
 import { mark, useI18n } from "@/lib/i18n";
-import { categoryNames, type Credential, type Group, type Manager, noRule, type Preset, type Rule, type Target, useCatalog } from "@/lib/native";
+import { categoryNames, type Credential, type Group, type Manager, managerNames, noRule, type Service, type Preset, type Rule, type Target, useCatalog, web } from "@/lib/native";
 import { cn } from "@/lib/utils";
 import { DataTable } from "./data-table";
 import { RuleEditor } from "./rule-editor";
 import { ProfileBadge } from "./shared";
+import { ToolModes } from "./modes";
 
 type State = { settings: Settings; defaults: Settings };
 
-/** Changes to the managers' settings, kept here until they are saved. */
-function useNative() {
+/** Changes to a part of the settings, kept here until they are saved. */
+export function useSettings(part: "native" | "tools" | "computer") {
   const { t } = useI18n();
   const q = useApi<State>("/settings");
   const { run, busy } = useAction();
   const [draft, setDraft] = useState<Record<string, any>>({});
-  const v = { ...q.data?.settings.native, ...draft };
-  const dirty = Object.entries(draft).some(([k, x]) => JSON.stringify(x) !== JSON.stringify(q.data?.settings.native[k]));
+  const v = { ...q.data?.settings[part], ...draft };
+  const dirty = Object.entries(draft).some(([k, x]) => JSON.stringify(x) !== JSON.stringify(q.data?.settings[part]?.[k]));
   useEffect(() => {
     if (!dirty) return;
     const stop = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -35,14 +36,15 @@ function useNative() {
     const ok = await run(async () => {
       // The rest comes fresh from the hub, so an old page cannot undo somebody else's change.
       const now = await api<State>("GET", "/settings");
-      await api("PUT", "/settings", { settings: { ...now.settings, native: { ...now.settings.native, ...draft } } });
+      await api("PUT", "/settings", { settings: { ...now.settings, [part]: { ...now.settings[part], ...draft } } });
       return true;
     }, t("Saved and in use"));
     if (ok) setDraft({});
   };
-  return { q, v, set: (p: object) => setDraft({ ...draft, ...p }), dirty, busy, save, undo: () => setDraft({}), defaults: q.data?.defaults.native ?? {} };
+  return { q, v, set: (p: object) => setDraft({ ...draft, ...p }), dirty, busy, save, undo: () => setDraft({}), defaults: q.data?.defaults[part] ?? {} };
 }
-function SaveBar({ s, keys }: { s: ReturnType<typeof useNative>; keys: string[] }) {
+const useNative = () => useSettings("native");
+export function SaveBar({ s, keys }: { s: ReturnType<typeof useSettings>; keys: string[] }) {
   const { t } = useI18n();
   return (
     <div className={cn("sticky bottom-0 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3", s.dirty && "shadow-lg")}>
@@ -82,7 +84,7 @@ function Limits() {
       {() => (
         <div className="max-w-3xl space-y-4">
           <Card className="space-y-4 p-4">
-            <Notice>{t("These values count for both managers. A server or computer can have its own.")}</Notice>
+            <Notice>{t("These values count for all native services. A device can have its own.")}</Notice>
             <div className="grid gap-4 sm:grid-cols-2">
               {limits.map((l) => (
                 <Field key={l.key} label={t(l.label)} hint={l.hint && t(l.hint)}>
@@ -98,41 +100,20 @@ function Limits() {
   );
 }
 
-const modes: [string, string, string][] = [
-  ["compact", mark("Compact Mode"), mark("A few grouped tools with an action to choose. Best for most AI apps, because a long list of tools costs them attention.")],
-  ["full", mark("Full Mode"), mark("One tool for every operation.")],
-  ["both", mark("Both"), mark("Grouped and single tools together. Only for special cases.")],
-];
+export const modeNames: Record<string, string> = { compact: mark("Compact Mode"), full: mark("Full Mode"), both: mark("Both"), custom: mark("Custom Mode") };
 
-function ToolSettings({ manager }: { manager: Manager }) {
+/** Turns whole kinds of operations off, for everyone. */
+function Kinds({ manager }: { manager: Service }) {
   const { t } = useI18n();
   const s = useNative();
   const catalog = useCatalog().data;
-  const off: string[] = s.v[`${manager}_categories_off`] ?? [];
+  const key = `${manager}_categories_off`;
+  const off: string[] = s.v[key] ?? [];
   const ops = catalog?.ops.filter((o) => o.manager === manager) ?? [];
   return (
     <Loaded query={s.q}>
       {() => (
-        <div className="max-w-3xl space-y-4">
-          <Card className="p-4">
-            <h2 className="text-sm font-semibold">{t("Which tools AI apps see")}</h2>
-            <p className="mt-0.5 mb-3 text-[13px] text-muted-foreground">{t("Permissions and approvals are the same in every mode. An app can have its own mode under Apps and keys.")}</p>
-            <div role="radiogroup" aria-label={t("Which tools AI apps see")} className="space-y-2">
-              {modes.map(([value, label, hint]) => {
-                const on = s.v[`${manager}_mode`] === value;
-                return (
-                  <button key={value} type="button" role="radio" aria-checked={on} onClick={() => s.set({ [`${manager}_mode`]: value })} className={cn("block w-full rounded-lg border p-3 text-start text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", on && "border-primary bg-accent")}>
-                    <span className="flex items-center gap-2 font-medium">
-                      {t(label)}
-                      {value === "compact" && catalog && <Badge>{t("{n} tools", { n: catalog.grouped[manager].length })}</Badge>}
-                      {value === "full" && catalog && <Badge>{t("{n} tools", { n: ops.length })}</Badge>}
-                    </span>
-                    <span className="text-[13px] text-muted-foreground">{t(hint)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </Card>
+        <>
           <Card className="p-4">
             <h2 className="text-sm font-semibold">{t("Kinds of operations")}</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">{t("What is off here is off for everyone, whatever the permissions say, and its tools disappear.")}</p>
@@ -140,18 +121,24 @@ function ToolSettings({ manager }: { manager: Manager }) {
               {catalog?.categories
                 .filter((c) => ops.some((o) => o.category === c))
                 .map((c) => (
-                  <Row key={c} label={t(categoryNames[c]!)} hint={t("{n} operations", { n: ops.filter((o) => o.category === c).length })}>
-                    {(id) => <Switch id={id} checked={!off.includes(c)} onCheckedChange={(on) => s.set({ [`${manager}_categories_off`]: on ? off.filter((x) => x !== c) : [...off, c] })} />}
+                  <Row key={c} label={t(categoryNames[c] ?? c)} hint={t("{n} operations", { n: ops.filter((o) => o.category === c).length })}>
+                    {(id) => <Switch id={id} checked={!off.includes(c)} onCheckedChange={(on) => s.set({ [key]: on ? off.filter((x) => x !== c) : [...off, c] })} />}
                   </Row>
                 ))}
             </div>
           </Card>
-          <SaveBar s={s} keys={[`${manager}_mode`, `${manager}_categories_off`]} />
-        </div>
+          <SaveBar s={s} keys={[key]} />
+        </>
       )}
     </Loaded>
   );
 }
+const ToolSettings = ({ manager }: { manager: Manager }) => (
+  <div className="max-w-3xl space-y-4">
+    <ToolModes service={manager} />
+    <Kinds manager={manager} />
+  </div>
+);
 
 type Client = { id: string; name: string; kind: "key" | "app" | "playground" | "gone"; user: string; limited: boolean; mode: string; rule: Rule; targets: string[] | null };
 
@@ -170,7 +157,7 @@ function ClientDialog({ client: c, onClose }: { client: Client; onClose: () => v
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         title={t("Limits of {name}", { name: c.name })}
-        description={t("A limit only takes away. What a server allows stays the most this app can get. It counts for both managers.")}
+        description={t("A limit only takes away. What a server allows stays the most this app can get. It counts for all native services.")}
         footer={
           <>
             {c.limited && (
@@ -190,9 +177,9 @@ function ClientDialog({ client: c, onClose }: { client: Client; onClose: () => v
         <div className="space-y-5">
           {c.kind === "app" && <Notice>{t("Apps are recognised by the name they give themselves. For a limit that nobody can get around, give the app its own API key and limit that.")}</Notice>}
           <Field label={t("Tools it sees")}>
-            {(id) => <Select id={id} value={mode} onChange={setMode} options={[{ value: "", label: t("As set for the manager") }, ...modes.map(([value, label]) => ({ value, label: t(label) }))]} />}
+            {(id) => <Select id={id} value={mode} onChange={setMode} options={[{ value: "", label: t("As set for the manager") }, ...["compact", "full", "both"].map((value) => ({ value, label: t(modeNames[value]!) }))]} />}
           </Field>
-          <Row label={t("Only chosen servers and computers")}>{(id) => <Switch id={id} checked={only !== null} onCheckedChange={(on) => setOnly(on ? [] : null)} />}</Row>
+          <Row label={t("Only chosen devices")}>{(id) => <Switch id={id} checked={only !== null} onCheckedChange={(on) => setOnly(on ? [] : null)} />}</Row>
           {only !== null && (
             <ul className="max-h-60 divide-y overflow-y-auto rounded-lg border">
               {targets.map((x) => (
@@ -202,7 +189,7 @@ function ClientDialog({ client: c, onClose }: { client: Client; onClose: () => v
                     <span className="flex-1" dir="auto">
                       {x.name}
                     </span>
-                    <span className="text-xs text-muted-foreground">{x.manager === "ssh" ? "SSH" : "Windows"}</span>
+                    <span className="text-xs text-muted-foreground">{t(managerNames[x.manager])}</span>
                   </label>
                 </li>
               ))}
@@ -226,7 +213,7 @@ function Clients() {
   const kinds = { key: t("API key"), app: t("App"), playground: t("Playground"), gone: t("No longer there") };
   return (
     <Card>
-      <CardHeader title={t("Apps and keys")} hint={t("Choose what each app may do with your servers and computers. Without a limit, the permissions of each server decide.")} className="pb-3" />
+      <CardHeader title={t("Apps and keys")} hint={t("Choose what each app may do with your devices. Without a limit, the permissions of each device decide. MCP access of a device has to be on in any case.")} className="pb-3" />
       <Loaded query={q}>
         {(all) => (
           <DataTable
@@ -238,7 +225,7 @@ function Clients() {
               { key: "name", label: t("Name"), sort: (c) => c.name, cell: (c) => <span className="font-medium" dir="auto">{c.name}</span> },
               { key: "kind", label: t("Kind"), sort: (c) => c.kind, cell: (c) => kinds[c.kind] },
               { key: "user", label: t("User"), sort: (c) => c.user, cell: (c) => c.user || "–" },
-              { key: "mode", label: t("Tools"), sort: (c) => c.mode, cell: (c) => (c.mode ? t(modes.find((m) => m[0] === c.mode)![1]) : t("As set for the manager")) },
+              { key: "mode", label: t("Tools"), sort: (c) => c.mode, cell: (c) => (c.mode ? t(modeNames[c.mode] ?? c.mode) : t("As set for the manager")) },
               { key: "rule", label: t("Permissions"), cell: (c) => (c.rule.profile ? <ProfileBadge profile={c.rule.profile} /> : c.rule.deny.length || c.targets ? <Badge tone="accent">{t("Limited")}</Badge> : t("No extra limit")) },
               {
                 key: "do",
@@ -348,7 +335,7 @@ function Credentials() {
   const remove = useRemove();
   return (
     <Card>
-      <CardHeader title={t("Credentials")} hint={t("Passwords and keys for both managers. They never reach AI apps, logs or exported settings.")} className="pb-3">
+      <CardHeader title={t("Credentials")} hint={t("Passwords and keys for all native services. They never reach AI apps, logs or exported settings.")} className="pb-3">
         <Button size="sm" onClick={() => setOpen("new")}>
           <Plus /> {t("Store a credential")}
         </Button>
@@ -556,7 +543,7 @@ export function NativeSettings({ manager, section, onSection }: { manager: Manag
     ["clients", t("Apps and keys"), <Clients />],
     ["credentials", t("Credentials"), <Credentials />],
     ["groups", t("Groups"), <Groups manager={manager} />],
-    ["presets", t("Prepared commands"), <Presets manager={manager} />],
+    ...(web(manager) ? [] : ([["presets", t("Prepared commands"), <Presets manager={manager} />]] as [string, string, ReactNode][])),
   ];
   const now = all.find((x) => x[0] === section) ?? all[0]!;
   return (

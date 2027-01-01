@@ -280,6 +280,10 @@ async fn members(c: &Client, project: &str) -> Result<Vec<Value>, Fail> {
 
 async fn deploy(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>, new: bool) -> Result<Value, Fail> {
     let content = text(a, "compose").to_string();
+    if content.contains("[redacted]") {
+        // The file was read here before, where secrets are taken out. Saving it would destroy them on the NAS.
+        return Err(Fail::invalid("The compose file still has [redacted] in place of a secret. Write the real value, or a variable that the .env file of the project sets"));
+    }
     let t = ctx.h.target.load_full();
     let (name, home, id) = if new {
         let name = text(a, "name").to_string();

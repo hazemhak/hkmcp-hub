@@ -1,6 +1,6 @@
 import {
-  Activity, AppWindow, Archive, Blocks, Cable, ChartNoAxesCombined, ChevronDown, CircleArrowUp, Cloud, FlaskConical, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, Moon, MousePointerClick, Network, PanelLeft,
-  Route as RouteIcon, ScrollText, Search, ServerCog, Settings, SquareTerminal, Store, Sun, SunMoon, UserRound, Users, Wrench,
+  Activity, AppWindow, Archive, Blocks, Cable, ChartNoAxesCombined, ChevronDown, CircleArrowUp, Cloud, FlaskConical, HardDrive, KeyRound, Languages, LayoutDashboard, LibraryBig, LogOut, type LucideIcon, Menu as MenuIcon, Monitor, MonitorSmartphone, Moon, MousePointerClick, Network, PanelLeft,
+  Route as RouteIcon, ScrollText, Search, Server, ServerCog, Settings, SquareTerminal, Store, Sun, SunMoon, UserRound, Users, Waypoints, Wrench,
 } from "lucide-react";
 import { Dialog as D } from "radix-ui";
 import { Suspense, useEffect, useState } from "react";
@@ -45,6 +45,9 @@ export const pages: { title: string | null; folds?: boolean; items: Item[] }[] =
       { to: "/ssh", label: mark("SSH Manager"), icon: SquareTerminal },
       { to: "/windows", label: mark("Windows Manager"), icon: AppWindow },
       { to: "/computers", label: mark("Computer Use Manager"), icon: MousePointerClick },
+      { to: "/esxi", label: "VMware ESXi", icon: Server },
+      { to: "/synology", label: "Synology NAS", icon: HardDrive },
+      { to: "/infrastructure", label: mark("Infrastructure"), icon: Waypoints },
     ],
   },
   {
@@ -57,6 +60,7 @@ export const pages: { title: string | null; folds?: boolean; items: Item[] }[] =
   {
     title: mark("Access"),
     items: [
+      { to: "/devices", label: mark("Device Access"), icon: MonitorSmartphone },
       { to: "/endpoints", label: mark("Groups and Endpoints"), icon: RouteIcon },
       { to: "/keys", label: mark("API Keys"), icon: KeyRound },
       { to: "/users", label: mark("Users and Permissions"), icon: Users, role: "operator" },
@@ -85,7 +89,7 @@ function Nav({ narrow, onPick }: { narrow?: boolean; onPick?: () => void }) {
   const { can } = useSession();
   const updates = useApi<any[]>("/updates").data?.length ?? 0;
   const waiting = useApi<Approval[]>(can("operator") ? "/native/approvals?pending=true" : null).data ?? [];
-  const counts: Record<string, number> = { "/updates": updates, "/ssh": waiting.filter((a) => a.manager === "ssh").length, "/windows": waiting.filter((a) => a.manager === "windows").length, "/computers": waiting.filter((a) => a.manager === "computer").length };
+  const counts: Record<string, number> = { "/updates": updates, "/ssh": waiting.filter((a) => a.manager === "ssh").length, "/windows": waiting.filter((a) => a.manager === "windows").length, "/computers": waiting.filter((a) => a.manager === "computer").length, ...Object.fromEntries((["esxi", "synology", "infrastructure"] as const).map((m) => [`/${m}`, waiting.filter((a) => a.manager === m).length])) };
   const at = useLocation().pathname;
   const [folded, setFolded] = useState(() => stored("folded") === "yes");
   const fold = () => {

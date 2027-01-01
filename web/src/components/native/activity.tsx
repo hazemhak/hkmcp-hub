@@ -12,7 +12,7 @@ import { dateTime, ms } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import type { Entry, Owner } from "@/lib/native";
 import { CodeBlock } from "@/components/common";
-import { Facts, FromServer, TargetLink } from "./shared";
+import { Facts, FromServer, TargetLink, ownerWord } from "./shared";
 
 export function ResultBadge({ entry: e }: { entry: Entry }) {
   const { t } = useI18n();
@@ -21,7 +21,7 @@ export function ResultBadge({ entry: e }: { entry: Entry }) {
 /** The parameters on one line, without the server's id. A switch shows its name when it is on. */
 function brief(params: string) {
   try {
-    const shown = Object.entries(JSON.parse(params)).filter(([k, v]) => !/^(server|computer)_ids?$/.test(k) && v !== false);
+    const shown = Object.entries(JSON.parse(params)).filter(([k, v]) => !/^(server|computer|device)_ids?$/.test(k) && v !== false);
     return shown
       .sort((a, b) => Number(a[1] === true) - Number(b[1] === true))
       .map(([k, v]) => (v === true ? k : typeof v === "string" ? v : JSON.stringify(v)))
@@ -40,7 +40,7 @@ export function EntryRows({ entries, manager, noTarget }: { entries: Entry[]; ma
         <thead>
           <tr>
             <Th>{t("Time")}</Th>
-            {!noTarget && <Th>{manager === "ssh" ? t("Server") : t("Computer")}</Th>}
+            {!noTarget && <Th>{t(ownerWord(manager))}</Th>}
             <Th>{t("Operation")}</Th>
             <Th className="max-md:hidden">{t("App and user")}</Th>
             <Th className="max-md:hidden">{t("Duration")}</Th>

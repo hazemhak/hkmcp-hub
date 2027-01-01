@@ -116,6 +116,10 @@ struct Which {
     manager: Option<Manager>,
 }
 
+fn of_computers(compact: bool) -> Vec<String> {
+    use crate::{computer::tools, native::Mode};
+    tools::all().iter().map(|t| t.name.to_string()).filter(|n| tools::shown(n, Mode::Compact, &Default::default()) == compact).collect()
+}
 async fn catalog(c: Ctx) -> Json<Value> {
     let ops: Vec<Value> = OPS
         .iter()
@@ -132,7 +136,10 @@ async fn catalog(c: Ctx) -> Json<Value> {
         "ops": ops, "categories": Category::ALL, "local": cfg!(windows), "hub_os": std::env::consts::OS,
         "refresh_secs": s.native.refresh_secs, "max_transfer_mb": s.native.max_transfer_mb,
         "enabled": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(n.on(*m)))).collect::<Map<_, _>>(),
-        "grouped": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(ops::compact(*m, |_| true).iter().map(|t| t.name.to_string()).collect::<Vec<_>>()))).collect::<Map<_, _>>(),
+        "grouped": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(ops::compact(*m, |_| true).iter().map(|t| t.name.to_string()).collect::<Vec<_>>())))
+            .chain([("computer".to_string(), json!(of_computers(true)))]).collect::<Map<_, _>>(),
+        "single": Manager::ALL.iter().map(|m| (m.as_str().to_string(), json!(OPS.iter().filter(|o| o.manager == *m).map(|o| o.name).collect::<Vec<_>>())))
+            .chain([("computer".to_string(), json!(of_computers(false)))]).collect::<Map<_, _>>(),
     }))
 }
 
