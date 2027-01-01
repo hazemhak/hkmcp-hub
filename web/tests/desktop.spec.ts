@@ -16,6 +16,10 @@ async function add(page: Page, hub: Hub, name: string) {
   await page.goto(`${hub.url}/windows/${id}?tab=desktop`);
   return id as string;
 }
+// Other files use the same hub and count its devices.
+test.afterEach(async ({ page }) => {
+  for (const x of await call(page, "GET", "/native/targets")) if (["Desk", "Pocket"].includes(x.name)) await call(page, "DELETE", `/native/targets/${x.id}`);
+});
 const colour = (screen: Locator, x: number, y: number) => screen.evaluate((c, [x, y]) => [...(c as HTMLCanvasElement).getContext("2d")!.getImageData(x!, y!, 1, 1).data].slice(0, 3), [x, y]);
 const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]!) < 12);
 
