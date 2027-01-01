@@ -1,4 +1,4 @@
-//! Cameras, Synology Drive, Synology Photos and Download Station.
+//! Cameras, Synology Drive and Download Station.
 use super::{
     super::{Ctx, Fail, page, text},
     Client, files, list, num, pick,
@@ -251,92 +251,6 @@ async fn drive(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) -> R
     })
 }
 
-// ---- photos ----
-
-fn shared_space(a: &Map<String, Value>) -> bool {
-    text(a, "space") == "shared"
-}
-/// Photos are kept in two places, and a limited caller needs the one it asks about.
-fn photos_allowed(ctx: &Ctx<'_>, shared: bool) -> Result<(), Fail> {
-    let at = if shared { "/photo" } else { "/home/Photos" };
-    match files::roots(ctx) {
-        Some(r) if !r.iter().any(|r| files::within(r, at)) => Err(files::outside(ctx, at)),
-        _ => Ok(()),
-    }
-}
-fn photo_view(p: &Value) -> Value {
-    json!({"photo_id": p["id"], "name": p["filename"], "type": p["type"], "size": num(&p["filesize"]), "taken_at": num(&p["time"]).map(|t| t * 1000), "resolution": p["additional"]["resolution"], "folder_id": p["folder_id"]})
-}
-async fn photos(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
-    let n = |k: &str, d: i64| a.get(k).and_then(Value::as_i64).unwrap_or(d);
-    let shared = shared_space(a);
-    photos_allowed(ctx, shared)?;
-    let (item, thumb, down) = if shared {
-        ("SYNO.FotoTeam.Browse.Item", "SYNO.FotoTeam.Thumbnail", "SYNO.FotoTeam.Download")
-    } else {
-        ("SYNO.Foto.Browse.Item", "SYNO.Foto.Thumbnail", "SYNO.Foto.Download")
-    };
-    let (offset, limit) = (n("offset", 0), n("limit", 50));
-    let range = [("offset", json!(offset)), ("limit", json!(limit))];
-    let show = |v: &Value| {
-        let l = list(v, "list");
-        json!({"photos": l.iter().map(photo_view).collect::<Vec<_>>(), "next_offset": (l.len() as i64 == limit).then_some(offset + limit)})
-    };
-    let one = |more: Value| async move {
-        let v = c.call(item, "get", 5, &[("id", json!([n("photo_id", 0)])), ("additional", more)]).await?;
-        list(&v, "list").first().cloned().ok_or_else(|| Fail::new("not_found", "There is no such photo."))
-    };
-    Ok(match op {
-        "photos_search" => {
-            let mut q = vec![("keyword", json!(text(a, "text"))), ("additional", json!(["resolution"]))];
-            q.extend(range);
-            show(&c.call(if shared { "SYNO.FotoTeam.Search.Search" } else { "SYNO.Foto.Search.Search" }, "list_item", 6, &q).await?)
-        }
-        "photos_list" => {
-            let mut q = vec![("additional", json!(["resolution"])), ("sort_by", json!("takentime")), ("sort_direction", json!("desc"))];
-            q.extend(range);
-            if let Some(i) = a.get("album_id") {
-                q.push(("album_id", i.clone()));
-            }
-            show(&c.call(item, "list", 5, &q).await?)
-        }
-        "photos_albums" => {
-            let v = c.call("SYNO.Foto.Browse.Album", "list", 3, &range).await?;
-            json!({"albums": list(&v, "list").iter().map(|x| json!({"album_id": x["id"], "name": x["name"], "photos": x["item_count"], "shared": x["shared"], "from": num(&x["start_time"]).map(|t| t * 1000), "until": num(&x["end_time"]).map(|t| t * 1000)})).collect::<Vec<_>>()})
-        }
-        "photos_metadata" => {
-            let p = one(json!(["resolution", "exif", "tag", "description", "gps", "address", "person", "rating"])).await?;
-            let mut v = photo_view(&p);
-            let m = &p["additional"];
-            v["camera"] = m["exif"].clone();
-            v["description"] = m["description"].clone();
-            v["tags"] = json!(list(m, "tag").iter().map(|t| t["name"].clone()).collect::<Vec<_>>());
-            v["people"] = json!(list(m, "person").iter().filter_map(|t| t["name"].as_str()).filter(|t| !t.is_empty()).collect::<Vec<_>>());
-            v["place"] = pick(&m["address"], &["country", "state", "city", "district", "landmark"]);
-            v["gps"] = m["gps"].clone();
-            v["rating"] = m["rating"].clone();
-            v
-        }
-        "photos_thumbnail" => {
-            let p = one(json!(["thumbnail"])).await?;
-            let key = p["additional"]["thumbnail"]["cache_key"].clone();
-            let unit = p["additional"]["thumbnail"]["unit_id"].clone();
-            let size = if text(a, "size").is_empty() { "m" } else { text(a, "size") };
-            let id = if unit.is_null() { p["id"].clone() } else { unit };
-            let (kind, data) = c.bytes(thumb, "get", 2, &[("id", id), ("cache_key", key), ("type", json!("unit")), ("size", json!(size))], 8 << 20).await?;
-            picture(&kind, &data, photo_view(&p))?
-        }
-        _ => {
-            let p = one(json!(["thumbnail"])).await?;
-            let unit = p["additional"]["thumbnail"]["unit_id"].clone();
-            let id = if unit.is_null() { p["id"].clone() } else { unit };
-            let (kind, data) =
-                c.bytes(down, "download", 2, &[("unit_id", json!([id])), ("cache_key", p["additional"]["thumbnail"]["cache_key"].clone())], 16 << 20).await?;
-            json!({"photo": photo_view(&p), "type": kind, "size": data.len(), "content_base64": STANDARD.encode(data)})
-        }
-    })
-}
-
 // ---- downloads ----
 
 const TASK: &str = "SYNO.DownloadStation.Task";
@@ -425,7 +339,6 @@ pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String
         | "motion_events"
         | "surveillance_storage" => Box::pin(surveillance(ctx, c, op, a)).await,
         _ if op.starts_with("drive_") => Box::pin(drive(ctx, c, op, a)).await,
-        _ if op.starts_with("photos_") => Box::pin(photos(ctx, c, op, a)).await,
         _ if op.starts_with("download_") => Box::pin(downloads(ctx, c, op, a)).await,
         _ => return None,
     })

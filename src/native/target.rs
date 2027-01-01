@@ -59,7 +59,7 @@ pub struct TargetConfig {
     pub screens: bool,
     /// NAS: also use functions of DSM without a public guide from Synology.
     pub experimental: bool,
-    /// NAS: AI apps may see camera pictures, recordings and photos.
+    /// NAS: AI apps may see camera pictures and recordings.
     pub media: bool,
     /// NAS: containers may get rights over the whole device.
     pub privileged_containers: bool,

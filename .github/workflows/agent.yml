@@ -13,6 +13,10 @@ on:
       only:
         description: Test only on this virtual computer (10 or 11)
         type: string
+      quick:
+        description: With "only", test nothing but signing in after a restart
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       sign:
@@ -22,7 +26,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: agent-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: agent-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ inputs.only }}
   cancel-in-progress: true
 jobs:
   build:
@@ -111,7 +115,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip freerdp2-x11 xvfb xauth
           sudo chmod 666 /dev/kvm
-          agent/virtual/run.sh ${{ matrix.windows }} files
+          QUICK=${{ inputs.quick && 1 || '' }} agent/virtual/run.sh ${{ matrix.windows }} files
   desktop:
     needs: package
     if: ${{ !inputs.only }}
@@ -161,7 +165,7 @@ jobs:
           $env:HKCUA_EXE = "$PWD\tests-out\HKCUA.exe"
           $env:HKCUA_LAB = "$PWD\tests-out\lab.exe"
           $env:HKCUA_PICTURES = "$PWD\pictures"
-          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock
+          & tests-out/agent-test.exe --ignored --test-threads 1 --nocapture --skip remote_unlock --skip sign_in_before_anybody
           $tests = $LASTEXITCODE
           # Last, because it locks the desktop and changes the password. This machine is thrown away.
           $env:HKCUA_PASSWORD = 'Aa1-' + [guid]::NewGuid()

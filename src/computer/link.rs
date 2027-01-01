@@ -267,6 +267,8 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
     let info = tidy(info);
     let (c, token) = match proof {
         Proof::Known(c) => (c, None),
+        // The service gets its token at the computer, from an agent that was paired.
+        Proof::Pair(_) if info.service => return,
         Proof::Pair(code) => match all.pair(&code, &info).await {
             Ok(Some((c, t))) => (c, Some(t)),
             Ok(None) => {
@@ -284,8 +286,11 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
         let _ = s.send(close(4002, "This agent does not fit the version of the hub. Download the agent from the hub's dashboard again.")).await;
         return;
     }
-    let r =
-        sqlx::query("UPDATE computers SET info=?,last_seen_at=? WHERE id=?").bind(json!(info).to_string()).bind(now_ms()).bind(&c.id).execute(&all.db).await;
+    let service = info.service;
+    // Both may be connected at the same time. What the computer is like, only the agent knows.
+    let links = if service { &all.services } else { &all.links };
+    let kept = if service { None } else { Some(json!(info).to_string()) };
+    let r = sqlx::query("UPDATE computers SET info=coalesce(?,info),last_seen_at=? WHERE id=?").bind(kept).bind(now_ms()).bind(&c.id).execute(&all.db).await;
     if let Err(e) = r {
         tracing::error!(target: "computers", "{e}");
     }
@@ -313,8 +318,9 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
         policy: c.rules.policy(),
         newer,
         unlock_key: Some(super::unlock::public_key(&all.native.key, &c.id)),
+        sign_in: true,
     });
-    if let Some(old) = all.links.insert(c.id.clone(), l.clone()) {
+    if let Some(old) = links.insert(c.id.clone(), l.clone()) {
         // The agent came back before the hub saw that its old connection was gone.
         old.closed.cancel();
     }
@@ -323,7 +329,7 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
         Ok(Some(now)) if now.enabled && !now.revoked => l.send(ToAgent::Policy { policy: now.rules.policy() }),
         _ => l.closed.cancel(),
     }
-    tracing::info!(target: "computers", "{} is connected from {}", c.name, l.ip);
+    tracing::info!(target: "computers", "{}{} is connected from {}", c.name, if service { " (its service)" } else { "" }, l.ip);
     all.changed();
 
     let (mut sink, mut stream) = s.split();
@@ -395,7 +401,8 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
                     all.changed();
                 }
             }
-            ToHub::Info { info } | ToHub::Hello { info } => {
+            // It stays what it was when it came.
+            ToHub::Info { info } | ToHub::Hello { info } if info.service == service => {
                 l.info.store(Arc::new(tidy(info)));
                 all.changed();
             }
@@ -418,14 +425,14 @@ pub async fn serve(all: Arc<Computers>, mut s: WebSocket, proof: Proof, ip: Stri
                 let failed = op.ends_with("_failed").then_some(text.as_str());
                 all.note(&c, &who, &op, &json!({"note": text}), Duration::ZERO, "", failed).await;
             }
-            ToHub::Unknown => {}
+            ToHub::Info { .. } | ToHub::Hello { .. } | ToHub::Unknown => {}
         }
     }
     l.closed.cancel();
     // Everybody who still waits gets their answer from `closed`.
-    all.links.remove_if(&c.id, |_, x| Arc::ptr_eq(x, &l));
+    links.remove_if(&c.id, |_, x| Arc::ptr_eq(x, &l));
     let _ = sqlx::query("UPDATE computers SET last_seen_at=? WHERE id=?").bind(now_ms()).bind(&c.id).execute(&all.db).await;
-    tracing::info!(target: "computers", "{} is not connected any more", c.name);
+    tracing::info!(target: "computers", "{}{} is not connected any more", c.name, if service { " (its service)" } else { "" });
     all.changed();
     let _ = writer.await;
 }
@@ -437,6 +444,10 @@ fn close(code: u16, why: &str) -> Message {
 fn tidy(mut i: Info) -> Info {
     for s in [&mut i.name, &mut i.agent_version, &mut i.os, &mut i.arch, &mut i.user] {
         *s = s.chars().filter(|c| !c.is_control()).take(100).collect();
+    }
+    i.accounts.truncate(50);
+    for s in i.accounts.iter_mut().flat_map(|a| [&mut a.id, &mut a.name]) {
+        *s = s.chars().filter(|c| !c.is_control()).take(200).collect();
     }
     i.monitors.truncate(16);
     i.features.truncate(100);

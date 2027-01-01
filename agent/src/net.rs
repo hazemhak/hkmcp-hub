@@ -1,7 +1,7 @@
 //! The connection to the hub: one outgoing WebSocket, that comes back by itself.
 use crate::{
     config::{Config, hex},
-    exec, input, live,
+    exec, input, live, service,
     shared::{Job, SHARED, for_chat},
     sys, uia, unlock, update, win,
 };
@@ -22,9 +22,9 @@ use tokio_tungstenite::{
     tungstenite::{Error, Message, client::IntoClientRequest, protocol::WebSocketConfig},
 };
 
-trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
+pub trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
-type Socket = WebSocketStream<Box<dyn Stream>>;
+pub type Socket = WebSocketStream<Box<dyn Stream>>;
 
 /// Why there is no connection.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,6 +66,8 @@ pub enum Wish {
     /// Try again now, or notice that the settings changed.
     Again,
 }
+/// The hub knows the service that signs people in.
+pub static SIGN_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static WISHES: OnceLock<channel::UnboundedSender<Wish>> = OnceLock::new();
 pub fn wish(w: Wish) {
     if let Some(s) = WISHES.get() {
@@ -99,7 +101,7 @@ fn parts(hub: &str) -> Result<(bool, String, u16, String), Trouble> {
     Ok((tls, host, u.port_u16().unwrap_or(if tls { 443 } else { 80 }), u.path().trim_end_matches('/').to_string()))
 }
 
-fn network(e: impl std::fmt::Display) -> Trouble {
+pub fn network(e: impl std::fmt::Display) -> Trouble {
     Trouble::Network(format!("{} {e}", crate::ui::t("The hub cannot be reached.", "لا يمكن الوصول إلى الخادم.")))
 }
 async fn tcp(host: &str, port: u16) -> Result<TcpStream, Trouble> {
@@ -138,7 +140,7 @@ fn plain(p: &str) -> String {
     p.chars().filter(char::is_ascii_hexdigit).collect::<String>().to_lowercase()
 }
 
-async fn connect(hub: &str, pin: &str, auth: &str) -> Result<Socket, Trouble> {
+pub async fn connect(hub: &str, pin: &str, auth: &str) -> Result<Socket, Trouble> {
     let (tls, host, port, path) = parts(hub)?;
     let stream: Box<dyn Stream> = if tls { secure(&host, port, pin).await? } else { Box::new(tcp(&host, port).await?) };
     let mut r = format!("{}://{host}:{port}{path}{SOCKET_PATH}", if tls { "wss" } else { "ws" }).into_client_request().map_err(network)?;
@@ -210,6 +212,9 @@ async fn talk(
                 if heard.elapsed() > Duration::from_secs(35) {
                     break Err(network(crate::ui::t("It stopped answering.", "توقف عن الإجابة.")));
                 }
+                if service::resting() {
+                    break Ok(None);
+                }
                 if SHARED.online.load(SeqCst) {
                     SHARED.tell(ToHub::Status { status: SHARED.status() });
                     if !SHARED.busy() && !SHARED.watched.load(SeqCst) {
@@ -243,7 +248,8 @@ async fn talk(
             Err(_) => continue,
         };
         match m {
-            ToAgent::Welcome { computer_id, token, name, policy, newer, unlock_key } => {
+            ToAgent::Welcome { computer_id, token, name, policy, newer, unlock_key, sign_in } => {
+                SIGN_IN.store(sign_in, SeqCst);
                 let key = unlock_key.unwrap_or_default();
                 let old = SHARED.config.load_full();
                 if token.is_some() || old.unlock_key != key || old.computer != computer_id {
@@ -336,7 +342,8 @@ async fn talk(
                     .into(),
                 ));
             }
-            ToAgent::Unknown => {}
+            // Only the service signs people in.
+            ToAgent::SignIn { .. } | ToAgent::Unknown => {}
         }
     };
     SHARED.online.store(false, SeqCst);
@@ -495,6 +502,7 @@ pub fn start() {
     named("work").spawn(move || worker(&jobs_in)).expect("a thread");
     named("look").spawn(move || looker(&look_in)).expect("a thread");
     named("live").spawn(move || live::run(&live_in)).expect("a thread");
+    service::follow();
     let (tx, wishes) = channel::unbounded_channel();
     let _ = WISHES.set(tx);
     named("hub")
@@ -543,6 +551,15 @@ async fn keep(work: Work, mut wishes: channel::UnboundedReceiver<Wish>) {
             }
             continue;
         };
+        if service::resting() {
+            say(crate::ui::t("Another account of this computer is in use now.", "حساب آخر على هذا الكمبيوتر قيد الاستخدام الآن."));
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_secs(1)) => {}
+                w = wishes.recv() => next = w.filter(|w| matches!(w, Wish::Pair(_))),
+            }
+            wait = Duration::from_secs(1);
+            continue;
+        }
         let started = Instant::now();
         let r = match connect(&c.hub, &c.fingerprint, &format!("Bearer {token}")).await {
             Ok(ws) => talk(ws, &work, &c.hub, &c.fingerprint, &mut wishes, None).await,

@@ -1,7 +1,7 @@
 # HK Computer Use Agent: state of the work
 
 For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md), the rules for code are in
-[AGENTS.md](AGENTS.md). Last update: 2027-01-01, version 0.14.1, not released.
+[AGENTS.md](AGENTS.md). Last update: 2027-01-01, version 0.16.0, not released.
 
 ## Phases
 
@@ -26,6 +26,10 @@ For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER
 - Remote unlock: `agent/unlock` is the credential provider, a DLL that the agent's program contains (`HKCUA_UNLOCK_DLL` at build time; without it the
   agent says that it cannot unlock). `agent/src/unlock.rs` sets it up with administrator rights and carries messages between it and the hub.
   `src/computer/unlock.rs` checks who may, and signs. `protocol/src/unlock.rs` has what is signed.
+- Sign-in from the hub: `agent/src/service.rs`. The same program runs as a Windows service and connects with the same token as a second link, marked
+  `Info.service`; the hub keeps it in `Computers::services`, beside `links`. It asks the add-on in the sign-in screen of the computer's own screen for
+  one account, and starts the agent there with a `Handover` in its environment. Only the agent of the session in front stays connected
+  (`Front` in `HKLM\SOFTWARE\HKCUA\Service`). `src/computer/unlock.rs` has the hub's side.
 - Chat: `brain.rs` keeps the settings (`ai.json`, secrets sealed by Windows) and runs the conversation. Its tools put jobs in the same queue as the
   hub's, marked `Job.chat`, so one waits for the other. `ai.rs` speaks to the providers, `account.rs` signs in with ChatGPT, `chat.rs` has the
   two windows, `voice.rs` the microphone and voices, `ears.rs` finds where speech starts and ends. `ai`, `account` and `ears` also build and test on Linux.

@@ -22,6 +22,8 @@ cp "$here/autounattend.xml" cd/
 if [ "$1" = 10 ]; then sed -i '/<!-- This machine has no/,/<\/RunSynchronous>/d' cd/autounattend.xml; fi
 genisoimage -quiet -J -r -o answers.iso cd
 cp "$here/guest.ps1" web/
+# Only the test after the restart, while somebody works on that.
+[ -z "${QUICK:-}" ] || echo yes >web/quick.txt
 cp "$here/../installer/test-install.ps1" "$files/"
 (cd "$files" && zip -qr "$work/web/files.zip" agent-dist tests-out test-install.ps1)
 wait $iso
@@ -84,7 +86,7 @@ hands() {
 }
 hands &
 hands=$!
-while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start)) -lt "${LIMIT:-3000}" ]; do
+while [ ! -e web/done.txt ] && kill -0 $vm 2>/dev/null && [ $((SECONDS - start)) -lt "${LIMIT:-3600}" ]; do
   sleep 10
   now="$(grep -oE '"(GET|PUT) [^ ]*' server.log | tr -d '"' | tail -1 || true)"
   if [ "$now" != "$said" ]; then said="$now"; echo "$((SECONDS - start)) s: $now"; fi
@@ -110,10 +112,10 @@ if [ ! -e web/done.txt ]; then
   echo "What the machine said over its serial port:"
   tr -d '\r' <serial.txt | tail -c 6000 || true
 fi
-for f in setup tests unlock; do
+for f in setup tests unlock signin; do
   if [ -e web/$f.txt ]; then cat web/$f.txt; elif [ -e web/so-far-$f.txt ]; then echo "$f, so far:"; cat web/so-far-$f.txt; fi
 done
 cat web/running.txt 2>/dev/null || true
 [ ! -e visits.txt ] || tail -n 40 visits.txt
-echo "Setup, tests and remote unlock ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
-[ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0 0" ]
+echo "Setup, tests, remote unlock and signing in after a restart ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
+[ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "$([ -z "${QUICK:-}" ] && echo "0 0 0 0" || echo "0 skipped skipped 0")" ]

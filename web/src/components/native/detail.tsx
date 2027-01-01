@@ -27,7 +27,7 @@ import { RowMenu, useActs, Work } from "./ops";
 import { PermissionsDialog } from "./permissions";
 import { Facts, FromServer, LinkBadge, Problem, ProfileBadge, words } from "./shared";
 import { Applications, Packages, WindowsUpdates } from "./software";
-import { Capabilities, type Feature, has, nasPower, SynologyBackup, SynologyCameras, SynologyContainers, SynologyDownloads, SynologyDrive, SynologyFiles, SynologyLogs, SynologyNetwork, SynologyOverview, SynologyPackages, SynologyPhotos, SynologyStorage, SynologyUsers } from "./synology";
+import { Capabilities, type Feature, has, nasPower, SynologyBackup, SynologyCameras, SynologyContainers, SynologyDownloads, SynologyDrive, SynologyFiles, SynologyLogs, SynologyNetwork, SynologyOverview, SynologyPackages, SynologyStorage, SynologyUsers } from "./synology";
 import { SystemInformation } from "./system";
 import { TargetEditor } from "./target-editor";
 import { TargetMenu, useTargetActions } from "./targets";
@@ -205,7 +205,6 @@ const tabs: Record<Manager, Tab[]> = {
     { key: "network", label: mark("Network"), show: (t) => <SynologyNetwork target={t} /> },
     { key: "cameras", label: "Surveillance", needs: "surveillance", show: (t) => <SynologyCameras target={t} /> },
     { key: "drive", label: "Synology Drive", operator: true, needs: "drive", show: (t) => <SynologyDrive target={t} /> },
-    { key: "photos", label: "Photos", operator: true, needs: "photos", show: (t) => <SynologyPhotos target={t} /> },
     { key: "downloads", label: "Download Station", needs: "downloads", show: (t) => <SynologyDownloads target={t} /> },
     { key: "logs", label: mark("Logs"), show: (t) => <SynologyLogs target={t} /> },
     { key: "functions", label: mark("Functions"), show: (t) => <Capabilities target={t} /> },

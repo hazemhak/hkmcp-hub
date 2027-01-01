@@ -98,6 +98,20 @@ What it costs:
   for a desktop that you used over Remote Desktop: unlocking shows it on the computer's own screen.
 - **An administrator of the computer can recover the password.** Windows has no place that is hidden from them.
 
+### Sign-in from the hub
+
+The same add-on, the same signatures and the same limits as [remote unlock](#remote-unlock), for the accounts that an administrator added at the computer.
+Off until then. What is different:
+
+- **A Windows service named HKCUA** runs as the system, from `C:\Program Files\HKCUA`, where only administrators can write. It opens one connection
+  to the hub and listens on no port. It does nothing but sign in, lock, start the agent in the account it signed in, and install signed updates. It is
+  there only while accounts are set up.
+- **Each signature is for one account.** The hub signs the computer, the account and a fresh random number together.
+- **The service has its own copy of the computer's token**, encrypted, readable only for Windows itself and administrators. Taking the computer's access away in the hub ends it
+  and deletes the stored passwords.
+- **Whoever controls the hub can use every account that you add**, also while nobody is there. Do not add an administrator's account when
+  an ordinary one is enough.
+
 ### Chat at the computer
 
 Nothing of it runs until somebody at the computer chooses an AI provider in the agent.

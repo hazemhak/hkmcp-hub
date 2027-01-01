@@ -179,6 +179,26 @@ pub struct Info {
     /// It was built with a signing key, so it can update itself.
     pub updates: bool,
     pub unlock: Unlock,
+    /// This is the service that runs before anybody signs in. It has no desktop, and can only sign people in.
+    pub service: bool,
+    /// For the service: the accounts that a person set up at the computer.
+    pub accounts: Vec<Account>,
+}
+
+/// An account of the computer that the hub may sign in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Account {
+    /// Windows' own id of the account (SID).
+    pub id: String,
+    /// `COMPUTER\\person`
+    pub name: String,
+    /// It is signed in, perhaps behind another one.
+    pub signed_in: bool,
+    /// Its desktop is the one that the agent uses now.
+    pub front: bool,
+    /// Windows refused the stored password. It was deleted, and has to be entered again.
+    pub refused: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,6 +340,9 @@ pub enum ToAgent {
         /// What the hub signs unlock requests for this computer with, as the public key in hex.
         #[serde(default)]
         unlock_key: Option<String>,
+        /// The hub knows the service that signs people in.
+        #[serde(default)]
+        sign_in: bool,
     },
     Policy {
         policy: Policy,
@@ -384,6 +407,11 @@ pub enum ToAgent {
     /// Asks the sign-in screen for a number to sign. The answer is a `Challenge`.
     Unlock {
         id: String,
+    },
+    /// The same for the service, and for one account. `account` is the id of an [`Account`].
+    SignIn {
+        id: String,
+        account: String,
     },
     /// The signature over that number. Now the sign-in screen signs the person in.
     UnlockProof {
@@ -488,7 +516,7 @@ mod tests {
             ToAgent::Execute { id: "a".into(), request: r, timeout_ms: 5, who: "x".into() },
             ToAgent::Hands { events: vec![Hand::Key { code: "KeyA".into(), down: true }, Hand::Move { x: 0.5, y: 0.25 }] },
             ToAgent::Update { version: "1".into(), signature: "s".into(), total: 3, offset: 0, data: vec![1, 2, 3] },
-            ToAgent::Welcome { computer_id: "c".into(), token: None, name: None, policy: Policy::default(), newer: None, unlock_key: None },
+            ToAgent::Welcome { computer_id: "c".into(), token: None, name: None, policy: Policy::default(), newer: None, unlock_key: None, sign_in: true },
         ] {
             assert_eq!(decode::<ToAgent>(&encode(&m)).unwrap(), m);
         }
@@ -507,6 +535,9 @@ mod tests {
         assert!(!Permissions { unlock: true, ..p }.and(p).unlock);
         assert_eq!(decode::<Info>(&encode(&json!({"name": "old"}))).unwrap().unlock, Unlock::Unsupported);
         assert_ne!(unlock::text("a", &[1; 32]), unlock::text("b", &[1; 32]));
+        // A yes for one account is none for another, and none for unlocking.
+        assert_ne!(unlock::text_for("a", "S-1", &[1; 32]), unlock::text_for("a", "S-2", &[1; 32]));
+        assert_ne!(unlock::text_for("a", "S-1", &[1; 32]), unlock::text("a", &[1; 32]));
     }
 
     #[test]

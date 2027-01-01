@@ -18,7 +18,7 @@ You manage it in a web dashboard, in English or Arabic.
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
 - **SSH Manager and Windows Manager.** Look after Linux servers, NAS, Raspberry Pi and Windows computers from the dashboard, and let AI apps help within limits you set. Every machine starts with *look, not touch*, and risky steps wait for your approval. For a Linux server you trust to an app completely, one switch gives it [full control](docs/MANAGERS.md#full-control-of-one-ssh-server). Nothing is installed on the other machines. [How to start](docs/MANAGERS.md)
 - **VMware ESXi.** Virtual machines, storage, networks and snapshots of standalone hosts, without vCenter. The screen of each machine opens in the dashboard, also on a phone. New Ubuntu, Debian, Rocky, AlmaLinux and Windows Server machines install themselves from one sentence. Whole machines are backed up to a NAS. [How to start](docs/ESXI.md)
-- **Synology NAS.** Storage and health, files, containers and Compose projects, backups, users, cameras, Drive, Photos and downloads. The hub asks each NAS what it can do. [How to start](docs/SYNOLOGY.md)
+- **Synology NAS.** Storage and health, files, containers and Compose projects, backups, users, cameras, Drive and downloads. The hub asks each NAS what it can do. [How to start](docs/SYNOLOGY.md)
 - **You decide which devices AI apps see.** Each server, computer, host and NAS has a switch *Allow MCP Access*, off at the start, and one page for all of them. [More](docs/MANAGERS.md#which-devices-ai-apps-may-use)
 - **Computer Use Manager.** AI apps see and use your Windows 10 and 11 computers: programs, mouse, keyboard, Chrome and Edge, a whole task in one call. You set the limits, watch live, take over, and stop everything with Ctrl+Alt+F12. A small program on the computer does the work. [How to start](docs/COMPUTER-USE.md)
 - **Terminals.** Full terminals on your Linux servers, in the browser and as many as you like, for programs such as mc, htop, vim and tmux. Each can keep running when you close the browser. [More](docs/SSH-MANAGER.md#terminal)
@@ -300,7 +300,7 @@ AI apps see the screen and use mouse and keyboard. It needs 64-bit Windows 11, o
 
 You can also [chat or talk with the agent](docs/COMPUTER-USE.md#chat-and-talk-without-a-hub) at the computer itself, even without the hub.
 
-Somebody has to be signed in. A locked screen can be unlocked from the hub when you [set that up](docs/COMPUTER-USE.md#remote-unlock). More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
+A locked screen can be unlocked from the hub, and accounts can be signed in, also after a restart, when you [set that up](docs/COMPUTER-USE.md#sign-in-from-the-hub). More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
 
 ### Tailscale
 

@@ -901,6 +901,9 @@ async fn slot(h: &Host) -> ApiResult<tokio::sync::OwnedSemaphorePermit> {
 #[derive(Deserialize)]
 struct FilePath {
     path: String,
+    /// Only open the file and say its name and size, so that the page can show an error before the browser takes over.
+    #[serde(default)]
+    check: bool,
 }
 async fn download(c: Ctx, Path(id): Path<String>, Query(q): Query<FilePath>) -> Reply {
     let started = std::time::Instant::now();
@@ -923,9 +926,14 @@ async fn download(c: Ctx, Path(id): Path<String>, Query(q): Query<FilePath>) -> 
     }
     .await;
     let said = r.as_ref().map(|(p, size, _)| json!({"path": p, "size": size})).map_err(Clone::clone);
-    n.record(&who, file_op(&h, false), &args, &note(&h, &who, false), started.elapsed(), &said).await;
+    if !q.check || said.is_err() {
+        n.record(&who, file_op(&h, false), &args, &note(&h, &who, false), started.elapsed(), &said).await;
+    }
     let (path, size, stream) = r?;
     let name = infra::base(&path).to_string();
+    if q.check {
+        return Ok(Json(json!({"name": name, "size": size})).into_response());
+    }
     let stream = stream.inspect(move |_| {
         // The server's slot and connection stay taken until the last byte is out.
         let _ = (&permit, &busy);

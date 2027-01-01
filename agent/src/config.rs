@@ -25,6 +25,8 @@ pub struct Config {
     pub unlock_key: String,
     /// The id that the hub gave this computer.
     pub computer: String,
+    /// The service gave this account its connection, and may change it.
+    pub of_service: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -36,9 +38,26 @@ impl Default for Config {
             permissions: Permissions::default(),
             unlock_key: String::new(),
             computer: String::new(),
+            of_service: false,
         }
     }
 }
+
+/// What the service needs to connect as this computer, and what it gives to the agent that it starts for an account.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Handover {
+    pub hub: String,
+    pub fingerprint: String,
+    pub computer: String,
+    pub unlock_key: String,
+    pub name: String,
+    pub permissions: Permissions,
+    /// `<computer id>.<token>`
+    pub token: String,
+}
+/// The environment variable in which the service hands it over.
+pub const HANDOVER: &str = "HKCUA_HANDOVER";
 
 /// The folder for settings and the connected browser. A file `portable.txt` beside the program keeps them there.
 pub static DIR: LazyLock<PathBuf> = LazyLock::new(|| {
@@ -60,6 +79,23 @@ fn file() -> PathBuf {
 impl Config {
     pub fn load() -> Self {
         std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    /// Takes what the service handed over, unless a person connected this account to a hub.
+    pub fn take_over(self) -> Self {
+        let text = std::env::var(HANDOVER).ok();
+        // Programs that the agent starts must not get it. No other thread runs yet.
+        unsafe { std::env::remove_var(HANDOVER) };
+        let Some(h) = text.and_then(|t| serde_json::from_str::<Handover>(&t).ok()) else { return self };
+        if self.paired() && !self.of_service {
+            return self;
+        }
+        let mut c = Self { hub: h.hub, fingerprint: h.fingerprint, computer: h.computer, unlock_key: h.unlock_key, name: h.name, of_service: true, ..self };
+        if !c.paired() {
+            c.permissions = h.permissions;
+        }
+        c.set_token(Some(&h.token));
+        let _ = c.clone().save();
+        c
     }
     /// Writes it completely or not at all, and makes it the one in use.
     pub fn save(self) -> std::io::Result<()> {

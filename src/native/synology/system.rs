@@ -319,7 +319,7 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
             let f = features(&apis);
             let t = ctx.h.target.load();
             let there = |on: bool| FEATURES.iter().filter(|x| (f[x.0] == true) == on).map(|x| x.1).collect::<Vec<_>>();
-            json!({"apis": apis.len(), "available": there(true), "not_available": there(false), "experimental_functions": t.config.experimental, "camera_and_photo_pictures": t.config.media})
+            json!({"apis": apis.len(), "available": there(true), "not_available": there(false), "experimental_functions": t.config.experimental, "camera_pictures": t.config.media})
         }
         "app_status" => app(c, text(a, "app")).await?,
         "system_info" => {
