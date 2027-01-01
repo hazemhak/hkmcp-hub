@@ -5,6 +5,7 @@ use crate::{
     config::{Config, DIR},
     input::MARK,
     net::{self, Answer, Pair, Trouble, Wish},
+    service,
     shared::{SHARED, now_us},
     sys, unlock, update,
     win::{self, wide},
@@ -144,7 +145,7 @@ pub fn main(args: &[String]) {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         update::clean();
         let _ = std::fs::create_dir_all(&*DIR);
-        SHARED.config.store(Arc::new(Config::load()));
+        SHARED.config.store(Arc::new(Config::load().take_over()));
         create(&class);
         net::start();
         brain::start();
@@ -196,6 +197,8 @@ struct Form {
     connect: HWND,
     unlock: HWND,
     unlock_text: HWND,
+    sign_in: HWND,
+    sign_in_text: HWND,
 }
 thread_local! {
     static UI: RefCell<Ui> = RefCell::default();
@@ -430,6 +433,7 @@ unsafe extern "system" fn hidden(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
                 SHARED.config.store(Arc::new(Config::load()));
                 net::wish(Wish::Again);
                 show_unlock();
+                show_sign_in();
             }
             QUIT => {
                 SHARED.lost();
@@ -618,6 +622,7 @@ const FORGET: usize = 103;
 const CHAT: usize = 110;
 const MODELS: usize = 111;
 const UNLOCK: usize = 104;
+const SIGN_IN: usize = 105;
 
 pub fn text_of(w: HWND) -> String {
     win::text_of(w).trim().to_string()
@@ -645,7 +650,7 @@ fn open_form() {
         let s = |n: i32| n * dpi / 96;
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         let rtl = if arabic_ui() { WS_EX_LAYOUTRTL } else { WINDOW_EX_STYLE::default() };
-        let mut r = RECT { left: 0, top: 0, right: s(460), bottom: s(596) };
+        let mut r = RECT { left: 0, top: 0, right: s(460), bottom: s(630) };
         let _ = AdjustWindowRectEx(&mut r, style, false, rtl);
         let (cx, cy) = (r.right - r.left, r.bottom - r.top);
         let (x, y) = ((GetSystemMetrics(SM_CXSCREEN) - cx) / 2, ((GetSystemMetrics(SM_CYSCREEN) - cy) / 2).max(0));
@@ -697,20 +702,25 @@ fn open_form() {
             check(t("Use a browser window of its own (Chrome or Edge)", "استخدام نافذة متصفح خاصة به (Chrome أو Edge)"), p.browser, 298),
         ];
         let unlock_text = part(w!("STATIC"), "", WINDOW_STYLE::default(), none, [20, 332, 270, 18], 0);
-        let auto = check(t("Start with Windows", "التشغيل مع ويندوز"), sys::autostart(), 366);
-        let status = part(w!("STATIC"), "", WINDOW_STYLE::default(), none, [20, 400, 420, 84], 0);
+        let sign_in_text = part(w!("STATIC"), "", WINDOW_STYLE::default(), none, [20, 366, 270, 18], 0);
+        let auto = check(t("Start with Windows", "التشغيل مع ويندوز"), sys::autostart(), 400);
+        let status = part(w!("STATIC"), "", WINDOW_STYLE::default(), none, [20, 434, 420, 84], 0);
         let button = |text: &str, [x, y]: [i32; 2], w: i32, id: usize, main: bool| {
             part(w!("BUTTON"), text, WS_TABSTOP | WINDOW_STYLE(if main { BS_DEFPUSHBUTTON } else { BS_PUSHBUTTON } as u32), none, [x, y, w, 32], id)
         };
-        let connect = button(t("Connect", "اتصال"), [20, 504], 120, CONNECT, true);
-        button(t("Save", "حفظ"), [150, 504], 110, SAVE, false);
-        button(t("Forget the hub", "نسيان الخادم"), [270, 504], 170, FORGET, false);
+        let connect = button(t("Connect", "اتصال"), [20, 538], 120, CONNECT, true);
+        button(t("Save", "حفظ"), [150, 538], 110, SAVE, false);
+        button(t("Forget the hub", "نسيان الخادم"), [270, 538], 170, FORGET, false);
         let unlock = button("", [300, 325], 140, UNLOCK, false);
-        button(t("Chat on this computer…", "محادثة على هذا الكمبيوتر…"), [20, 544], 205, CHAT, false);
-        button(t("AI models…", "نماذج الذكاء الاصطناعي…"), [235, 544], 205, MODELS, false);
-        UI.with_borrow_mut(|u| u.form = Some(Form { window: win, font: f, hub, name, code, boxes, auto, status, connect, unlock, unlock_text }));
+        let sign_in = button(t("Accounts…", "الحسابات…"), [300, 359], 140, SIGN_IN, false);
+        button(t("Chat on this computer…", "محادثة على هذا الكمبيوتر…"), [20, 578], 205, CHAT, false);
+        button(t("AI models…", "نماذج الذكاء الاصطناعي…"), [235, 578], 205, MODELS, false);
+        UI.with_borrow_mut(|u| {
+            u.form = Some(Form { window: win, font: f, hub, name, code, boxes, auto, status, connect, unlock, unlock_text, sign_in, sign_in_text })
+        });
         show_status();
         show_unlock();
+        show_sign_in();
         let _ = ShowWindow(win, SW_SHOWNORMAL);
         let _ = SetForegroundWindow(win);
         let _ = SetFocus(Some(if c.hub.is_empty() { hub } else { code }));
@@ -744,6 +754,76 @@ fn show_unlock() {
     set_text(l, text);
     set_text(b, action);
     let _ = unsafe { EnableWindow(b, unlock::state() != Unlock::Unsupported) };
+}
+/// How many accounts the hub may sign in, and whether the service for it is connected.
+fn show_sign_in() {
+    let Some((b, l)) = UI.with_borrow(|u| u.form.as_ref().map(|f| (f.sign_in, f.sign_in_text))) else { return };
+    let all = service::ready();
+    let text = if all.is_empty() {
+        t("Sign-in from the hub: off", "تسجيل الدخول من الخادم: متوقف").to_string()
+    } else if all.iter().any(|e| e.refused) {
+        t("Sign-in from the hub: enter a new password", "تسجيل الدخول من الخادم: أدخل كلمة مرور جديدة").to_string()
+    } else {
+        format!("{} {}", t("Sign-in from the hub, accounts:", "تسجيل الدخول من الخادم، الحسابات:"), all.len())
+    };
+    set_text(l, &text);
+    let _ = unsafe { EnableWindow(b, unlock::supported()) };
+}
+/// The menu of the accounts: add one, remove one, turn it off.
+fn accounts(w: HWND) {
+    let all = service::ready();
+    let chosen = unsafe {
+        let Ok(m) = CreatePopupMenu() else { return };
+        let add = |id: usize, s: &str, grey: bool| {
+            // An & would underline the next letter.
+            let s = wide(&s.replace('&', "&&"));
+            let _ = AppendMenuW(m, if grey { MF_STRING | MF_GRAYED } else { MF_STRING }, id, PCWSTR(s.as_ptr()));
+        };
+        if !all.is_empty() {
+            add(9, &format!("{} {}", t("Service:", "الخدمة:"), service::news()), true);
+        }
+        add(1, t("Add an account, or enter a new password…", "إضافة حساب أو إدخال كلمة مرور جديدة…"), false);
+        for (i, e) in all.iter().enumerate() {
+            add(100 + i, &format!("{} {}", t("Remove", "إزالة"), e.account), false);
+        }
+        if !all.is_empty() {
+            add(2, t("Turn off and remove all", "إيقاف وإزالة الكل"), false);
+        }
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        let r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, None, w, None);
+        let _ = DestroyMenu(m);
+        r.0 as usize
+    };
+    let sid = match chosen {
+        1 => {
+            let c = SHARED.config.load();
+            if !c.paired() || !net::SIGN_IN.load(SeqCst) {
+                said(t("Connect this computer to a hub of version 0.16 or newer first.", "اربط هذا الكمبيوتر أولًا بخادم إصداره 0.16 أو أحدث."));
+                return;
+            }
+            let q = wide(t(
+                "Your hub can then sign this Windows account in, also after a restart when nobody has signed in yet, and AI apps can when you allow it in the dashboard. It locks again after the work. A small service starts with Windows for this.\n\nWindows asks for administrator rights, and then for the name and the password of the account. Add each account that the hub may use. The passwords are stored encrypted on this computer and are never sent to the hub. Administrators of this computer could read them, and whoever controls your hub could sign in to these accounts.\n\nAdd an account?",
+                "بعدها يستطيع خادمك تسجيل دخول حساب ويندوز هذا، حتى بعد إعادة التشغيل وقبل أن يسجّل أحد دخوله، وتستطيع ذلك تطبيقات الذكاء الاصطناعي إن سمحت لها في لوحة التحكم. ويُقفل من جديد بعد انتهاء العمل. تعمل لذلك خدمة صغيرة تبدأ مع ويندوز.\n\nيطلب ويندوز صلاحيات المسؤول ثم اسم الحساب وكلمة مروره. أضف كل حساب يُسمح للخادم باستخدامه. تُحفظ كلمات المرور مشفّرة على هذا الكمبيوتر ولا تُرسل إلى الخادم أبدًا. يستطيع مسؤولو هذا الكمبيوتر قراءتها، ومن يتحكم بخادمك يستطيع الدخول إلى هذه الحسابات.\n\nهل تريد إضافة حساب؟",
+            ));
+            if unsafe { MessageBoxW(Some(w), PCWSTR(q.as_ptr()), w!("HK Computer Use Agent"), MB_YESNO | MB_ICONQUESTION) } != IDYES {
+                return;
+            }
+            None
+        }
+        2 => None,
+        n if n >= 100 => all.get(n - 100).map(|e| e.sid.clone()),
+        _ => return,
+    };
+    // Windows' prompts take as long as the person does, so not in the thread of the window.
+    std::thread::spawn(move || {
+        if chosen == 1 {
+            service::add(None, None, false);
+        } else {
+            service::remove(sid.as_deref());
+        }
+        reload();
+    });
 }
 fn change_unlock(w: HWND) {
     if !SHARED.config.load().paired() || SHARED.config.load().unlock_key.is_empty() {
@@ -896,6 +976,7 @@ unsafe extern "system" fn form(w: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESUL
                         }
                     }
                     UNLOCK => change_unlock(w),
+                    SIGN_IN => accounts(w),
                     CHAT => chat::open(),
                     MODELS => chat::open_models(),
                     // The Escape key.

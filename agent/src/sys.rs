@@ -161,10 +161,12 @@ pub fn info() -> Info {
         elevated: *ELEVATED,
         monitors: monitors(),
         permissions: c.permissions,
-        features: Action::NAMES.iter().chain(&["lock"]).map(|s| (*s).to_string()).collect(),
+        features: Action::NAMES.iter().chain(&["lock"]).chain(crate::service::started_this().then_some(&"of_service")).map(|s| (*s).to_string()).collect(),
         hotkey: crate::ui::hotkey(),
         updates: crate::update::KEY.is_some(),
         unlock: crate::unlock::state(),
+        service: false,
+        accounts: vec![],
     }
 }
 

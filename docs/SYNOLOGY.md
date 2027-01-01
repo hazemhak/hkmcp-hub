@@ -1,6 +1,6 @@
 # Synology NAS
 
-The hub looks after Synology devices with DSM 7 and 6.2: storage and health, files, containers, backups, users, network, cameras, Drive, Photos and Download Station.
+The hub looks after Synology devices with DSM 7 and 6.2: storage and health, files, containers, backups, users, network, cameras, Drive and Download Station.
 It uses the same web interface as DSM itself. No SSH and no extra package is needed.
 
 What was tried and what was not is in [TASKS.md](../TASKS.md#tested). Tried so far: a stand-in built from the function list of a real NAS, not a real device.
@@ -29,7 +29,7 @@ The hub asks each NAS which functions it has and shows only what fits. There is 
 | Containers and Compose projects | No |
 | Hyper Backup, snapshots | No |
 | Reverse proxy, certificates, network | No |
-| Synology Drive, Synology Photos | No |
+| Synology Drive | No |
 
 "No" means that Synology does not describe it. The hub uses it the way DSM's own pages do. **An update of DSM can change or break it.** The switch
 **Functions without a public guide** in the settings of the device turns all of these off.
@@ -39,7 +39,7 @@ The hub asks each NAS which functions it has and shows only what fits. There is 
 - **Files** of apps with the *Operator* profile stay inside the **Allowed folders**. The place on the disk that the NAS reports counts, so a link does not lead out. `..` is refused.
 - **Compose files are checked** before the NAS gets them, and again before an app starts a project. Privileged mode, the network of the NAS, devices, the Docker socket, system folders and folders outside the
   allowed ones are refused. **Containers with full rights** in the device's settings allows them for that NAS.
-- **Pictures** of cameras and photos are only given to apps when you turn on **Pictures of cameras and photos for AI apps**.
+- **Pictures** of cameras are only given to apps when you turn on **Pictures of cameras for AI apps**.
 - **Links to share** always need your approval. They end after 7 days when nothing else is asked for.
 - **Secrets** in Compose files and in the settings of containers are taken out of what apps see.
 - Deleting a shared folder, a volume or a package is not possible from here.

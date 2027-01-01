@@ -58,7 +58,7 @@ static DLL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/unlock.dll"));
 const PROVIDERS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers";
 const CLASSES: &str = r"SOFTWARE\Classes\CLSID";
 
-fn supported() -> bool {
+pub fn supported() -> bool {
     // The sign-in screen of an ARM computer cannot load it.
     !DLL.is_empty() && !crate::sys::arm()
 }
@@ -77,7 +77,7 @@ pub fn state() -> Unlock {
     }
 }
 
-fn my_sid() -> Option<String> {
+pub fn my_sid() -> Option<String> {
     unsafe {
         let mut token = HANDLE::default();
         OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
@@ -86,7 +86,7 @@ fn my_sid() -> Option<String> {
         r
     }
 }
-fn sid_of(token: HANDLE) -> Option<String> {
+pub fn sid_of(token: HANDLE) -> Option<String> {
     unsafe {
         let mut b = [0u64; 32];
         let mut n = 0;
@@ -101,10 +101,14 @@ fn sid_of(token: HANDLE) -> Option<String> {
 
 /// Whether the desktop is locked. A prompt for administrator rights is something else.
 pub fn locked() -> bool {
+    locked_in(WTS_CURRENT_SESSION)
+}
+/// The same for another session.
+pub fn locked_in(session: u32) -> bool {
     unsafe {
         let mut p = PWSTR::null();
         let mut n = 0;
-        if WTSQuerySessionInformationW(None, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut p, &mut n).is_err() {
+        if WTSQuerySessionInformationW(None, session, WTSSessionInfoEx, &mut p, &mut n).is_err() {
             return false;
         }
         let i = &*p.0.cast::<WTSINFOEXW>();
@@ -130,17 +134,21 @@ fn session<T>(id: u32, what: WTS_INFO_CLASS, f: impl FnOnce(PWSTR) -> T) -> Opti
 fn away() -> bool {
     session(WTS_CURRENT_SESSION, WTSConnectState, |p| unsafe { *p.0.cast::<WTS_CONNECTSTATE_CLASS>() }).is_some_and(|s| s != WTSActive)
 }
+pub fn own_session() -> u32 {
+    let mut own = 0;
+    let _ = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut own) };
+    own
+}
 /// Where the sign-in screen is that can bring this desktop back. A desktop without a screen has none of its own, but
 /// signing in on the computer's own screen continues it there.
 fn place() -> Res<u32> {
-    let mut own = 0;
-    unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut own)? };
+    let own = own_session();
     let console = unsafe { WTSGetActiveConsoleSessionId() };
     Ok(if away() && console != u32::MAX { console } else { own })
 }
 /// The sign-in screen that is open on the computer's own screen does not know a new add-on. When nobody is signed in
 /// there, Windows starts a new one.
-fn refresh() {
+pub fn refresh() {
     unsafe {
         let console = WTSGetActiveConsoleSessionId();
         let mut own = 0;
@@ -158,7 +166,7 @@ fn refresh() {
 static OPEN: Mutex<Option<(File, Instant)>> = Mutex::new(None);
 
 /// Each answers in a thread of its own, because the sign-in screen takes its time.
-fn answer(id: String, f: impl FnOnce() -> Res<ToHub> + Send + 'static) {
+pub fn answer(id: String, f: impl FnOnce() -> Res<ToHub> + Send + 'static) {
     std::thread::spawn(move || {
         let m = f().unwrap_or_else(|e| ToHub::Failed { id, code: e.code.into(), message: e.message });
         SHARED.tell(m);
@@ -193,8 +201,8 @@ pub fn ask(id: String) {
         Ok(ToHub::Challenge { id, nonce })
     });
 }
-const REFUSED_TEXT: &str = "Windows did not accept the stored password, so it was deleted and is not tried again. It probably changed. A person has to enter the new one at the computer, in the window of the agent.";
-fn silent<T>() -> Res<T> {
+pub const REFUSED_TEXT: &str = "Windows did not accept the stored password, so it was deleted and is not tried again. It probably changed. A person has to enter the new one at the computer, in the window of the agent.";
+pub fn silent<T>() -> Res<T> {
     fail(
         "unlock_failed",
         if outdated() {
@@ -308,6 +316,12 @@ pub fn touch() {
 fn lock_now() {
     let _ = unsafe { LockWorkStation() };
 }
+/// The service signed this account in because the hub asked for it, so it is locked again like an unlocked one.
+pub fn signed_in_by_hub() {
+    if !BY_HUB.swap(true, SeqCst) {
+        watch(now_us());
+    }
+}
 /// The agent ends. Nobody would lock the computer later.
 pub fn leave() {
     if BY_HUB.swap(false, SeqCst) && !locked() {
@@ -349,7 +363,7 @@ fn watch(from: u64) {
 // administrator rights as `--unlock-setup` and `--unlock-remove`, and Windows asks for consent. The password is typed into
 // that second program, so nothing without administrator rights ever has it.
 
-fn value(args: &[String], name: &str) -> Option<String> {
+pub fn value(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
 }
 /// Runs one of the four commands. Returns the exit code, or None when the arguments hold none of them.
@@ -376,7 +390,11 @@ pub fn command(args: &[String]) -> Option<i32> {
 }
 
 /// Starts this program again with administrator rights and waits for it.
-fn elevate(args: &[&str]) -> i32 {
+pub fn elevate(args: &[&str]) -> i32 {
+    if *crate::sys::ELEVATED {
+        let r = std::process::Command::new(std::env::current_exe().unwrap_or_default()).args(args).status();
+        return r.ok().and_then(|s| s.code()).unwrap_or(1);
+    }
     let exe = wide(&std::env::current_exe().unwrap_or_default().to_string_lossy());
     let line = wide(&args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" "));
     let mut i = SHELLEXECUTEINFOW {
@@ -455,13 +473,13 @@ pub fn turn_off() -> i32 {
 }
 
 const TITLE: PCWSTR = w!("HK Computer Use Agent");
-fn message(s: &str) {
+pub fn message(s: &str) {
     let s = wide(s);
     unsafe { MessageBoxW(None, PCWSTR(s.as_ptr()), TITLE, MB_OK | MB_ICONERROR) };
 }
 
 /// `COMPUTER` and `person` for a SID.
-fn account(sid: &str) -> Option<(String, String)> {
+pub fn account(sid: &str) -> Option<(String, String)> {
     unsafe {
         let mut p = PSID::default();
         ConvertStringSidToSidW(PCWSTR(wide(sid).as_ptr()), &mut p).ok()?;
@@ -505,18 +523,38 @@ fn setup(args: &[String]) -> Result<(), String> {
             check(&domain, &name, &sid, &p).map_err(|e| trouble(&e))?;
             p
         }
-        None => match prompt(&hub, &domain, &name, &sid) {
-            Some(p) => p,
-            None => std::process::exit(2),
-        },
+        None => {
+            let said = format!(
+                "{}\n{hub}",
+                t(
+                    "Enter the password of your Windows account (not the PIN). It is stored encrypted on this computer only. This hub can then unlock the computer:",
+                    "أدخل كلمة مرور حساب ويندوز (وليس رقم PIN). تُحفظ مشفّرة على هذا الكمبيوتر فقط. بعدها يستطيع هذا الخادم إلغاء قفل الكمبيوتر:"
+                )
+            );
+            let right = |_: &str, p: &[u16]| {
+                if p.is_empty() {
+                    return Err(t("An account without a password cannot be unlocked this way.", "لا يمكن إلغاء قفل حساب بلا كلمة مرور بهذه الطريقة.").to_string());
+                }
+                check(&domain, &name, &sid, p).map_err(|e| trouble(&e))
+            };
+            match prompt(&said, Some(&format!("{domain}\\{name}")), right) {
+                Some(((), p)) => p,
+                None => std::process::exit(2),
+            }
+        }
     };
-    let agent = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    // An account that the hub may also sign in stays one.
+    let signs_in = store::read(&sid).map(|e| e.agent).filter(|a| a.eq_ignore_ascii_case(&crate::service::program().to_string_lossy()));
+    let agent = match signs_in {
+        Some(a) => a,
+        None => std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned(),
+    };
     let e = Entry { sid, computer, key: key.to_lowercase(), account: format!("{domain}\\{name}"), agent, refused: false };
     let r = install().and_then(|()| store::write(&e, &password).map_err(|e| e.message()));
     store::wipe(&mut password);
     r.inspect(|()| refresh()).inspect_err(|_| tidy())
 }
-fn trouble(e: &windows::core::Error) -> String {
+pub fn trouble(e: &windows::core::Error) -> String {
     let own = e.message();
     if e.code() == ERROR_LOGON_FAILURE.to_hresult() {
         t(
@@ -530,18 +568,16 @@ fn trouble(e: &windows::core::Error) -> String {
 }
 
 /// Windows' own window for passwords. Three tries, so that the account is not locked.
-fn prompt(hub: &str, domain: &str, name: &str, sid: &str) -> Option<Vec<u16>> {
-    let user = wide(&format!("{domain}\\{name}"));
+/// Without a `user` the person enters the name too. `right` checks both and says what was found.
+pub fn prompt<T>(said: &str, user: Option<&str>, right: impl Fn(&str, &[u16]) -> Result<T, String>) -> Option<(T, Vec<u16>)> {
     let mut b = vec![0u8; 1024];
-    let mut n = b.len() as u32;
-    unsafe { CredPackAuthenticationBufferW(CRED_PACK_GENERIC_CREDENTIALS, PCWSTR(user.as_ptr()), w!(""), Some(b.as_mut_ptr()), &mut n) }.ok()?;
-    let mut said = format!(
-        "{}\n{hub}",
-        t(
-            "Enter the password of your Windows account (not the PIN). It is stored encrypted on this computer only. This hub can then unlock the computer:",
-            "أدخل كلمة مرور حساب ويندوز (وليس رقم PIN). تُحفظ مشفّرة على هذا الكمبيوتر فقط. بعدها يستطيع هذا الخادم إلغاء قفل الكمبيوتر:"
-        )
-    );
+    let mut n = 0;
+    if let Some(user) = user {
+        let user = wide(user);
+        n = b.len() as u32;
+        unsafe { CredPackAuthenticationBufferW(CRED_PACK_GENERIC_CREDENTIALS, PCWSTR(user.as_ptr()), w!(""), Some(b.as_mut_ptr()), &mut n) }.ok()?;
+    }
+    let mut said = said.to_string();
     for _ in 0..3 {
         let text = wide(&said);
         let title = wide(t("Remote unlock", "إلغاء القفل عن بُعد"));
@@ -553,8 +589,9 @@ fn prompt(hub: &str, domain: &str, name: &str, sid: &str) -> Option<Vec<u16>> {
             hbmBanner: HBITMAP::default(),
         };
         let (mut package, mut out, mut size) = (0, std::ptr::null_mut(), 0);
-        let r =
-            unsafe { CredUIPromptForWindowsCredentialsW(Some(&i), 0, &mut package, Some(b.as_ptr().cast()), n, &mut out, &mut size, None, CREDUIWIN_GENERIC) };
+        let r = unsafe {
+            CredUIPromptForWindowsCredentialsW(Some(&i), 0, &mut package, (n > 0).then(|| b.as_ptr().cast()), n, &mut out, &mut size, None, CREDUIWIN_GENERIC)
+        };
         if r != 0 {
             return None;
         }
@@ -579,14 +616,11 @@ fn prompt(hub: &str, domain: &str, name: &str, sid: &str) -> Option<Vec<u16>> {
         let password: Vec<u16> = p.iter().copied().take_while(|c| *c != 0).collect();
         store::wipe(&mut p);
         let r = match got {
-            Ok(()) if password.is_empty() => {
-                Err(t("An account without a password cannot be unlocked this way.", "لا يمكن إلغاء قفل حساب بلا كلمة مرور بهذه الطريقة.").to_string())
-            }
-            Ok(()) => check(domain, name, sid, &password).map_err(|e| trouble(&e)),
+            Ok(()) => right(&String::from_utf16_lossy(&u.iter().copied().take_while(|c| *c != 0).collect::<Vec<_>>()), &password),
             Err(e) => Err(e.message()),
         };
         match r {
-            Ok(()) => return Some(password),
+            Ok(x) => return Some((x, password)),
             Err(e) => said = e,
         }
     }
@@ -594,7 +628,7 @@ fn prompt(hub: &str, domain: &str, name: &str, sid: &str) -> Option<Vec<u16>> {
     None
 }
 
-fn folder() -> PathBuf {
+pub fn folder() -> PathBuf {
     PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_else(|| r"C:\Program Files".into())).join("HKCUA")
 }
 /// How the file of this version is called. Every version and every setup has a file of its own, because the sign-in screen
@@ -611,7 +645,7 @@ fn registered() -> Option<PathBuf> {
 pub fn outdated() -> bool {
     registered().is_some_and(|f| !f.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&stem())))
 }
-fn install() -> Result<(), String> {
+pub fn install() -> Result<(), String> {
     let dir = folder();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     let dll = registered().filter(|f| f.parent() == Some(&dir) && std::fs::read(f).is_ok_and(|b| b == DLL));
@@ -645,7 +679,7 @@ fn clean(dir: &Path, keep: Option<&Path>) {
     }
     let _ = std::fs::remove_dir(dir);
 }
-fn remove(sid: &str) -> Result<(), String> {
+pub fn remove(sid: &str) -> Result<(), String> {
     if !sid.starts_with("S-1-") || sid.contains('\\') {
         return Err("--sid is missing".into());
     }
@@ -653,8 +687,9 @@ fn remove(sid: &str) -> Result<(), String> {
     tidy();
     Ok(())
 }
-/// Takes the add-on out of Windows when no password is left.
-fn tidy() {
+/// Takes the service and the add-on out of Windows when no password needs them.
+pub fn tidy() {
+    crate::service::tidy();
     if store::all().is_empty() {
         let _ = store::delete(&format!(r"{PROVIDERS}\{}", store::CLSID_TEXT));
         let _ = store::delete(&format!(r"{CLASSES}\{}", store::CLSID_TEXT));

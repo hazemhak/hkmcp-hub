@@ -206,7 +206,7 @@ export function Transfers() {
       <ul className="divide-y border-t">
         {all.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
-            {x.kind === "upload" ? <Upload className="size-4 text-muted-foreground" /> : <Download className="size-4 text-muted-foreground" />}
+            <Upload className="size-4 text-muted-foreground" />
             <span className="min-w-0 flex-1 basis-40 truncate" dir="auto">
               {x.name} <span className="text-muted-foreground">· {x.machine}</span>
             </span>
@@ -328,7 +328,7 @@ export function FileManager({ target }: { target: Target }) {
       }
     }
   };
-  const get = (x: Item) => downloadFile(target, full(x), x.name, x.size ?? 0).catch((e) => toast.error(errorText(e)));
+  const get = (x: Item) => downloadFile(target, full(x), x.name, x.size ?? 0);
   const remove = async (x: Item) => {
     const r = await run(`${m}_${win ? "delete_file" : "delete"}`, target.id, { path: full(x), ...(isDir(x) && { recursive: true }) }, { title: t("Delete {name}?", { name: x.name }), text: isDir(x) ? t("The folder and everything in it are deleted for good.") : t("The file is deleted for good."), action: t("Delete") }, t("{name} is deleted", { name: x.name }));
     if (r) void q.refetch();

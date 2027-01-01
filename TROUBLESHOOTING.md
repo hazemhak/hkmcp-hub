@@ -81,7 +81,11 @@ for [ESXi](docs/ESXI.md#if-it-does-not-work), for [Synology](docs/SYNOLOGY.md#if
 | *Locked by Windows* | Unlock it at the computer, or set up [remote unlock](docs/COMPUTER-USE.md#remote-unlock). Closing a Remote Desktop window locks it too |
 | Remote unlock: "did not accept the stored password" | The Windows password changed. Enter the new one at the computer: HKCUA, **Remote unlock**, **Turn on…** |
 | Remote unlock: "from an older version of the agent" | At the computer, open HKCUA and press **Turn on…** next to **Remote unlock** |
-| Remote unlock: "the sign-in screen does not answer" | The computer shows another person's sign-in, or Windows asks for Ctrl+Alt+Del first. Before version 0.14.1 also after Remote Desktop: update the agent, then turn remote unlock on again at the computer. After a restart somebody has to sign in once by hand |
+| Remote unlock: "the sign-in screen does not answer" | The computer shows another person's sign-in, or Windows asks for Ctrl+Alt+Del first. Before version 0.14.1 also after Remote Desktop: update the agent, then turn remote unlock on again at the computer. After a restart use [sign-in from the hub](docs/COMPUTER-USE.md#sign-in-from-the-hub) |
+| *Nobody is signed in*, and no button to sign in | Add accounts at the computer: HKCUA, **Accounts…**. Then turn on **Unlock and sign in from the hub** under **Permissions** |
+| Sign-in: the computer is *Offline* after a restart | The service has no network before somebody signs in: Wi-Fi often connects only then. Or BitLocker asks for a PIN. Look in `services.msc` whether **HKCUA** is running, and whether your antivirus blocks `C:\Program Files\HKCUA\HKCUA.exe` |
+| Sign-in: "the desktop is not locked" | Somebody else's desktop is open. Lock it first, in the menu of the computer |
+| Sign-in: the password was not accepted | Enter the new one at the computer: HKCUA, **Accounts…**, **Add an account, or enter a new password…** |
 | Chat: the key is refused | Copy it again under **AI models…**. An OpenAI key also needs credit at platform.openai.com, a ChatGPT subscription does not include that |
 | Chat: "Talk" hears nothing | Windows: **Settings, Privacy & security, Microphone**, allow desktop apps. Then check which microphone is the default one |
 | Chat: "Talk" does not understand your language | With ChatGPT's subscription or your own provider, Windows does the listening, in few languages. Save an OpenAI or Gemini key too, and it is used for listening |

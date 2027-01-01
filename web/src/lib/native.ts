@@ -74,7 +74,7 @@ export type TargetConfig = {
   shell: "auto" | "powershell" | "pwsh";
   /** Synology: functions without a public guide. */
   experimental: boolean;
-  /** Synology: pictures from cameras and photos. */
+  /** Synology: pictures from cameras. */
   media: boolean;
   /** Synology: containers with the rights of the NAS itself. */
   privileged_containers: boolean;
@@ -198,7 +198,6 @@ export const categoryNames: Record<string, string> = {
   containers: mark("Containers"),
   cameras: mark("Cameras"),
   drive: "Synology Drive",
-  photos: "Synology Photos",
   downloads: "Download Station",
   workflows: mark("Work across devices"),
 };

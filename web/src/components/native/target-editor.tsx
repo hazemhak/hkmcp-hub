@@ -333,8 +333,8 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
 
           {manager === "synology" && (
             <Section title={t("What this NAS may be used for")}>
-              <Row label={t("Functions without a public guide")} hint={t("Containers, backups, Drive, Photos, certificates and network settings. Synology does not document them, so an update of DSM can change them.")}>{(id) => <Switch id={id} checked={config.experimental} onCheckedChange={(experimental) => conf({ experimental })} />}</Row>
-              <Row label={t("Pictures of cameras and photos for AI apps")} hint={t("When off, AI apps get no picture from Surveillance Station or Photos, whatever their permissions are.")}>{(id) => <Switch id={id} checked={config.media} onCheckedChange={(media) => conf({ media })} />}</Row>
+              <Row label={t("Functions without a public guide")} hint={t("Containers, backups, Drive, certificates and network settings. Synology does not document them, so an update of DSM can change them.")}>{(id) => <Switch id={id} checked={config.experimental} onCheckedChange={(experimental) => conf({ experimental })} />}</Row>
+              <Row label={t("Pictures of cameras for AI apps")} hint={t("When off, AI apps get no picture from Surveillance Station, whatever their permissions are.")}>{(id) => <Switch id={id} checked={config.media} onCheckedChange={(media) => conf({ media })} />}</Row>
               <Row label={t("Containers with full rights")} hint={t("Allows Compose files that ask for privileged mode, the network of the NAS or its system folders. Such a container can take over the NAS.")}>{(id) => <Switch id={id} checked={config.privileged_containers} onCheckedChange={(privileged_containers) => conf({ privileged_containers })} />}</Row>
               <Field label={t("Look for new functions every (hours)")}>{(id) => <Input id={id} type="number" min={1} max={720} placeholder={String(defaults.capability_hours ?? 24)} value={config.capability_hours ?? ""} onChange={(e) => conf({ capability_hours: e.target.value === "" ? null : e.target.valueAsNumber })} />}</Field>
             </Section>

@@ -25,7 +25,13 @@ pub fn routes(a: &mut Api) {
     a.write::<Change, _, _>(Method::PATCH, "/computers/{id}", ADMIN, "computer.edit", "Change the name or the rules of a computer, or turn it off", change);
     a.post::<(), _, _>("/computers/{id}/revoke", ADMIN, "computer.revoke", "Take a computer's access away. It has to be paired again", revoke);
     a.delete("/computers/{id}", ADMIN, "computer.delete", "Remove a computer and take its access away", remove);
-    a.post::<Control, _, _>("/computers/{id}/control", OPERATOR, "computer.control", "Pause, resume, stop, lock or unlock a computer", control);
+    a.post::<Control, _, _>(
+        "/computers/{id}/control",
+        OPERATOR,
+        "computer.control",
+        "Pause, resume, stop, lock or unlock a computer, or sign an account in on it",
+        control,
+    );
     a.post::<(), _, _>("/computers/stop", OPERATOR, "computer.stop_all", "Stop the work on all computers at once", stop_all);
     a.post::<Run, _, _>("/computers/{id}/execute", ADMIN, "computer.execute", "Run actions on a computer", execute);
     a.post::<(), _, _>("/computers/{id}/update", ADMIN, "computer.update", "Send the signed agent of this hub to a computer", update);
@@ -73,6 +79,16 @@ async fn list(c: Ctx) -> ApiResult<Json<Value>> {
                 v["address"] = json!(l.ip);
                 v["manual_by"] = json!(l.manual_by());
                 v["newer"] = json!(downloads::version().filter(|n| tools::newer(n, &l.info.load().agent_version)));
+            }
+            if let Some(s) = a.service(&x.id) {
+                let i = s.info.load();
+                v["service"] = json!({"version": i.agent_version, "updates": i.updates});
+                if c.user.role >= Role::Operator {
+                    v["service"]["accounts"] = json!(i.accounts);
+                }
+                if let Some(n) = downloads::version().filter(|n| tools::newer(n, &i.agent_version)) {
+                    v["newer"] = json!(n);
+                }
             }
             if c.user.role < Role::Operator {
                 // Titles can hold what somebody is working on.
@@ -151,14 +167,17 @@ async fn remove(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
 
 #[derive(Deserialize, JsonSchema)]
 struct Control {
-    /// pause, resume, stop, lock or unlock
+    /// pause, resume, stop, lock, unlock or sign_in
     action: String,
+    /// For sign_in: the name of an account that is set up at the computer. Not needed when there is only one.
+    #[serde(default)]
+    account: Option<String>,
 }
 async fn control(c: Ctx, Path(id): Path<String>, Body(b): Body<Control>) -> ApiResult<Response> {
     let ct = c.hub.stop.child_token();
     let _end = ct.clone().drop_guard();
-    let v = all(&c).control(&person(&c), &id, &b.action, &ct).await?;
-    Ok(audited(b.action, v))
+    let v = all(&c).control(&person(&c), &id, &b.action, b.account.as_deref(), &ct).await?;
+    Ok(audited([Some(b.action), b.account].into_iter().flatten().collect::<Vec<_>>().join(" "), v))
 }
 async fn stop_all(c: Ctx) -> ApiResult<Json<Value>> {
     Ok(Json(all(&c).stop_work(&person(&c), None, None).await?))
@@ -192,14 +211,19 @@ async fn execute(c: Ctx, Path(id): Path<String>, Body(b): Body<Run>) -> ApiResul
 }
 async fn update(c: Ctx, Path(id): Path<String>) -> ApiResult<Response> {
     let x = known(&c, &id).await?;
-    let l = all(&c).link(&id).ok_or_else(|| ApiError::conflict("The computer is not connected"))?;
-    if !l.info.load().updates {
+    let (l, s) = (all(&c).link(&id), all(&c).service(&id));
+    let first = l.as_ref().or(s.as_ref()).ok_or_else(|| ApiError::conflict("The computer is not connected"))?;
+    if !first.info.load().updates {
         return Err(ApiError::conflict(
             "The agent on this computer was built without a signing key, so it cannot update itself. Download the new one and run it there",
         ));
     }
     let all = downloads::update().ok_or_else(|| ApiError::conflict("This hub has no signed agent. Download the new one and run it on the computer"))?;
-    all.into_iter().for_each(|m| l.send(m));
+    // An agent that the service started is a part of it. The service replaces both.
+    let own = l.as_ref().filter(|l| s.is_none() || !l.info.load().features.iter().any(|f| f == "of_service"));
+    for l in own.into_iter().chain(&s).filter(|l| downloads::version().is_some_and(|n| tools::newer(&n, &l.info.load().agent_version))) {
+        all.iter().cloned().for_each(|m| l.send(m));
+    }
     Ok(audited(x.name, json!({"ok": true})))
 }
 

@@ -134,7 +134,7 @@ test("the Synology pages fit everywhere", async ({ page, hub }) => {
     await fits(page, hub, [
       "/devices",
       ...["overview", "devices", "work", "history", "settings", "settings&section=tools"].map((t) => `/synology?tab=${t}`),
-      ...["overview", "storage", "files", "users", "packages", "containers", "backup", "network", "cameras", "drive", "photos", "downloads", "logs", "functions", "work", "history"].map((t) => `/synology/${id}?tab=${t}`),
+      ...["overview", "storage", "files", "users", "packages", "containers", "backup", "network", "cameras", "drive", "downloads", "logs", "functions", "work", "history"].map((t) => `/synology/${id}?tab=${t}`),
     ]);
     await call(page, "DELETE", `/native/targets/${id}`);
   } finally {

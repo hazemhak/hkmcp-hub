@@ -110,6 +110,8 @@ pub struct Computers {
     events: broadcast::Sender<Event>,
     on: AtomicBool,
     links: DashMap<String, Arc<Link>>,
+    /// The connections of the services that sign people in, by the id of their computer.
+    services: DashMap<String, Arc<Link>>,
     /// By the hash of the code.
     codes: Mutex<HashMap<String, Code>>,
     measures: DashMap<String, VecDeque<Measure>>,
@@ -125,6 +127,7 @@ impl Computers {
             events,
             on: AtomicBool::new(false),
             links: DashMap::new(),
+            services: DashMap::new(),
             codes: Mutex::default(),
             measures: DashMap::new(),
             stop: CancellationToken::new(),
@@ -138,7 +141,7 @@ impl Computers {
     }
     pub fn set_on(&self, on: bool) {
         if self.on.swap(on, Ordering::Relaxed) && !on {
-            self.links.iter().for_each(|l| l.closed.cancel());
+            self.links.iter().chain(self.services.iter()).for_each(|l| l.closed.cancel());
         }
     }
     pub fn shutdown(&self) {
@@ -181,9 +184,40 @@ impl Computers {
     pub fn link(&self, id: &str) -> Option<Arc<Link>> {
         self.links.get(id).map(|l| l.clone())
     }
+    /// The service of a computer, which is there before anybody signs in.
+    pub fn service(&self, id: &str) -> Option<Arc<Link>> {
+        self.services.get(id).map(|l| l.clone())
+    }
+    /// The accounts that may be signed in from here now.
+    fn accounts(&self, c: &Computer) -> Vec<String> {
+        let s = self.service(&c.id).filter(|_| c.rules.permissions.unlock);
+        s.map(|s| s.info.load().accounts.iter().filter(|a| !a.refused).map(|a| a.name.clone()).collect()).unwrap_or_default()
+    }
     fn online(&self, c: &Computer) -> Result<Arc<Link>, Fail> {
-        self.link(&c.id)
-            .ok_or_else(|| Fail::new("offline", format!("{} is not connected. The computer is off, asleep or signed out, or its agent does not run.", c.name)))
+        self.link(&c.id).ok_or_else(|| {
+            let (there, names) = (self.service(&c.id).is_some(), self.accounts(c));
+            match there {
+                true if names.is_empty() => Fail::new("signed_out", format!("Nobody is signed in on {}. A person has to sign in there.", c.name)),
+                true => Fail::new(
+                    "signed_out",
+                    format!("Nobody is signed in on {}. computer_control with the action sign_in and an account does it: {}", c.name, names.join(", ")),
+                ),
+                false => Fail::new("offline", format!("{} is not connected. The computer is off, asleep or signed out, or its agent does not run.", c.name)),
+            }
+        })
+    }
+    /// What an app needs to know about a computer.
+    fn brief(&self, c: &Computer) -> Value {
+        let mut v = match self.link(&c.id) {
+            Some(l) => l.brief(c),
+            None if self.service(&c.id).is_some() => json!({"id": c.id, "name": c.name, "online": false, "state": "signed_out"}),
+            None => json!({"id": c.id, "name": c.name, "online": false}),
+        };
+        let names = self.accounts(c);
+        if !names.is_empty() {
+            v["can_sign_in"] = json!(names);
+        }
+        v
     }
 
     /// Changes a computer and tells its agent.
@@ -195,6 +229,9 @@ impl Computers {
             .bind(id)
             .execute(&self.db)
             .await?;
+        if let Some(s) = self.service(id).filter(|_| enabled == Some(false)) {
+            s.closed.cancel();
+        }
         if let Some(l) = self.link(id) {
             if enabled == Some(false) {
                 l.closed.cancel();
@@ -210,7 +247,8 @@ impl Computers {
         let q = if delete { "DELETE FROM computers WHERE id=?" } else { "UPDATE computers SET token_hash=NULL WHERE id=?" };
         self.native.gate.close(id);
         let r = sqlx::query(q).bind(id).execute(&self.db).await?;
-        if let Some(l) = self.link(id) {
+        // The service then deletes the passwords too.
+        for l in [self.link(id), self.service(id)].into_iter().flatten() {
             l.revoke();
         }
         if delete {
@@ -429,19 +467,24 @@ impl Computers {
         r
     }
 
-    /// Stops, pauses, resumes, locks or unlocks. `person` is somebody in the dashboard: only they end an emergency stop.
-    pub async fn control(&self, who: &Caller, computer: &str, action: &str, ct: &CancellationToken) -> Result<Value, Fail> {
+    /// Stops, pauses, resumes, locks, unlocks or signs in. `account` is for signing in. `person` is somebody in the dashboard: only they end an emergency stop.
+    pub async fn control(&self, who: &Caller, computer: &str, action: &str, account: Option<&str>, ct: &CancellationToken) -> Result<Value, Fail> {
         let c = self.find(who, computer).await?;
         let pass = self.native.gate.pass(who, &c.id)?;
-        if matches!(action, "lock" | "unlock") {
+        if account.is_some() && action != "sign_in" {
+            return Err(Fail::invalid("account is only for the action sign_in"));
+        }
+        if matches!(action, "lock" | "unlock" | "sign_in") {
             let stop = ct.child_token();
-            return pass.hold(&stop, self.lock_or_unlock(who, &c, action == "unlock", &stop)).await;
+            return pass.hold(&stop, self.doors(who, &c, action, account, &stop)).await;
+        }
+        if action == "status" {
+            return Ok(self.brief(&c));
         }
         let l = self.online(&c)?;
         let person = who.from == From::Admin;
         let mood = l.status.load().mood;
         match action {
-            "status" => return Ok(l.brief(&c)),
             "pause" => l.send(ToAgent::Pause),
             "resume" if !person && mood == hkcua_protocol::Mood::Stopped => {
                 return Err(Fail::new("stopped", "A person stopped this computer. Only a person can let the work go on, at the computer or in the dashboard."));
@@ -452,7 +495,7 @@ impl Computers {
                 l.drop_all("stopped", "The work was stopped by a person.");
             }
             "stop" => l.cancel_all(),
-            _ => return Err(Fail::invalid("action must be status, pause, resume, stop, lock or unlock")),
+            _ => return Err(Fail::invalid("action must be status, pause, resume, stop, lock, unlock or sign_in")),
         }
         self.note(&c, who, &format!("computer_{action}"), &json!({}), Duration::ZERO, "", None).await;
         Ok(json!({"ok": true}))
@@ -465,30 +508,21 @@ impl Computers {
             return Ok(json!({"cancelled": self.online(&c)?.cancel(id)}));
         }
         if let Some(c) = computer {
-            self.control(who, c, "stop", &CancellationToken::new()).await?;
+            self.control(who, c, "stop", None, &CancellationToken::new()).await?;
             return Ok(json!({"ok": true}));
         }
         let all: Vec<String> = self.links.iter().map(|l| l.key().clone()).collect();
         let mut stopped = 0;
         for id in &all {
             // One that left just now needs no stop, and one that is closed for this app is not its business.
-            stopped += usize::from(self.control(who, id, "stop", &CancellationToken::new()).await.is_ok());
+            stopped += usize::from(self.control(who, id, "stop", None, &CancellationToken::new()).await.is_ok());
         }
         Ok(json!({"stopped": stopped}))
     }
 
     /// What an app sees of the computers.
     pub async fn list(&self, who: &Caller) -> Result<Vec<Value>> {
-        Ok(self
-            .all()
-            .await?
-            .iter()
-            .filter(|c| c.enabled && !c.revoked && (c.mcp_enabled || who.from != From::Mcp))
-            .map(|c| match self.link(&c.id) {
-                Some(l) => l.brief(c),
-                None => json!({"id": c.id, "name": c.name, "online": false}),
-            })
-            .collect())
+        Ok(self.all().await?.iter().filter(|c| c.enabled && !c.revoked && (c.mcp_enabled || who.from != From::Mcp)).map(|c| self.brief(c)).collect())
     }
 
     /// A tool call of an MCP client. Its permission to use the tool was checked before.

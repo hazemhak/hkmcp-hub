@@ -69,6 +69,7 @@ test("an administrator adds a server, checks its key and works on it", async ({ 
     await page.getByRole("button", { name: "Actions for big.bin" }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Download" }).click()]);
     expect(statSync(await download.path()).size).toBe(3_000_000);
+    expect(download.url()).toMatch(/^http/);
     await page.getByRole("button", { name: "Actions for big.bin" }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
     await page.getByRole("dialog").getByLabel("New name").fill("small.bin");

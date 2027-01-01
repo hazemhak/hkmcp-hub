@@ -35,7 +35,7 @@ impl Rule {
                 Some(c) => Category::ALL.iter().any(|x| x.as_str() == c),
                 None => super::ops::find(e).is_some(),
             };
-            if !known {
+            if !known && !super::ops::gone(e) {
                 bail!("\"{e}\" is not a known permission");
             }
         }

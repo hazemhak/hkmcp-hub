@@ -46,17 +46,17 @@ export function Permissions({ computer: c, actions }: { computer: Computer; acti
         </div>
       </Card>
       <Card className="space-y-3 p-4">
-        <h2 className="text-sm font-semibold">{t("Remote unlock")}</h2>
+        <h2 className="text-sm font-semibold">{t("Unlocking and signing in")}</h2>
         <div className="divide-y">
-          <Row label={t("Unlock this computer from the hub")} hint={t("For you and for AI apps. It works while the computer is awake and its user is still signed in, not after a restart.")}>
+          <Row label={t("Unlock and sign in from the hub")} hint={t("For you and for AI apps, while the computer is on and awake. After a restart only accounts that were added at the computer can be signed in.")}>
             {(id) => <Switch id={id} disabled={off} checked={r.permissions.unlock} onCheckedChange={(unlock) => set({ permissions: { ...r.permissions, unlock } })} />}
           </Row>
           {r.permissions.unlock && (
             <>
-              <Row label={t("Ask me each time an AI app wants to unlock it")} hint={t("Also when the other actions need no approval.")}>
+              <Row label={t("Ask me each time an AI app wants to unlock it or sign in")} hint={t("Also when the other actions need no approval.")}>
                 {(id) => <Switch id={id} disabled={off} checked={r.unlock_approval} onCheckedChange={(unlock_approval) => set({ unlock_approval })} />}
               </Row>
-              <Row label={t("Lock again after (seconds without work)")} hint={t("Only when it was unlocked from here. An emergency stop locks it at once.")}>
+              <Row label={t("Lock again after (seconds without work)")} hint={t("Only when it was unlocked or signed in from here. An emergency stop locks it at once.")}>
                 {(id) => <Input id={id} className="w-28" type="number" min={15} max={3600} value={Number.isNaN(r.relock_secs) ? "" : r.relock_secs} onChange={(e) => set({ relock_secs: e.target.valueAsNumber })} />}
               </Row>
             </>
@@ -65,7 +65,8 @@ export function Permissions({ computer: c, actions }: { computer: Computer; acti
         {r.permissions.unlock && (
           <>
             <UnlockState computer={c} />
-            {!r.unlock_approval && <Notice tone="warning">{t("AI apps can unlock this computer without asking you. Anybody near its screen can use it until it locks again.")}</Notice>}
+            <Accounts computer={c} />
+            {!r.unlock_approval && <Notice tone="warning">{t("AI apps can unlock this computer and sign in on it without asking you. Anybody near its screen can use it until it locks again.")}</Notice>}
           </>
         )}
       </Card>
@@ -160,12 +161,36 @@ export function Permissions({ computer: c, actions }: { computer: Computer; acti
 function UnlockState({ computer: c }: { computer: Computer }) {
   const { t } = useI18n();
   if (!c.info.features) return null;
-  if (c.info.unlock === "ready" && c.info.permissions.unlock) return <Notice>{t("It is set up at the computer.")}</Notice>;
+  if (c.info.unlock === "ready" && c.info.permissions.unlock) return <Notice>{t("Unlocking is set up at the computer.")}</Notice>;
   if (c.info.unlock === "unsupported") return <Notice tone="warning">{t("The agent there cannot do this. It needs agent 0.14 or newer, on a computer with an Intel or AMD processor.")}</Notice>;
   return (
     <Notice tone="warning">
       {c.info.unlock === "refused" && <p>{t("Windows did not accept the stored password, so it was deleted. It probably changed.")}</p>}
       <p>{t("One step is left at the computer: open HKCUA there, press “Turn on…” next to Remote unlock, and enter the Windows password (not the PIN). It stays on that computer, encrypted.")}</p>
     </Notice>
+  );
+}
+
+/** The accounts that somebody added at the computer. */
+function Accounts({ computer: c }: { computer: Computer }) {
+  const { t } = useI18n();
+  const all = c.service?.accounts ?? [];
+  // Only operators get the names.
+  if (c.service && !c.service.accounts) return null;
+  if (!all.length)
+    return <Notice>{t("To sign accounts in from here, also after a restart, add them once at the computer: open HKCUA there, press “Accounts…” next to Sign-in from the hub, and enter the Windows password of each account. It needs agent 0.16 or newer. The passwords stay on that computer, encrypted.")}</Notice>;
+  return (
+    <div className="rounded-lg border p-3">
+      <p className="text-[13px] font-medium">{t("Accounts that can be signed in from here")}</p>
+      <ul className="mt-2 space-y-2 text-sm">
+        {all.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center justify-between gap-2">
+            <bdi className="min-w-0 break-all">{a.name}</bdi>
+            <Badge tone={a.refused ? "bad" : a.signed_in ? "good" : "neutral"}>{a.refused ? t("Needs its new password") : a.signed_in ? t("Signed in") : t("Not signed in")}</Badge>
+          </li>
+        ))}
+      </ul>
+      {all.some((a) => a.refused) && <p className="mt-2 text-[13px] text-muted-foreground">{t("Windows did not accept a stored password, so it was deleted. Enter the new one at the computer.")}</p>}
+    </div>
   );
 }

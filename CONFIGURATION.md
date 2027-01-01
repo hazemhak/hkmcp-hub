@@ -104,7 +104,7 @@ Only for a Synology NAS, in the settings of the device:
 | Setting | Default |
 |---|---|
 | Functions without a public guide | On |
-| Pictures of cameras and photos for AI apps | Off |
+| Pictures of cameras for AI apps | Off |
 | Containers with full rights | Off |
 | Look for new functions every | 24 hours |
 

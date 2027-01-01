@@ -88,9 +88,10 @@ Section "$(Auto)" Auto
 SectionEnd
 
 Section Uninstall
-  ; Does nothing when remote unlock was never set up. Otherwise it deletes the stored password, and Windows asks for
+  ; Does nothing when neither remote unlock nor signing in from the hub was set up. Otherwise it deletes the stored
+  ; passwords and the service, and Windows asks for
   ; consent. When the person says no, the add-on deletes it itself at the next lock, because the program is gone.
-  ExecWait '"$INSTDIR\HKCUA.exe" --unlock-off'
+  ExecWait '"$INSTDIR\HKCUA.exe" --remove-all'
   ExecWait '"$INSTDIR\HKCUA.exe" --quit'
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "HKCUA"
   DeleteRegKey HKCU "${KEY}"

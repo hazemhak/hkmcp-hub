@@ -84,6 +84,7 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 | Hub | 7 tests with a stand-in for the agent: pairing codes that work once, revoked and wrong tokens, permissions, approvals, workflows, live view, history without typed text | Pass |
 | Dashboard | 2 tests in Chrome with the same stand-in, and every page looked at in light, dark, English, Arabic and phone size | Pass |
 | Remote unlock | A locked desktop with a real agent and hub, on Windows Server 2022 and 2025: unlock, lock again after the time, after an emergency stop, a changed Windows password (one try, then deleted), the new password, turned off without anything left, no password in the history. Unlocking took 100 to 210 ms. The same steps on Windows 10 22H2 and Windows 11 (x64) in virtual machines, also signing in by hand at the keyboard: 220 to 300 ms | Pass |
+| Sign-in from the hub | On Windows 10 22H2 and Windows 11 (x64) in virtual machines, after a real restart and with nobody signed in: two accounts set up, a wrong password refused, the first signed in and a program used, the second refused while the desktop is open and signed in behind the lock, the first again with its program still running, locked again after the time, turned off without anything left, no password in the history. Also while Windows replaces its sign-in screen: the hub asks again by itself. Signing in took 5 to 7 s, 15 to 17 s when the first request was lost, and 1 to 3 s for an account that was still signed in. 4 of 4 runs with the final version; before the correction 2 of 7 lost a request | Pass |
 | Remote unlock after Remote Desktop | On Windows 10 22H2 and Windows 11 (x64) in virtual machines, with FreeRDP as the visitor: connect, close, unlock from the hub, work in a program, lock again, unlock again. Three times in a row, also with the add-on set up while the sign-in screen was already open. Unlocking took 430 to 620 ms | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
 
@@ -117,7 +118,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 ## Not tested
 
 - **A real ESXi host**, of any version. Logs, start with the host, and taking disks out through VMware's export are not in the simulator at all. They follow VMware's documents
-- **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, Photos, details of backups, and building Compose projects
+- **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, details of backups, and building Compose projects
 - **Any installation on a real ESXi host.** Windows with the LSI Logic SAS controller that it gets there is the least certain part. Windows Server 2016, 2019 and 2025 were not installed anywhere
 - **Signatures (GPG) of installation images.** The hub only compares the SHA-256 from the maker's site
 - **Windows 11 as a virtual machine.** Not offered, because a standalone host has no virtual TPM
@@ -136,6 +137,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 - **A signed update of the agent from the dashboard.** The checks of version and signature have tests, the exchange of the program has not
 - **The agent at administrator prompts and over Remote Desktop.** It refuses these by design, and that was not tried on a real desktop
 - **Remote unlock after a restart of Windows**, when it was turned off and on again before. Every setup now has a file of its own, because Windows deletes the old one at its next start; the tests do not restart the computer
+- **Sign-in from the hub on an ordinary computer at home**: with a Microsoft account, a work account, Wi-Fi that connects only after signing in, a BitLocker PIN, an antivirus program such as Avast, or a hub with a certificate of its own authority. Also an update of the service from the dashboard
 - **Remote unlock on an ordinary computer at home**, also after Microsoft's own Remote Desktop program, with a Microsoft account, a work account, an account that signs in with a PIN or a face, a screen that Windows turned off, or an antivirus program such as Avast. The tests use local accounts with a password. Computers with an ARM processor cannot use it
 
 - **Tailscale Funnel and Serve over https with a real Tailscale account**, and the certificate. Headscale does not have them. The commands follow Tailscale's program, and a stand-in was used

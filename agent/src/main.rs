@@ -32,6 +32,8 @@ mod net;
 #[cfg(windows)]
 mod picture;
 #[cfg(windows)]
+mod service;
+#[cfg(windows)]
 mod shared;
 #[cfg(windows)]
 #[path = "../unlock/src/store.rs"]
@@ -54,7 +56,7 @@ mod win;
 #[cfg(windows)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(code) = unlock::command(&args) {
+    if let Some(code) = unlock::command(&args).or_else(|| service::command(&args)) {
         std::process::exit(code);
     }
     ui::main(&args);
