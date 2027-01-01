@@ -143,7 +143,7 @@ export async function mcp(hub: Hub, path: string, token: string, method: string,
 export const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
 
 /** Opens pages in every look and checks that nothing is wider than the screen. Set SHOTS=folder to keep pictures. */
-export async function fits(page: Page, hub: Hub, pages: string[]) {
+export async function fits(page: Page, hub: Hub, pages: string[], ready?: () => Promise<unknown>) {
   for (const look of [
     { name: "en-light", language: "en", theme: "light", size: { width: 1360, height: 860 } },
     { name: "ar-dark", language: "ar", theme: "dark", size: { width: 1360, height: 860 } },
@@ -155,6 +155,7 @@ export async function fits(page: Page, hub: Hub, pages: string[]) {
       await page.goto(hub.url + path);
       await expect(page.locator("main h1")).toBeVisible();
       await expect(page.getByRole("status", { name: /Loading|جارٍ التحميل/ })).toHaveCount(0, { timeout: 60_000 }); // Package lists of a machine with many packages take seconds.
+      await ready?.();
       if (process.env.SHOTS) await page.waitForTimeout(500);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect.soft(wide, `${path} is wider than the screen in ${look.name}`).toBeLessThanOrEqual(0);

@@ -86,7 +86,6 @@ async fn talk(c: Ctx, id: String, mut s: WebSocket) {
                 break;
             }
         }
-        let _ = tokio::time::timeout(Duration::from_secs(5), to_browser.close()).await;
     };
     let up = async {
         // The browser answers every ping, so silence means that it is gone.
@@ -112,5 +111,6 @@ async fn talk(c: Ctx, id: String, mut s: WebSocket) {
         () = forbidden => {}
         () = signed_out(c.hub.clone(), c.user.id_hash.clone()) => {}
     }
-    let _ = tokio::time::timeout(Duration::from_secs(5), to_host.close()).await;
+    let bye = async { tokio::join!(to_host.close(), to_browser.close()) };
+    let _ = tokio::time::timeout(Duration::from_secs(5), bye).await;
 }
