@@ -202,7 +202,7 @@ pub fn cloud(s: &Setup, hash: &str, instance: &str) -> Vec<(&'static str, Vec<u8
 
 pub fn preseed(s: &Setup, hash: &str) -> Vec<u8> {
     let mut o = String::new();
-    let mut d = |k: &str, t: &str, v: &str| drop(writeln!(o, "d-i {k} {t} {v}"));
+    let mut d = |k: &str, t: &str, v: &str| { let _ = writeln!(o, "d-i {k} {t} {v}"); };
     d("debian-installer/locale", "string", "en_US.UTF-8");
     d("keyboard-configuration/xkb-keymap", "select", &s.keyboard);
     d("netcfg/choose_interface", "select", "auto");

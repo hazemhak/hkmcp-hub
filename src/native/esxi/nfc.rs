@@ -94,7 +94,7 @@ impl Lease {
                 loop {
                     tokio::time::sleep(every).await;
                     let p = percent.load(std::sync::atomic::Ordering::Relaxed);
-                    let _ = c.call("HttpNfcLeaseProgress", &mor, &W::new(|w| drop(w.t("percent", p)))).await;
+                    let _ = c.call("HttpNfcLeaseProgress", &mor, &W::new(|w| { w.t("percent", p); })).await;
                 }
             }))
         };
@@ -134,7 +134,7 @@ impl Lease {
         if r.status().is_success() { Ok(()) } else { Err(refused(r.status(), &d.name)) }
     }
     pub async fn complete(self) -> Result<(), Fail> {
-        let _ = self.c.call("HttpNfcLeaseProgress", &self.mor, &W::new(|w| drop(w.t("percent", 100)))).await;
+        let _ = self.c.call("HttpNfcLeaseProgress", &self.mor, &W::new(|w| { w.t("percent", 100); })).await;
         self.c.call("HttpNfcLeaseComplete", &self.mor, "").await.map(drop)
     }
     pub async fn abort(self) {

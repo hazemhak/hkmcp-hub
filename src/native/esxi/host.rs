@@ -62,7 +62,7 @@ async fn rights(c: &Client) -> Result<Value, Fail> {
     let s = c.get(&c.manager("sessionManager")?, &["currentSession"]).await?;
     let body = W::new(|w| {
         w.mor("entity", &c.place.host).t("sessionId", s.at("currentSession").str("key"));
-        RIGHTS.iter().for_each(|r| drop(w.t("privId", r.0)));
+        RIGHTS.iter().for_each(|r| { w.t("privId", r.0); });
     });
     let r = c.call("HasPrivilegeOnEntity", &c.manager("authorizationManager")?, &body).await?;
     let has: Vec<bool> = r.all("returnval").map(|v| v.text == "true").collect();
@@ -236,12 +236,12 @@ async fn logs(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let dm = c.manager("diagnosticManager")?;
     let log = text(a, "log");
     if log.is_empty() {
-        let r = c.call("QueryDescriptions", &dm, &W::new(|w| drop(w.mor("host", &c.place.host)))).await?;
+        let r = c.call("QueryDescriptions", &dm, &W::new(|w| { w.mor("host", &c.place.host); })).await?;
         return Ok(json!({"logs": r.all("returnval").map(|l| json!({"log": l.str("key"), "file": l.str("fileName")})).collect::<Vec<_>>()}));
     }
     let want = a.get("limit").and_then(Value::as_u64).unwrap_or(100) as i64;
     let find = text(a, "filter").to_lowercase();
-    let read = |start: i64, lines: i64| W::new(|w| drop(w.mor("host", &c.place.host).t("key", log).t("start", start).t("lines", lines)));
+    let read = |start: i64, lines: i64| W::new(|w| { w.mor("host", &c.place.host).t("key", log).t("start", start).t("lines", lines); });
     // A start behind the end answers with the number of lines and no text.
     let end = c.call("BrowseDiagnosticLog", &dm, &read(i32::MAX.into(), 1)).await?.at("returnval").int("lineEnd").unwrap_or(0);
     let span = if find.is_empty() { want } else { (want * 20).min(5000) };
@@ -265,7 +265,7 @@ async fn maintenance(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Resul
         }
     }
     let name = if enter { "EnterMaintenanceMode_Task" } else { "ExitMaintenanceMode_Task" };
-    c.task(name, &c.place.host, &W::new(|w| drop(w.t("timeout", 120))), ctx.ct, Duration::from_secs(150), |_| {}).await?;
+    c.task(name, &c.place.host, &W::new(|w| { w.t("timeout", 120); }), ctx.ct, Duration::from_secs(150), |_| {}).await?;
     Ok(json!({"maintenance": enter, "changed": true}))
 }
 
@@ -276,7 +276,7 @@ async fn host_power(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>)
         return Err(Fail::new("wrong_state", "The host is not in maintenance mode. Stop its machines and enter maintenance mode first, or use force."));
     }
     let name = if op == "host_reboot" { "RebootHost_Task" } else { "ShutdownHost_Task" };
-    let body = W::new(|w| drop(w.t("force", force)));
+    let body = W::new(|w| { w.t("force", force); });
     match c.task(name, &c.place.host, &body, ctx.ct, Duration::from_secs(20), |_| {}).await {
         // The host goes away before it can say that it is done.
         Ok(_) => {}
@@ -331,7 +331,7 @@ async fn network_system(c: &Client) -> Result<Mor, Fail> {
 /// Adds a port group for machines. The switch keeps its own rules.
 pub(super) async fn add_portgroup(c: &Client, name: &str, switch: &str, vlan: i64) -> Result<(), Fail> {
     let ns = network_system(c).await?;
-    let body = W::new(|w| drop(w.el("portgrp", |w| drop(w.t("name", name).t("vlanId", vlan).t("vswitchName", switch).el("policy", |_| {})))));
+    let body = W::new(|w| { w.el("portgrp", |w| { w.t("name", name).t("vlanId", vlan).t("vswitchName", switch).el("policy", |_| {}); }); });
     c.call("AddPortGroup", &ns, &body).await?;
     Ok(())
 }
@@ -358,7 +358,7 @@ async fn portgroup(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     }
     let ns = network_system(c).await?;
     if action == "remove" {
-        c.call("RemovePortGroup", &ns, &W::new(|w| drop(w.t("pgName", name)))).await?;
+        c.call("RemovePortGroup", &ns, &W::new(|w| { w.t("pgName", name); })).await?;
         return Ok(json!({"name": name, "removed": true}));
     }
     let vlan = a.get("vlan").and_then(Value::as_i64).or(old.int("spec.vlanId")).unwrap_or(0);

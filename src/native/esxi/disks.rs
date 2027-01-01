@@ -47,10 +47,10 @@ pub(super) fn write_disk(w: &mut W, key: i64, controller: i64, unit: i64, file: 
 pub(super) fn write_cd(w: &mut W, key: i64, controller: i64, unit: i64, image: Option<&DsPath>) {
     w.t("key", key);
     match image {
-        Some(p) => w.typed("backing", "VirtualCdromIsoBackingInfo", |w| drop(w.t("fileName", p))),
-        None => w.typed("backing", "VirtualCdromRemotePassthroughBackingInfo", |w| drop(w.t("deviceName", "").t("exclusive", false))),
+        Some(p) => w.typed("backing", "VirtualCdromIsoBackingInfo", |w| { w.t("fileName", p); }),
+        None => w.typed("backing", "VirtualCdromRemotePassthroughBackingInfo", |w| { w.t("deviceName", "").t("exclusive", false); }),
     };
-    w.el("connectable", |w| drop(w.t("startConnected", image.is_some()).t("allowGuestControl", true).t("connected", image.is_some())));
+    w.el("connectable", |w| { w.t("startConnected", image.is_some()).t("allowGuestControl", true).t("connected", image.is_some()); });
     w.t("controllerKey", controller).t("unitNumber", unit);
 }
 
@@ -126,7 +126,7 @@ pub(super) async fn attach_to(ctx: &Ctx<'_>, c: &Client, vm: &Mor, p: &DsPath) -
     let body = W::new(|w| {
         w.el("deviceChange", |w| {
             w.t("operation", "add").typed("device", "VirtualDisk", |w| {
-                w.t("key", -101).typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| drop(w.t("fileName", p).t("diskMode", "persistent")));
+                w.t("key", -101).typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| { w.t("fileName", p).t("diskMode", "persistent"); });
                 w.t("controllerKey", ctrl).t("unitNumber", unit).t("capacityInKB", 0);
             });
         });
@@ -136,14 +136,14 @@ pub(super) async fn attach_to(ctx: &Ctx<'_>, c: &Client, vm: &Mor, p: &DsPath) -
 pub(super) async fn copy(c: &Client, from: impl std::fmt::Display, to: &DsPath, provisioning: &str, ct: &CancellationToken, seen: impl FnMut(i64)) -> Result<(), Fail> {
     let body = W::new(|w| {
         w.t("sourceName", from).mor("sourceDatacenter", &c.place.datacenter).t("destName", to).mor("destDatacenter", &c.place.datacenter);
-        w.typed("destSpec", "VirtualDiskSpec", |w| drop(w.t("diskType", match provisioning { "thin" => "thin", "thick" => "preallocated", _ => "eagerZeroedThick" }).t("adapterType", "lsiLogic")));
+        w.typed("destSpec", "VirtualDiskSpec", |w| { w.t("diskType", match provisioning { "thin" => "thin", "thick" => "preallocated", _ => "eagerZeroedThick" }).t("adapterType", "lsiLogic"); });
         w.t("force", false);
     });
     c.task("CopyVirtualDisk_Task", &c.manager("virtualDiskManager")?, &body, ct, Duration::from_secs(12 * 3600), seen).await?;
     Ok(())
 }
 pub(super) async fn extend(c: &Client, p: &DsPath, disk_gb: i64, ct: &CancellationToken) -> Result<(), Fail> {
-    let body = W::new(|w| drop(w.t("name", p).mor("datacenter", &c.place.datacenter).t("newCapacityKb", disk_gb << 20).t("eagerZero", false)));
+    let body = W::new(|w| { w.t("name", p).mor("datacenter", &c.place.datacenter).t("newCapacityKb", disk_gb << 20).t("eagerZero", false); });
     match c.task("ExtendVirtualDisk_Task", &c.manager("virtualDiskManager")?, &body, ct, Duration::from_secs(3600), |_| {}).await {
         Err(f) if f.code == "invalid_request" => Err(Fail::invalid(format!("The prepared disk cannot be made {disk_gb} GB large. It never gets smaller: {}", f.message))),
         r => r.map(drop),
@@ -168,7 +168,7 @@ async fn detach(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Val
     let d = find(&o, text(a, "disk"))?;
     let file = d.file.to_string();
     // Without a file operation the file stays.
-    let body = W::new(|w| drop(w.el("deviceChange", |w| drop(w.t("operation", "remove").typed("device", "VirtualDisk", |w| drop(w.t("key", d.node.int("key").unwrap_or(0)).t("controllerKey", d.node.int("controllerKey").unwrap_or(0)).maybe("unitNumber", d.node.int("unitNumber")).t("capacityInKB", d.kb)))))));
+    let body = W::new(|w| { w.el("deviceChange", |w| { w.t("operation", "remove").typed("device", "VirtualDisk", |w| { w.t("key", d.node.int("key").unwrap_or(0)).t("controllerKey", d.node.int("controllerKey").unwrap_or(0)).maybe("unitNumber", d.node.int("unitNumber")).t("capacityInKB", d.kb); }); }); });
     reconfigure(ctx, c, &o.mor, &body).await?;
     let mut v = shown(c, &o).await?;
     v["file_stays_at"] = json!(file);
@@ -205,7 +205,7 @@ pub(super) async fn set_cd(ctx: &Ctx<'_>, c: &Client, vm: &Mor, image: Option<&D
         }
     }
     if !changes.is_empty() {
-        let body = W::new(|w| changes.iter().for_each(|x| drop(w.el("deviceChange", |w| w.0.push_str(x)))));
+        let body = W::new(|w| changes.iter().for_each(|x| { w.el("deviceChange", |w| w.0.push_str(x)); }));
         reconfigure(ctx, c, vm, &body).await?;
     }
     Ok(changes.len())
@@ -219,9 +219,9 @@ pub(super) async fn search(c: &Client, p: &DsPath, pattern: &[&str], deep: bool,
     let browser = store.as_ref().and_then(|d| Mor::of(d.at("browser"))).ok_or_else(|| Fail::new("not_found", format!("There is no datastore {}.", p.store)))?;
     let body = W::new(|w| {
         w.t("datastorePath", p).el("searchSpec", |w| {
-            w.el("details", |w| drop(w.t("fileType", true).t("fileSize", true).t("modification", true).t("fileOwner", false)));
+            w.el("details", |w| { w.t("fileType", true).t("fileSize", true).t("modification", true).t("fileOwner", false); });
             w.t("searchCaseInsensitive", true);
-            pattern.iter().for_each(|m| drop(w.t("matchPattern", m)));
+            pattern.iter().for_each(|m| { w.t("matchPattern", m); });
             w.t("sortFoldersFirst", true);
         });
     });
@@ -260,7 +260,7 @@ pub(super) async fn make_folder(c: &Client, p: &DsPath) -> Result<(), Fail> {
     if p.path.is_empty() {
         return Ok(());
     }
-    let body = W::new(|w| drop(w.t("name", p).mor("datacenter", &c.place.datacenter).t("createParentDirectories", true)));
+    let body = W::new(|w| { w.t("name", p).mor("datacenter", &c.place.datacenter).t("createParentDirectories", true); });
     match c.call("MakeDirectory", &c.manager("fileManager")?, &body).await {
         Err(f) if f.code != "exists" => Err(f),
         _ => Ok(()),
@@ -270,7 +270,7 @@ pub(super) async fn delete(c: &Client, p: &DsPath, ct: &CancellationToken) -> Re
     if p.path.is_empty() {
         return Err(Fail::invalid("a datastore itself is never deleted"));
     }
-    let body = W::new(|w| drop(w.t("name", p).mor("datacenter", &c.place.datacenter)));
+    let body = W::new(|w| { w.t("name", p).mor("datacenter", &c.place.datacenter); });
     c.task("DeleteDatastoreFile_Task", &c.manager("fileManager")?, &body, ct, Duration::from_secs(120), |_| {}).await?;
     Ok(())
 }
@@ -374,7 +374,7 @@ async fn copy_machine(p: Progress, c: Arc<Client>, o: Obj, new: String, folder: 
 pub(super) fn copied_spec(o: &Obj, name: &str, folder: &DsPath, files: &[DsPath]) -> String {
     W::new(|w| {
         w.t("name", name).t("guestId", o.str("config.guestId")).maybe("annotation", o.opt("config.annotation"));
-        w.el("files", |w| drop(w.t("vmPathName", format!("[{}] {}/{}.vmx", folder.store, folder.path, name))));
+        w.el("files", |w| { w.t("vmPathName", format!("[{}] {}/{}.vmx", folder.store, folder.path, name)); });
         w.maybe("numCPUs", o.int("config.hardware.numCPU")).maybe("numCoresPerSocket", o.int("config.hardware.numCoresPerSocket")).maybe("memoryMB", o.int("config.hardware.memoryMB"));
         let mut files = files.iter();
         for d in devices(o) {

@@ -309,7 +309,7 @@ fn restored_spec(m: &Manifest, name: &str, store: &str, net: &(Mor, String)) -> 
     let mut sizes = m.disks.iter().map(|d| d.capacity_kb);
     Ok(W::new(|w| {
         w.t("name", name).t("guestId", n.str("guestId")).maybe("annotation", n.opt("annotation"));
-        w.el("files", |w| drop(w.t("vmPathName", format!("[{store}]"))));
+        w.el("files", |w| { w.t("vmPathName", format!("[{store}]")); });
         w.maybe("numCPUs", n.int("numCPUs")).maybe("numCoresPerSocket", n.int("numCoresPerSocket")).maybe("memoryMB", n.int("memoryMB"));
         for d in n.all("deviceChange").map(|d| d.at("device")) {
             let ty = d.ty.as_str();
@@ -329,11 +329,11 @@ fn restored_spec(m: &Manifest, name: &str, store: &str, net: &(Mor, String)) -> 
                     let key = |k: &str| d.int(k).map(|k| if k > 0 && !(200..=201).contains(&k) { -k } else { k });
                     w.maybe("key", key("key"));
                     if ty == "VirtualDisk" {
-                        w.typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| drop(w.t("fileName", format!("[{store}]")).t("diskMode", "persistent").t("thinProvisioned", true)));
+                        w.typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| { w.t("fileName", format!("[{store}]")).t("diskMode", "persistent").t("thinProvisioned", true); });
                         w.maybe("controllerKey", key("controllerKey")).maybe("unitNumber", d.int("unitNumber")).t("capacityInKB", sizes.next().unwrap_or(0));
                     } else if nic {
-                        w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| drop(w.t("deviceName", &net.1).mor("network", &net.0)));
-                        w.el("connectable", |w| drop(w.t("startConnected", true).t("allowGuestControl", true).t("connected", true)));
+                        w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| { w.t("deviceName", &net.1).mor("network", &net.0); });
+                        w.el("connectable", |w| { w.t("startConnected", true).t("allowGuestControl", true).t("connected", true); });
                         w.t("addressType", "generated");
                     } else {
                         w.t("busNumber", d.int("busNumber").unwrap_or(0));

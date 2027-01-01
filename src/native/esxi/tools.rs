@@ -1,7 +1,7 @@
 //! What AI apps and the dashboard can ask of an ESXi host.
 use super::super::{
     Manager,
-    ops::{Approval, Category, LIMIT, Level, OFFSET, On, Op, Param, Risk, Ty, opt, ops, req},
+    ops::{LIMIT, OFFSET, Op, Param, Ty, opt, ops, req},
 };
 
 pub const GROUPS: &[(&str, &str)] = &[
@@ -55,6 +55,12 @@ macro_rules! install {
           opt("register", Ty::Bool, "Add it to the SSH Manager or the Windows Manager. AI access stays off there")]
     };
 }
+
+/// For the work over several devices, which can choose the host itself.
+pub const PROVISION: &[Param] = install!(
+    opt("host", Ty::Text(100), "ESXi host, by id or name. The one with the most free memory when missing"),
+    req("image", Ty::Text(1024), "System such as ubuntu-24.04, debian-13 or rocky-9, or an image of the library")
+);
 
 #[rustfmt::skip]
 pub const OPS: &[Op] = ops![

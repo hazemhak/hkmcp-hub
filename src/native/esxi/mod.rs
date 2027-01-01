@@ -26,6 +26,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use xml::{Node, W};
 
+pub(crate) use deploy::credential;
 pub use deploy::{Profile, recover, shared, start as provision, valid_profile};
 pub use disks::{read_file, write_file};
 pub use host::{detect, limits, status};
@@ -298,11 +299,11 @@ impl Client {
                 for t in &types {
                     w.el("propSet", |w| {
                         w.t("type", t);
-                        paths.iter().for_each(|p| drop(w.t("pathSet", p)));
+                        paths.iter().for_each(|p| { w.t("pathSet", p); });
                     });
                 }
                 for o in objs {
-                    w.el("objectSet", |w| drop(w.mor("obj", o).t("skip", false)));
+                    w.el("objectSet", |w| { w.mor("obj", o).t("skip", false); });
                 }
             });
         });
@@ -315,18 +316,18 @@ impl Client {
     pub async fn every(&self, ty: &str, paths: &[&str]) -> Result<Vec<Obj>, Fail> {
         let vm = self.manager("viewManager")?;
         let root = self.manager("rootFolder")?;
-        let body = W::new(|w| drop(w.mor("container", &root).t("type", ty).t("recursive", true)));
+        let body = W::new(|w| { w.mor("container", &root).t("type", ty).t("recursive", true); });
         let r = self.call("CreateContainerView", &vm, &body).await?;
         let view = Mor::of(r.at("returnval")).ok_or_else(|| Fail::new("vmware", "The host made no view."))?;
         let body = W::new(|w| {
             w.el("specSet", |w| {
                 w.el("propSet", |w| {
                     w.t("type", ty);
-                    paths.iter().for_each(|p| drop(w.t("pathSet", p)));
+                    paths.iter().for_each(|p| { w.t("pathSet", p); });
                 });
                 w.el("objectSet", |w| {
                     w.mor("obj", &view).t("skip", true);
-                    w.typed("selectSet", "TraversalSpec", |w| drop(w.t("name", "all").t("type", "ContainerView").t("path", "view").t("skip", false)));
+                    w.typed("selectSet", "TraversalSpec", |w| { w.t("name", "all").t("type", "ContainerView").t("path", "view").t("skip", false); });
                 });
             });
         });
@@ -347,7 +348,7 @@ impl Client {
                 out.push(Obj { mor, props });
             }
             let Some(token) = v.opt("token") else { return Ok(out) };
-            let next = W::new(|w| drop(w.t("token", token)));
+            let next = W::new(|w| { w.t("token", token); });
             r = self.call("ContinueRetrievePropertiesEx", &pc, &next).await?;
         }
     }

@@ -6,7 +6,6 @@ use super::{
     images::{self, Family, System},
     machines::{self, New, free_name, int, on, pick_network, pick_store, valid_name},
     nfc, power,
-    xml::W,
 };
 use super::super::{
     Caller, From, Manager, Native, Reach, Seat, synology,
@@ -347,8 +346,7 @@ pub async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, asked: &Map<String, Value>) -
     if let Image::Nas(s, _) = &image {
         hosts.push(s.h.clone());
     }
-    let mut input = asked.clone();
-    input.remove("profile_script");
+    let input = asked.clone();
     let spec = Spec { system, image, name, guest, cpus, memory_mb, disk_gb, provisioning, store, network, efi, password, run };
     let me = Seat::of(ctx);
     let plan = Plan { kind: "esxi_deployment", title, hosts: &hosts, input: json!({"asked": input}) };
@@ -360,7 +358,7 @@ fn hostname(name: &str, windows: bool) -> String {
 }
 
 /// The password of the account: a stored one, or a new one that only the vault knows.
-async fn credential(n: &Native, asked: &str, machine: &str) -> Result<(String, String, String), Fail> {
+pub(crate) async fn credential(n: &Native, asked: &str, machine: &str) -> Result<(String, String, String), Fail> {
     if !asked.is_empty() {
         let row: Option<(String, String, Vec<u8>)> =
             sqlx::query_as("SELECT id,name,secret FROM native_credentials WHERE name=? COLLATE NOCASE AND kind='password' AND shared=1").bind(asked).fetch_optional(&n.db).await.map_err(Fail::internal)?;
@@ -602,7 +600,7 @@ async fn finish(p: Progress, ctx: &Ctx<'_>, mut r: Running) -> Result<Value, Fai
     }
 
     p.step("Waiting for the new system", 92).await?;
-    let until = now_ms() + if cfg!(feature = "test-tools") { 5_000 } else { if r.prepared { 30 } else { 15 } * 60_000 };
+    let until = now_ms() + if cfg!(feature = "test-tools") { 5_000 } else { (if r.prepared { 30 } else { 15 }) * 60_000 };
     let (mut ip, mut tools, mut ssh) = (r.setup.fixed(), false, false);
     let wants_ssh = !r.windows || r.setup.register;
     while now_ms() < until {

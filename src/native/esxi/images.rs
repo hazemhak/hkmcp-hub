@@ -227,7 +227,8 @@ impl Native {
 }
 
 fn room(dir: &std::path::Path, need: u64) -> Result<(), Fail> {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    // A disk that cannot be asked is no reason to refuse.
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return Ok(()) };
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.into());
     let free = disks.iter().filter(|d| dir.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(sysinfo::Disk::available_space);
     match free {
@@ -264,7 +265,7 @@ pub fn recognize(label: &str) -> Option<&'static System> {
 pub fn start_alone(path: &std::path::Path, family: Family, answers: Option<&[u8]>) -> Result<Vec<(u64, bytes::Bytes)>, Fail> {
     let mut i = Image::open(std::fs::File::open(path).map_err(Fail::internal)?)?;
     let bad = |what: &str| Fail::new("bad_image", format!("The image has no {what}, so its installer cannot be started without questions."));
-    let mut menu = |i: &mut Image<std::fs::File>, text: String| -> Result<Vec<(u64, bytes::Bytes)>, Fail> {
+    let menu = |i: &mut Image<std::fs::File>, text: String| -> Result<Vec<(u64, bytes::Bytes)>, Fail> {
         let p = i.find("boot/grub/grub.cfg")?.ok_or_else(|| bad("boot menu"))?;
         p.replace(text.as_bytes())
     };

@@ -249,6 +249,17 @@ impl Ctx<'_> {
     }
 }
 
+/// What only the code of one service knows. Boxed, because these futures are large.
+fn by_service<'a>(ctx: &'a Ctx<'a>, m: Manager, op: &'a str, a: &'a JsonObject) -> BoxFuture<'a, Result<Value, Fail>> {
+    match m {
+        Manager::Ssh => Box::pin(posix::run(ctx, op, a)),
+        Manager::Windows => Box::pin(windows::run(ctx, op, a)),
+        Manager::Esxi => Box::pin(esxi::run(ctx, op, a)),
+        Manager::Synology => Box::pin(synology::run(ctx, op, a)),
+        Manager::Infrastructure => Box::pin(async { Err(Fail::invalid("this operation has no device of its own")) }),
+    }
+}
+
 /// A device that takes part in work with its own permission, for as long as the work lasts.
 #[derive(Clone)]
 pub struct Seat {
@@ -517,6 +528,11 @@ impl Native {
         }
     }
 
+    /// A call that is a part of another one.
+    fn call_within<'a>(self: &'a Arc<Self>, caller: &'a Caller, op: &'static Op, args: JsonObject, ct: &'a CancellationToken) -> BoxFuture<'a, Result<Value, Fail>> {
+        Box::pin(self.call(caller, op, args, ct))
+    }
+
     /// Runs one operation: checks it, asks for approval where needed, and writes it into the history.
     pub async fn call(self: &Arc<Self>, caller: &Caller, op: &'static Op, args: JsonObject, ct: &CancellationToken) -> Result<Value, Fail> {
         let started = Instant::now();
@@ -667,7 +683,7 @@ impl Native {
         if op.on == On::Many {
             let mut work: Vec<BoxFuture<'_, Value>> = vec![];
             for (h, reach) in hosts.iter().zip(&reach) {
-                work.push(Box::pin(self.commands(caller, h, *reach, op.manager, args, ct)));
+                work.push(self.commands(caller, h, *reach, op.manager, args, ct));
             }
             let results: Vec<Value> = futures::stream::iter(work).buffered(16).collect().await;
             return Ok(json!({"results": results}));
@@ -688,6 +704,9 @@ impl Native {
     /// Leave for one more device in a piece of work, by the same rules as a call of `op` on it. `path` is what the call
     /// would be about, and what a person who approves it sees.
     pub async fn seat(self: &Arc<Self>, caller: &Caller, op: &str, device: &str, path: &str, ct: &CancellationToken) -> Result<Seat, Fail> {
+        self.seat_for(caller, op, device, json!({"path": path}), ct).await
+    }
+    pub async fn seat_for(self: &Arc<Self>, caller: &Caller, op: &str, device: &str, args: Value, ct: &CancellationToken) -> Result<Seat, Fail> {
         let op = ops::find(op).ok_or_else(|| Fail::internal(format!("no operation {op}")))?;
         if !self.on(op.manager) {
             return Err(Fail::new("disabled", "The manager of this device is turned off."));
@@ -695,9 +714,8 @@ impl Native {
         let table = self.table.load_full();
         let h = self.find_target(&table, caller, op.manager, device)?;
         let t = h.target.load_full();
-        let mut args = JsonObject::new();
-        args.insert("device_id".into(), json!(t.id));
-        args.insert("path".into(), json!(path));
+        let mut args = args.as_object().cloned().unwrap_or_default();
+        args.insert(op.target_param().map_or("device_id", |p| p.name).into(), json!(t.id));
         let g = self.permit(&table, caller, &t, op, &args)?;
         if g.approval && caller.from != From::Admin {
             self.approval(caller, op, std::slice::from_ref(&t), &args, "", ct).await?;
@@ -707,7 +725,10 @@ impl Native {
     }
 
     /// Several commands on one server, one after another. Stops at the first that could not run.
-    async fn commands(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, reach: Reach, m: Manager, args: &JsonObject, ct: &CancellationToken) -> Value {
+    fn commands<'a>(self: &'a Arc<Self>, caller: &'a Caller, h: &'a Arc<Host>, reach: Reach, m: Manager, args: &'a JsonObject, ct: &'a CancellationToken) -> BoxFuture<'a, Value> {
+        Box::pin(self.commands_inner(caller, h, reach, m, args, ct))
+    }
+    async fn commands_inner(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, reach: Reach, m: Manager, args: &JsonObject, ct: &CancellationToken) -> Value {
         let mut done = vec![];
         let t = h.target.load_full();
         for c in texts(args, "commands") {
@@ -778,7 +799,7 @@ impl Native {
         };
         let _busy = h.begin();
         let max = s.max_output_kb as usize * 1024;
-        if let Some(op) = ops::find(&format!("{}_{op}", m.as_str())).filter(|o| o.category == Category::Files).map(|_| op) {
+        if let Some(op) = ops::find(&format!("{}_{op}", m.as_str())).filter(|o| !m.api() && o.category == Category::Files).map(|_| op) {
             let cap = if caller.from == From::Mcp { max } else { max.max(4 << 20) };
             return self.files_retry(&ctx, op, a, cap, u64::from(s.max_transfer_mb) << 20).await;
         }
@@ -820,11 +841,8 @@ impl Native {
                 };
                 Ok(jobs::start(&ctx, what, timeout, &code)?.view())
             }
-            (Manager::Ssh, _) => posix::run(&ctx, op, a).await,
-            (Manager::Windows, _) => windows::run(&ctx, op, a).await,
-            (Manager::Esxi, _) => self.noticed(h, esxi::run(&ctx, op, a).await).await,
-            (Manager::Synology, _) => self.noticed(h, synology::run(&ctx, op, a).await).await,
-            (Manager::Infrastructure, _) => Err(Fail::invalid("this operation has no device of its own")),
+            _ if m.api() => self.noticed(h, by_service(&ctx, m, op, a).await).await,
+            _ => by_service(&ctx, m, op, a).await,
         }
     }
 
@@ -864,8 +882,8 @@ impl Native {
         if h.facts.load().is_none() {
             let _busy = h.begin();
             match h.target.load().manager {
-                Manager::Ssh => posix::detect(ctx).await?,
-                Manager::Windows => windows::detect(ctx).await?,
+                Manager::Ssh => drop(posix::detect(ctx).await?),
+                Manager::Windows => drop(windows::detect(ctx).await?),
                 Manager::Esxi => esxi::detect(ctx).await?,
                 _ => synology::detect(ctx).await?,
             };

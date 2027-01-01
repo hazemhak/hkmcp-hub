@@ -17,8 +17,6 @@ pub struct Task {
     pub kind: &'static str,
     title: String,
     pub targets: Vec<String>,
-    user_id: String,
-    client_id: String,
     mcp: bool,
     pub ct: CancellationToken,
     live: Mutex<Live>,
@@ -149,8 +147,6 @@ impl Native {
             kind: plan.kind,
             title: plan.title,
             targets,
-            user_id: who.user_id.clone(),
-            client_id: who.client_id.clone(),
             mcp: who.from == From::Mcp,
             ct: self.stop.child_token(),
             live: Default::default(),
@@ -232,9 +228,9 @@ impl Native {
 
     /// Looks at what ran when the hub stopped. Installations go on, because the machine did too; the rest is over.
     pub async fn recover_tasks(self: &Arc<Self>) -> Any<()> {
-        type Row = (String, String, String, String, String, String, bool, String, String);
-        let rows: Vec<Row> = sqlx::query_as("SELECT id,kind,title,targets,user_id,client_id,mcp,input,steps FROM native_tasks WHERE state='running'").fetch_all(&self.db).await?;
-        for (id, kind, title, targets, user_id, client_id, mcp, input, steps) in rows {
+        type Row = (String, String, String, String, bool, String, String);
+        let rows: Vec<Row> = sqlx::query_as("SELECT id,kind,title,targets,mcp,input,steps FROM native_tasks WHERE state='running'").fetch_all(&self.db).await?;
+        for (id, kind, title, targets, mcp, input, steps) in rows {
             let targets: Vec<String> = serde_json::from_str(&targets).unwrap_or_default();
             let input: Value = serde_json::from_str(&input).unwrap_or_default();
             if self.tasks.0.contains_key(&id) {
@@ -242,7 +238,7 @@ impl Native {
             }
             if kind == "esxi_deployment" && input["installing"].is_object() {
                 let live = Live { steps: serde_json::from_str(&steps).unwrap_or_default(), ..Default::default() };
-                let task = Arc::new(Task { id, kind: "esxi_deployment", title, targets, user_id, client_id, mcp, ct: self.stop.child_token(), live: Mutex::new(live) });
+                let task = Arc::new(Task { id, kind: "esxi_deployment", title, targets, mcp, ct: self.stop.child_token(), live: Mutex::new(live) });
                 self.carry_on(task, move |p| super::esxi::recover(p, input));
                 continue;
             }

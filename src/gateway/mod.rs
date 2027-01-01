@@ -836,7 +836,15 @@ impl Gateway {
             error: r.as_ref().err().map(|f| crate::logs::redact(&format!("{}: {}", f.code, f.message))),
         });
         Ok(match r {
-            Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
+            Ok(mut v) => {
+                // A picture becomes a real image, and not a long text that costs the model its memory.
+                let image = v.as_object_mut().and_then(|o| o.remove("_image"));
+                let mut content = vec![ContentBlock::text(v.to_string())];
+                if let Some((data, mime)) = image.as_ref().and_then(|i| Some((i["data"].as_str()?, i["mime"].as_str()?))) {
+                    content.push(ContentBlock::image(data, mime));
+                }
+                CallToolResult::success(content)
+            }
             Err(f) => CallToolResult::error(vec![ContentBlock::text(f.json().to_string())]),
         }
         .into())

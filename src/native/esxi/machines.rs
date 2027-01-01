@@ -139,7 +139,7 @@ async fn stats(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let body = W::new(|w| {
         w.el("querySpec", |w| {
             w.mor("entity", &o.mor).t("maxSample", 15);
-            want.iter().for_each(|k| drop(w.el("metricId", |w| drop(w.t("counterId", k.2).t("instance", "")))));
+            want.iter().for_each(|k| { w.el("metricId", |w| { w.t("counterId", k.2).t("instance", ""); }); });
             w.t("intervalId", 20).t("format", "normal");
         });
     });
@@ -185,8 +185,8 @@ pub(super) fn create_spec(n: &New<'_>) -> String {
         if !n.notes.is_empty() {
             w.t("annotation", n.notes);
         }
-        w.el("files", |w| drop(w.t("vmPathName", format!("[{}]", n.store))));
-        w.el("tools", |w| drop(w.t("syncTimeWithHost", false)));
+        w.el("files", |w| { w.t("vmPathName", format!("[{}]", n.store)); });
+        w.el("tools", |w| { w.t("syncTimeWithHost", false); });
         w.t("numCPUs", n.cpus).t("numCoresPerSocket", if n.cpus <= 64 { n.cpus } else { 1 }).t("memoryMB", n.memory_mb);
         let mut add = |file: bool, ty: &str, f: &dyn Fn(&mut W)| {
             w.el("deviceChange", |w| {
@@ -197,12 +197,12 @@ pub(super) fn create_spec(n: &New<'_>) -> String {
                 w.typed("device", ty, f);
             });
         };
-        add(false, scsi, &|w| drop(w.t("key", 1000).t("busNumber", 0).t("sharedBus", "noSharing")));
+        add(false, scsi, &|w| { w.t("key", 1000).t("busNumber", 0).t("sharedBus", "noSharing"); });
         if n.disk_file.is_some() || n.disk_gb > 0 {
             add(n.disk_file.is_none(), "VirtualDisk", &|w| disks::write_disk(w, -101, 1000, 0, n.disk_file.map_or_else(|| format!("[{}]", n.store), ToString::to_string), n.provisioning, n.disk_gb));
         }
         // SATA for the CD drives: every system and both kinds of firmware start from it.
-        add(false, "VirtualAHCIController", &|w| drop(w.t("key", 15000).t("busNumber", 0)));
+        add(false, "VirtualAHCIController", &|w| { w.t("key", 15000).t("busNumber", 0); });
         for (i, image) in n.images.iter().enumerate() {
             add(false, "VirtualCdrom", &|w| disks::write_cd(w, -200 - i as i64, 15000, i as i64, Some(image)));
         }
@@ -217,15 +217,15 @@ pub(super) fn create_spec(n: &New<'_>) -> String {
             });
         }
         if n.efi {
-            w.el("bootOptions", |w| drop(w.t("efiSecureBootEnabled", false)));
+            w.el("bootOptions", |w| { w.t("efiSecureBootEnabled", false); });
         }
         w.t("firmware", if n.efi { "efi" } else { "bios" });
     })
 }
 fn write_nic(w: &mut W, (net, name): (&Mor, &str)) {
     w.t("key", -300);
-    w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| drop(w.t("deviceName", name).mor("network", net)));
-    w.el("connectable", |w| drop(w.t("startConnected", true).t("allowGuestControl", true).t("connected", true)));
+    w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| { w.t("deviceName", name).mor("network", net); });
+    w.el("connectable", |w| { w.t("startConnected", true).t("allowGuestControl", true).t("connected", true); });
     w.t("addressType", "generated");
 }
 
@@ -312,7 +312,7 @@ async fn create_empty(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Resu
 
 /// Changes a machine's settings. `body` holds the changed parts in the order of `VirtualMachineConfigSpec`.
 pub(super) async fn reconfigure(ctx: &Ctx<'_>, c: &Client, vm: &Mor, body: &str) -> Result<(), Fail> {
-    let b = W::new(|w| drop(w.el("spec", |w| w.0.push_str(body))));
+    let b = W::new(|w| { w.el("spec", |w| w.0.push_str(body)); });
     c.task("ReconfigVM_Task", vm, &b, ctx.ct, MINUTES, |_| {}).await?;
     Ok(())
 }
@@ -365,7 +365,7 @@ pub(super) async fn autostart(c: &Client, vm: &Mor, enabled: bool, delay: i64) -
         w.el("spec", |w| {
             if enabled {
                 // Without the host's own switch nothing starts, whatever the machines say.
-                w.el("defaults", |w| drop(w.t("enabled", true)));
+                w.el("defaults", |w| { w.t("enabled", true); });
             }
             w.el("powerInfo", |w| {
                 w.mor("key", vm).t("startOrder", -1).t("startDelay", if delay > 0 { delay } else { -1 }).t("waitForHeartbeat", "systemDefault");
@@ -453,12 +453,12 @@ async fn snapshots(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) 
     }
 }
 pub(super) async fn snapshot(c: &Client, vm: &Mor, name: &str, notes: &str, memory: bool, quiesce: bool, ct: &tokio_util::sync::CancellationToken) -> Result<Mor, Fail> {
-    let body = W::new(|w| drop(w.t("name", name).t("description", notes).t("memory", memory).t("quiesce", quiesce)));
+    let body = W::new(|w| { w.t("name", name).t("description", notes).t("memory", memory).t("quiesce", quiesce); });
     let r = c.task("CreateSnapshot_Task", vm, &body, ct, Duration::from_secs(1800), |_| {}).await?;
     Mor::of(&r).ok_or_else(|| Fail::new("vmware", "The host did not say which snapshot it made."))
 }
 pub(super) async fn remove_snapshot(c: &Client, s: &Mor, children: bool, ct: &tokio_util::sync::CancellationToken) -> Result<(), Fail> {
-    let body = W::new(|w| drop(w.t("removeChildren", children).t("consolidate", true)));
+    let body = W::new(|w| { w.t("removeChildren", children).t("consolidate", true); });
     c.task("RemoveSnapshot_Task", s, &body, ct, Duration::from_secs(4 * 3600), |_| {}).await?;
     Ok(())
 }
@@ -553,14 +553,14 @@ pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String
             if per.is_some_and(|p| n % p != 0) {
                 return Err(Fail::invalid("cpus must be a multiple of cores_per_socket"));
             }
-            reconfigure(ctx, c, &o.mor, &W::new(|w| drop(w.t("numCPUs", n).maybe("numCoresPerSocket", per)))).await?;
+            reconfigure(ctx, c, &o.mor, &W::new(|w| { w.t("numCPUs", n).maybe("numCoresPerSocket", per); })).await?;
             Ok(json!({"name": o.str("name"), "cpus": n}))
         }
         .await,
         "set_ram" => async {
             let o = c.vm(vm, &[]).await?;
             let n = int(a, "memory_mb").unwrap_or(0) / 4 * 4;
-            reconfigure(ctx, c, &o.mor, &W::new(|w| drop(w.t("memoryMB", n)))).await?;
+            reconfigure(ctx, c, &o.mor, &W::new(|w| { w.t("memoryMB", n); })).await?;
             Ok(json!({"name": o.str("name"), "memory_mb": n}))
         }
         .await,
@@ -577,7 +577,7 @@ pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String
             if let Some(n) = new.filter(|n| !n.eq_ignore_ascii_case(o.str("name"))) {
                 free_name(c, n).await?;
             }
-            reconfigure(ctx, c, &o.mor, &W::new(|w| drop(w.maybe("name", new).maybe("annotation", notes)))).await?;
+            reconfigure(ctx, c, &o.mor, &W::new(|w| { w.maybe("name", new).maybe("annotation", notes); })).await?;
             Ok(json!({"id": o.mor.id, "name": new.unwrap_or(o.str("name")), "changed": true}))
         }
         .await,
@@ -587,7 +587,7 @@ pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String
                 return Err(Fail::invalid("path must be a .vmx file"));
             }
             let name = Some(text(a, "new_name")).filter(|n| !n.is_empty()).map(valid_name).transpose()?;
-            let body = W::new(|w| drop(w.t("path", &p).maybe("name", name).t("asTemplate", false).mor("pool", &c.place.pool).mor("host", &c.place.host)));
+            let body = W::new(|w| { w.t("path", &p).maybe("name", name).t("asTemplate", false).mor("pool", &c.place.pool).mor("host", &c.place.host); });
             let r = c.task("RegisterVM_Task", &c.place.vm_folder, &body, ctx.ct, MINUTES, |_| {}).await?;
             Ok(json!({"id": r.text, "path": p.to_string(), "registered": true}))
         }

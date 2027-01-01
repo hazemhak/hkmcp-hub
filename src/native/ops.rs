@@ -220,8 +220,9 @@ const MULTI: &[Param] = &[req("commands", Ty::List(20), "Commands, run one after
 macro_rules! ops {
     ($($m:ident $name:literal $cat:ident $level:ident $read:literal $approval:ident $risk:ident $on:ident $help:literal $params:expr, [$($c:expr),*];)*) => {
         &[$(Op {
-            name: $name, manager: Manager::$m, category: Category::$cat, level: Level::$level, read: $read, approval: Approval::$approval,
-            risk: Risk::$risk, on: On::$on, help: $help, params: $params, compact: &[$($c),*],
+            name: $name, manager: Manager::$m, category: $crate::native::ops::Category::$cat, level: $crate::native::ops::Level::$level, read: $read,
+            approval: $crate::native::ops::Approval::$approval,
+            risk: $crate::native::ops::Risk::$risk, on: $crate::native::ops::On::$on, help: $help, params: $params, compact: &[$($c),*],
         }),*]
     };
 }

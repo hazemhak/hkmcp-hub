@@ -18,6 +18,12 @@ pub fn parse(m: Manager, p: &str) -> Result<String, Fail> {
     if p.is_empty() || p.len() > 4096 || p.chars().any(char::is_control) {
         return bad("is empty, too long or has control characters");
     }
+    if m == Manager::Esxi {
+        return super::esxi::DsPath::parse(p).map(|p| p.to_string());
+    }
+    if m == Manager::Synology {
+        return super::synology::files::parse(p);
+    }
     if m == Manager::Ssh {
         let (home, rest) = match p.strip_prefix('~') {
             Some(r) if r.is_empty() || r.starts_with('/') => (true, r),
@@ -222,6 +228,11 @@ impl Files<'_> {
             }
         }
         Ok(real)
+    }
+
+    /// The real path of something that exists, when it is in an allowed folder.
+    pub async fn existing(&self, p: &str) -> Result<String, Fail> {
+        self.resolve(p, Use::Existing).await
     }
 
     /// Runs one of the Windows file scripts. Refuses links below the allowed folders.

@@ -75,11 +75,11 @@ fn is_ref(t: &str) -> bool {
 }
 
 fn start(e: &BytesStart<'_>) -> Result<Node, Fail> {
-    let mut n = Node { name: String::from_utf8_lossy(e.local_name().as_ref()).into_owned(), ..Default::default() };
+    let mut n = Node { name: e.local_name().as_ref().to_string(), ..Default::default() };
     for a in e.attributes() {
         let a = a.map_err(bad)?;
         // `xsi:type` names a class, `type` belongs to a reference. An element never has both.
-        if a.key.local_name().as_ref() == b"type" {
+        if a.key.local_name().as_ref() == "type" {
             let v = a.normalized_value(XmlVersion::Implicit1_0).map_err(bad)?;
             let v = v.as_ref();
             n.ty = match v.split_once(':') {
@@ -95,7 +95,8 @@ fn bad(e: impl std::fmt::Display) -> Fail {
 }
 
 pub fn parse(data: &[u8]) -> Result<Node, Fail> {
-    let mut r = Reader::from_reader(data);
+    let data = String::from_utf8_lossy(data);
+    let mut r = Reader::from_str(&data);
     let mut open: Vec<Node> = vec![Node::default()];
     loop {
         match r.read_event().map_err(bad)? {
@@ -116,10 +117,10 @@ pub fn parse(data: &[u8]) -> Result<Node, Fail> {
                 }
                 open.last_mut().ok_or_else(|| bad("unbalanced"))?.kids.push(n);
             }
-            Event::Text(t) => open.last_mut().expect("the root").text.push_str(&t.decode().map_err(bad)?),
-            Event::CData(t) => open.last_mut().expect("the root").text.push_str(&t.decode().map_err(bad)?),
+            Event::Text(t) => open.last_mut().expect("the root").text.push_str(&t.xml10_content()),
+            Event::CData(t) => open.last_mut().expect("the root").text.push_str(&t.xml10_content()),
             Event::GeneralRef(e) => {
-                let name = e.decode().map_err(bad)?;
+                let name = e.xml10_content();
                 let c = match e.resolve_char_ref().map_err(bad)? {
                     Some(c) => c.to_string(),
                     None => quick_xml::escape::resolve_predefined_entity(&name).ok_or_else(|| bad("unknown entity"))?.to_string(),
@@ -187,7 +188,7 @@ mod tests {
         assert_eq!(n.all("d").count(), 2);
         assert_eq!(W::new(|w| n.at("d").write(w)), "<d xsi:type=\"VirtualDisk\"><key>2000</key><label>a &amp; b é</label></d>");
         assert_eq!(W::new(|w| n.at("obj").write(w)), "<obj type=\"VirtualMachine\">1</obj>");
-        assert_eq!(W::new(|w| drop(w.t("name", "<&\"x"))), "<name>&lt;&amp;&quot;x</name>");
+        assert_eq!(W::new(|w| { w.t("name", "<&\"x"); }), "<name>&lt;&amp;&quot;x</name>");
     }
 
     #[test]

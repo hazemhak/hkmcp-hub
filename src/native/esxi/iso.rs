@@ -230,14 +230,6 @@ impl<R: Read + Seek> Image<R> {
         }
         Ok(None)
     }
-    pub fn read(&mut self, p: &Place) -> Result<Vec<u8>, Fail> {
-        if p.size > 4 << 20 {
-            return Err(bad());
-        }
-        let mut b = vec![0u8; p.size as usize];
-        self.r.seek(SeekFrom::Start(p.at)).and_then(|_| self.r.read_exact(&mut b)).map_err(|_| bad())?;
-        Ok(b)
-    }
 }
 /// The long name that Unix systems store next to the short one.
 fn rock_ridge(mut s: &[u8]) -> Option<String> {

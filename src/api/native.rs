@@ -206,7 +206,7 @@ struct NewSecret {
 impl NewSecret {
     fn secret(self) -> Secret {
         let some = |v: Option<String>| v.filter(|s| !s.is_empty());
-        Secret { password: some(self.password), key: some(self.key), passphrase: some(self.passphrase) }
+        Secret { password: some(self.password), key: some(self.key), passphrase: some(self.passphrase), device: None }
     }
 }
 
