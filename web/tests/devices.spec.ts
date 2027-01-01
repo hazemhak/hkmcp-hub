@@ -160,6 +160,7 @@ test("the ESXi and infrastructure pages fit everywhere", async ({ page, hub }) =
     }
     await fits(page, hub, pages);
     if (id) await call(page, "DELETE", `/native/targets/${id}`);
+    for (const s of ["esxi", "infrastructure"]) await call(page, "POST", `/servers/native-${s}/enabled`, { enabled: false });
   } finally {
     sim?.kill("SIGKILL");
   }

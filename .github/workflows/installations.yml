@@ -1,0 +1,50 @@
+# Installs every kind of system for real with the discs that the hub makes for new machines on ESXi.
+# Only runs when that part changes, or by hand.
+name: Installations
+on:
+  pull_request:
+    branches: [main]
+    paths: [src/native/esxi/answers.rs, src/native/esxi/images.rs, src/native/esxi/iso.rs, tests/installations.sh, tests/support/installer_media.rs, .github/workflows/installations.yml]
+  push:
+    branches-ignore: [main]
+    paths: [tests/installations.sh, .github/workflows/installations.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: installations-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  discs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: installations-${{ hashFiles('Cargo.lock') }}
+      - run: mkdir -p web/dist && cargo build --locked --features test-tools --example installer-media
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-media, path: target/debug/examples/installer-media, retention-days: 3 }
+  system:
+    name: ${{ matrix.system }}
+    needs: discs
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, ubuntu-desktop-24.04, debian-12, debian-13, rocky-8, rocky-9, rocky-10, almalinux-8, almalinux-9, almalinux-10, windows-10, windows-server-2022]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: installer-media, path: tools }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf socat imagemagick
+          sudo chmod 666 /dev/kvm
+          chmod +x tools/installer-media
+          tests/installations.sh ${{ matrix.system }} tools/installer-media

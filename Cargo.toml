@@ -42,6 +42,11 @@ required-features = ["test-tools"]
 name = "mock-nas"
 path = "tests/support/mock_nas.rs"
 
+[[example]]
+name = "installer-media"
+path = "tests/support/installer_media.rs"
+required-features = ["test-tools"]
+
 [features]
 default = []
 # Builds the mock MCP server. Never shipped in releases.

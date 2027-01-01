@@ -36,6 +36,8 @@ You manage it in a web dashboard, in English or Arabic.
 | ![One Linux server with its connection, processor, memory and system](docs/images/ssh.webp) | ![The file manager mc in a terminal in the browser](docs/images/terminal.webp) |
 | **Tailscale**, with example devices | **Playground** |
 | ![A list of four devices with address, system and state](docs/images/tailscale.webp) | ![A tool that was run, with its result](docs/images/playground.webp) |
+| **Device Access**, with example devices | |
+| ![A list of devices, each with a switch for AI apps, its state and permissions](docs/images/devices.webp) | |
 | **Connect a client** | **Arabic and dark** |
 | ![Ready-made configuration for Claude Code](docs/images/connect.webp) | ![The Services Library in Arabic with the dark theme](docs/images/arabic.webp) |
 

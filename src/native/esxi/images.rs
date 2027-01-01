@@ -182,28 +182,19 @@ impl Native {
 
     /// Downloads the newest official image of a system, unless it is there already.
     pub async fn fetch_image(&self, s: &System, p: &Progress, from: i64, to: i64) -> Result<Entry, Fail> {
-        let Some((base, sums, pattern)) = s.source else {
-            return Err(Fail::new(
-                "no_image",
-                format!("{} has no official image that may be downloaded without an agreement. Add your own image to the library first.", s.name),
-            ));
-        };
-        let lost = |e: reqwest::Error| Fail::new("download", format!("The image could not be downloaded: {}", e.without_url()));
         let c = ssrf::client(ssrf::Policy::default(), ssrf::Redirects::Any, Duration::from_secs(20)).map_err(Fail::internal)?;
-        let list = c.get(format!("{base}{sums}")).timeout(Duration::from_secs(60)).send().await.and_then(reqwest::Response::error_for_status).map_err(lost)?;
-        let list = list.text().await.map_err(lost)?;
-        let (file, sum) = newest(&list, pattern).ok_or_else(|| Fail::new("download", format!("The list of official images has none for {}.", s.name)))?;
+        let (url, file, sum) = official(&c, s).await?;
         let id = id_for(&file);
         if let Some(e) = self.image(&id).await?.filter(|e| e.sha256.eq_ignore_ascii_case(&sum)) {
             return Ok(e);
         }
         p.step(&format!("Downloading {file}"), from).await?;
         // Official sites send people to mirrors. What a mirror sends counts only with the checksum from the site itself.
-        let r = c.get(format!("{base}{file}")).send().await.and_then(reqwest::Response::error_for_status).map_err(lost)?;
+        let r = c.get(&url).send().await.and_then(reqwest::Response::error_for_status).map_err(lost)?;
         let size = r.content_length().ok_or_else(|| Fail::new("download", "The site did not say how large the image is."))?;
         let (src, meter) = Source { size, stream: of_response(r).boxed() }.watched(p.task.ct.clone());
         let _shown = p.follow(meter, size, from, to);
-        let mut e = self.add_image(&id, &file, &format!("{base}{file}"), Some(&sum), src).await?;
+        let mut e = self.add_image(&id, &file, &url, Some(&sum), src).await?;
         if e.system.is_none() {
             e.system = Some(s.id.into());
             tokio::fs::write(self.image_file(&id, "json")?, serde_json::to_vec_pretty(&e).map_err(Fail::internal)?).await.map_err(Fail::internal)?;
@@ -234,6 +225,23 @@ impl Native {
             .collect();
         Ok(json!({"systems": systems, "images": have}))
     }
+}
+
+fn lost(e: reqwest::Error) -> Fail {
+    Fail::new("download", format!("The image could not be downloaded: {}", e.without_url()))
+}
+/// Address, file name and checksum of the newest official image of a system, from the maker's own list.
+pub async fn official(c: &reqwest::Client, s: &System) -> Result<(String, String, String), Fail> {
+    let Some((base, sums, pattern)) = s.source else {
+        return Err(Fail::new(
+            "no_image",
+            format!("{} has no official image that may be downloaded without an agreement. Add your own image to the library first.", s.name),
+        ));
+    };
+    let list = c.get(format!("{base}{sums}")).timeout(Duration::from_secs(60)).send().await.and_then(reqwest::Response::error_for_status).map_err(lost)?;
+    let list = list.text().await.map_err(lost)?;
+    let (file, sum) = newest(&list, pattern).ok_or_else(|| Fail::new("download", format!("The list of official images has none for {}.", s.name)))?;
+    Ok((format!("{base}{file}"), file, sum))
 }
 
 fn room(dir: &std::path::Path, need: u64) -> Result<(), Fail> {

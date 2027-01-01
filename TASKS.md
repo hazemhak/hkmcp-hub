@@ -25,11 +25,11 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 97 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 9 gateway, 10 security, 8 operations, 5 marketplace, 8 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 139 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 8 for device access and Synology, 3 for ESXi, 8 gateway, 10 security, 8 operations, 6 marketplace, 3 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 30 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Dashboard | 36 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
 | Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. An account that the provider refuses with status 403 and an ordinary answer, as Google does. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration. Of the 136 added in 0.5.0, 129 offer registration in that document, and Mailchimp in its guide (its address was not reached). The other six take the hub's public description instead, which needs a public https address and was not tried | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update that changed the database | Pass |
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |

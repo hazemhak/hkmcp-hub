@@ -26,6 +26,8 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use xml::{Node, W};
 
+#[cfg(feature = "test-tools")]
+pub use answers::media;
 pub(crate) use deploy::credential;
 pub use deploy::{Profile, profiles, recover, shared, start as provision, valid_profile};
 pub use disks::{read_file, write_file};

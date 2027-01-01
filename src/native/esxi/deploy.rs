@@ -473,13 +473,8 @@ async fn prepare(p: &Progress, ctx: &Ctx<'_>, c: &Arc<Client>, s: &mut Spec, fol
     p.step("Preparing the answers for the installer", 27).await?;
     disks::make_folder(c, folder).await?;
     let setup = &s.run.setup;
-    let (label, files) = match (s.run.prepared, family) {
-        (true, _) => ("CIDATA", answers::cloud(setup, &hash, folder.name())),
-        (_, Family::Ubuntu) => ("CIDATA", answers::autoinstall(setup, &hash)),
-        (_, Family::RedHat) => ("OEMDRV", vec![("ks.cfg", answers::kickstart(setup, &hash))]),
-        (_, Family::Windows) => ("OEMSETUP", answers::autounattend(setup, &s.password)),
-        (_, Family::Debian) => ("", vec![]),
-    };
+    let (label, files) =
+        if s.run.prepared { ("CIDATA", answers::cloud(setup, &hash, folder.name())) } else { answers::disc(family, setup, &hash, &s.password) };
     let mut cds = vec![];
     match (&s.image, entry) {
         (Image::Store(path), _) => cds.push(path.clone()),

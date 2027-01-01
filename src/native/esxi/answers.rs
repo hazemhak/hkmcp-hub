@@ -458,6 +458,45 @@ pub fn autounattend(s: &Setup, password: &str) -> Vec<(&'static str, Vec<u8>)> {
     vec![("Autounattend.xml", xml.into_bytes()), ("setup.ps1", ps.replace('\n', "\r\n").into_bytes())]
 }
 
+/// The label and the files of the second disc. Debian has none; its answers go into the image.
+pub fn disc(family: Family, s: &Setup, hash: &str, password: &str) -> (&'static str, Vec<(&'static str, Vec<u8>)>) {
+    match family {
+        Family::Ubuntu => ("CIDATA", autoinstall(s, hash)),
+        Family::RedHat => ("OEMDRV", vec![("ks.cfg", kickstart(s, hash))]),
+        Family::Windows => ("OEMSETUP", autounattend(s, password)),
+        Family::Debian => ("", vec![]),
+    }
+}
+
+/// Writes what the hub would give to a new machine into a folder: for tests/installations.sh, which installs for real.
+#[cfg(feature = "test-tools")]
+pub async fn media(system: &str, image: Option<&std::path::Path>, to: &std::path::Path, setup: Value, password: &str) -> Result<String, Fail> {
+    use super::images;
+    let sys = images::system(system).ok_or_else(|| Fail::invalid("the hub does not know this system"))?;
+    let Some(image) = image else {
+        let c = reqwest::Client::new();
+        let (url, _, sum) = images::official(&c, sys).await?;
+        return Ok(format!("{url} {sum}"));
+    };
+    let s: Setup = serde_json::from_value(setup).map_err(Fail::internal)?;
+    s.check(Some(sys.family))?;
+    let hash = hashed(password)?;
+    let preseed = (sys.family == Family::Debian).then(|| preseed(&s, &hash));
+    let patches = images::start_alone(image, sys.family, preseed.as_deref())?;
+    let n = patches.len();
+    let mut f = std::fs::OpenOptions::new().write(true).open(image).map_err(Fail::internal)?;
+    for (at, data) in patches {
+        use std::io::{Seek, SeekFrom, Write as _};
+        f.seek(SeekFrom::Start(at)).and_then(|_| f.write_all(&data)).map_err(Fail::internal)?;
+    }
+    let (label, files) = disc(sys.family, &s, &hash, password);
+    if !files.is_empty() {
+        let f: Vec<(&str, &[u8])> = files.iter().map(|f| (f.0, f.1.as_slice())).collect();
+        std::fs::write(to.join("answers.iso"), super::iso::write(label, &f)).map_err(Fail::internal)?;
+    }
+    Ok(format!("{n} places changed in the image"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
