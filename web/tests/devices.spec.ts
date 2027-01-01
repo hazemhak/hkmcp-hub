@@ -276,7 +276,8 @@ test("the screen of a virtual machine is seen and used", async ({ page, hub, bro
     await frame.getByRole("button", { name: "Connect again" }).click();
     await frame.getByRole("button", { name: "Start the machine" }).click();
     await expect(frame.getByText("Connected", { exact: true })).toBeVisible();
-    await fits(page, hub, [`/esxi/${id}/screen/ha-host_VM0`]);
+    // Deleting the host while a page still connects to it would be an error in the console of the browser.
+    await fits(page, hub, [`/esxi/${id}/screen/ha-host_VM0`], () => expect(page.getByText(/^(Connected|متصل)$/)).toBeVisible());
     await call(page, "DELETE", `/native/targets/${id}`);
     await call(page, "POST", "/servers/native-esxi/enabled", { enabled: false });
   } finally {
