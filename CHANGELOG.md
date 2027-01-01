@@ -4,6 +4,7 @@
 
 - **Remote unlock for computers that you use over Remote Desktop.** When you closed Remote Desktop, unlocking ended with "The sign-in screen of the computer does not answer". Now the hub signs you in on the computer's own screen, and your open programs appear there until it locks again. Only the agent on the computer needs this version
 - After this update, turn remote unlock on again at each computer, in the window of the agent, because only an administrator can replace its part in the sign-in screen. The window says so when it is needed
+- Turning remote unlock off and on again no longer uses a file that Windows deletes at its next start
 
 ## 0.14.0
 
