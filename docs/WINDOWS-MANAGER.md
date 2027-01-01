@@ -72,6 +72,8 @@ Is the computer in the SSH Manager already? **From an SSH server** takes it over
 
 ## Permissions
 
+AI apps do not see it until you turn on **Allow MCP Access**. [Why](MANAGERS.md#which-devices-ai-apps-may-use)
+
 It starts with **Monitoring**: apps can look, not touch. [What the profiles mean](MANAGERS.md#what-an-ai-app-may-do).
 For *Operator*, fill in the allowed folders, services, applications and scheduled tasks. Empty means none.
 

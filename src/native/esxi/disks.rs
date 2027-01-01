@@ -323,7 +323,12 @@ pub async fn write_file(ctx: &Ctx<'_>, c: &Client, path: &str, overwrite: bool, 
     Ok(json!({"path": p.to_string(), "size": size, "written": true}))
 }
 pub async fn read_file(ctx: &Ctx<'_>, c: &Client, path: &str) -> Result<Source, Fail> {
-    nfc::get(c, &allowed(ctx, path)?).await
+    let p = allowed(ctx, path)?;
+    // The disk of a running machine would be torn, and its memory holds everything it knows.
+    if sensitive(&p) && !p.path.to_lowercase().ends_with(".vmx") && !ctx.admin() {
+        return Err(Fail::new("refused_critical", "Disks and memory of virtual machines are not copied as files. Use the backup, which makes sure that the copy is whole."));
+    }
+    nfc::get(c, &p).await
 }
 
 // ---- copies of whole machines ----

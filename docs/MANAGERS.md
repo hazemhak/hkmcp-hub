@@ -1,22 +1,38 @@
-# SSH Manager and Windows Manager
+# Services for your own devices
 
-Two services inside the hub. They look after your Linux servers and Windows computers, for you in the dashboard and for AI apps through
+Services inside the hub that look after your servers, computers, ESXi hosts and NAS devices, for you in the dashboard and for AI apps through
 the same MCP address as everything else. Nothing is installed on the other machines, and no other program is needed on the hub's.
 
-- [Add a Linux server, NAS or Raspberry Pi](SSH-MANAGER.md)
-- [Add a Windows computer](WINDOWS-MANAGER.md)
+- [SSH Manager: add a Linux server, NAS or Raspberry Pi](SSH-MANAGER.md)
+- [Windows Manager: add a Windows computer](WINDOWS-MANAGER.md)
+- [VMware ESXi: virtual machines, and new ones that install themselves](ESXI.md)
+- [Synology NAS: files, storage, containers, backups and more](SYNOLOGY.md)
+- [Computer Use Manager: let AI apps see and use a Windows computer](COMPUTER-USE.md) has rules of its own; the two parts below on access and modes count there too
 
-Both are off until an administrator turns them on: **Native Services**, then **SSH Manager** or **Windows Manager**, then **Turn on**.
-A manager that is off has no connections, no sessions and no tools.
+All are off until an administrator turns them on: **Native Services**, then the service, then **Turn on**. ESXi and Synology also turn on with the first
+device you add in the **Services Library**. A service that is off has no connections, no sessions and no tools.
+
+## Which devices AI apps may use
+
+Every device has a switch **Allow MCP Access**. It is **off** for a new device. While it is off, the device does not exist for AI apps: it is in no list, and
+no tool, prepared command, file transfer, background work or overview reaches it, in any mode. You go on using it in the dashboard.
+
+- You find the switch where you add a device, on its page, and for all devices together under **Access, Device Access**, where you can search, filter and change many at once.
+- It works at once, for apps that are connected already too. Turning it off ends what an app has running there, and approvals you gave before are void.
+- Only a signed-in administrator changes it. There is no tool for it, and an API key cannot do it.
+- It is a door, not a permission. Behind it the permissions below still count.
+- **After the update from an older version**, devices that apps could use keep their access. Devices that were off, or whose service was off, are closed. A notice shows how many.
+
+An app that may run any command on one device can reach from there what that device can reach in your network. The switch cannot prevent that. Give such rights only where you would also give a person your keyboard.
 
 ## What an AI app may do
 
-Every new machine starts with the **Monitoring** profile. You change it with **Permissions** on the machine's page.
+Every new device starts with the **Monitoring** profile. You change it with **Permissions** on the machine's page.
 
 | Profile | An app can |
 |---|---|
 | Monitoring | Look at status, processes, services, logs, updates. No commands, no files, no changes |
-| Operator | Also work with files in the *allowed folders*, start and stop the *allowed services* and programs, and run the *prepared commands* you wrote |
+| Operator | Also start and stop virtual machines and containers, work with files in the *allowed folders*, start and stop the *allowed services* and programs, and run the *prepared commands* you wrote |
 | Administrator | Everything the account on the machine can do, including any command |
 | Custom | Only what you tick |
 
@@ -63,12 +79,26 @@ Use it only where you can lose everything and restore it, and keep a recent back
 - Copies of the server start without it, and it turns itself off when you change the server's address, port or account. A backup of the hub keeps it.
 - For root, choose how: see [sudo](SSH-MANAGER.md#sudo).
 
-## Compact Mode and Full Mode
+## Compact, Full and Custom Mode
 
-In **Compact Mode** (the default) an app sees about nine tools per manager, such as `ssh_files` or `windows_services`, and chooses an *action*.
-In **Full Mode** it sees one tool per operation, such as `ssh_read_file`. Permissions and approvals are the same.
-Long tool lists cost an AI app attention, so stay with Compact Mode unless an app has trouble with it.
-Change it under **Settings, Tools for AI apps**, or for one app under **Apps and keys**.
+| Mode | An app sees |
+|---|---|
+| **Compact** (the default) | A few grouped tools per service, such as `ssh_files` or `esxi_vm`, and chooses an *action* |
+| **Full** | One tool for each operation, such as `ssh_read_file` |
+| **Custom** | The tools you tick, grouped or single |
+
+Permissions, approvals and Allow MCP Access are the same in every mode: a mode only changes what is shown. A long list of tools costs an AI app attention and
+money in every conversation ([measured](PERFORMANCE.md#devices-esxi-and-synology)), so stay with Compact unless an app has trouble with it.
+
+**Settings, Tools for AI apps** sets the mode for all services. Each service can have its own in its tab **Settings**, and one app under **Apps and keys**.
+Connected apps are told about a change. Nothing has to be restarted.
+
+## Work over several devices
+
+**Native Services, Infrastructure** has tools that use several devices in one call: an overview and a check of all of them, the state of backups, copying a file from any device to
+any other, packing folders and Compose files of a server to a NAS, and a new server on the ESXi host with the most free memory. Every part follows the
+permissions of its device, and a device without MCP access stays out. Files pass through the hub in small pieces and are compared afterwards.
+
 
 ## Connect ChatGPT, Hermes and others
 
@@ -82,7 +112,7 @@ Apps that are connected already may need to read their tool list again after you
 
 Good first sentences: "List my servers and tell me if any disk is nearly full." "Which Windows services failed today?"
 
-To give an app only these tools, make an endpoint with only *SSH Manager* or *Windows Manager* in it, and a key for that endpoint.
+To give an app only these tools, make an endpoint with only these services in it, and a key for that endpoint.
 
 ## Passwords and keys
 
@@ -99,8 +129,9 @@ Entries are kept for 90 days (Settings).
 
 ## Backup and restore
 
-A normal backup of the hub (**Backup and Restore**) holds the machines, groups, permissions, confirmed fingerprints, prepared commands and the
+A normal backup of the hub (**Backup and Restore**) holds the devices, who may use them, groups, permissions, confirmed fingerprints, prepared commands and the
 encrypted credentials. Set a passphrase: without it the backup can only be opened on the same hub.
+Installation images are not in it, because of their size.
 After restoring on another computer, everything connects as before. *This computer* in the Windows Manager then means the new one, if that runs Windows.
 
 ## Speed

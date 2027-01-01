@@ -47,6 +47,22 @@ Tell the person who runs this hub, or open a private security advisory in the re
 Not protected: a machine you allow an *Administrator* profile on is as open to the app as the account you gave the hub.
 The limit for an *app* goes by its own name; give apps you do not trust their own key. Whoever controls the hub's computer can use its stored credentials.
 
+## Access of AI apps to devices, ESXi and Synology
+
+- **A device is closed until an administrator opens it.** The hub checks this on every call, in every mode, for single tools, grouped tools, lists of commands and work over several devices, and again right before it talks to the device. Closing ends running work. No tool and no API key can open one.
+- **Full, Compact and Custom Mode only change what is shown.** The check of a call is the same code.
+- **Certificates** of ESXi and Synology are checked. One that no public authority signed has to be confirmed by its SHA-256 fingerprint before the password is sent, and then only that one counts. There is no switch to ignore them.
+- **Only written operations.** The hub has a fixed list. An app cannot send a request of its own to VMware's or Synology's interface.
+- **Sessions and passwords** never appear in answers, errors, logs or the history. The sign-in cookie or session id is taken out of addresses before an error is shown.
+- **Folders**: apps with the Operator profile stay inside the allowed folders, also through links as far as the NAS reports them. Anything with `..` is refused.
+- **Compose files** are read by the hub before the NAS gets them, and again before an app starts a project. Privileged containers, the NAS's own network, devices, the Docker socket and folders outside the allowed ones are refused. What a variable decides counts as not allowed.
+- **Installation discs** hold the password in the form the installer needs, for Windows in readable form. They lie on the host's datastore while the system installs, and are deleted afterwards. If that fails, the report says so.
+- **Images** are checked against the SHA-256 from the maker's own site over https. Signatures with GPG are not checked.
+- **Nothing that cannot be undone without you.** Deleting, going back to a snapshot, restoring, restarting a host, new machines, users, permissions and Compose projects always need approval and cannot be set to run without.
+- **Unclear results are not repeated.** When an answer is lost, the hub says so instead of sending a change again.
+
+Not protected: an app with free commands on one device reaches from there what that device reaches. Functions of Synology without a public guide can behave differently after an update of DSM.
+
 ## Computer Use Manager
 
 - **Pairing** needs a code that an administrator makes. It works once, for 10 minutes, and guesses are limited. The computer then gets a token of its own.

@@ -33,6 +33,9 @@ No AI model and no workflow takes part.
 | `src/gateway/` | Endpoints, server connections, REST and OpenAPI tools, checks on commands, file protection for programs |
 | `src/marketplace/` | Catalog sync, search, install plans and approval |
 | `src/native/` | SSH Manager and Windows Manager. `ops.rs` is the one list of operations, from which tools, permissions and approvals come. `conn.rs` keeps the connections, `policy.rs` decides, `approvals.rs` asks, `terminal.rs` holds the terminals, which live on without a browser, `posix.rs` and `windows.rs` do the work, `script.rs` puts `worker.ps1` on the computer as a readable file, and it runs in the kept PowerShell session |
+| `src/native/remote.rs`, `esxi/`, `synology/` | Devices with an API: one signed-in https session per device with a pinned certificate. Each has its list of operations in `tools.rs`. `esxi/deploy.rs`, `answers.rs`, `iso.rs` and `images.rs` install machines, `nfc.rs` and `backup.rs` move whole disks |
+| `src/native/infra.rs`, `tasks.rs`, `transfer.rs` | Work over several devices, background work that outlives a request, files that pass in pieces |
+| `src/devices.rs` | The gate: which devices AI apps may use. Every service with devices asks it |
 | `src/computer/` | Computer Use Manager. `link.rs` holds the connection of each agent, `rules.rs` decides, `tools.rs` has the tools for AI apps, `workflows.rs` the saved lists, `downloads.rs` the agent's files in `agent-dist/` |
 | `protocol/` | The messages between hub and agent, as MessagePack. The list of actions with its checks is in `action.rs` |
 | `agent/` | HKCUA, the agent for Windows 10 and 11: `exec.rs` runs actions, `uia.rs` finds elements, `browser.rs` with `page.js` drives Chrome and Edge, `input.rs` is the only place that sends mouse and keyboard, `capture.rs` and `live.rs` make pictures, `net.rs` talks to the hub, `ui.rs` is what a person sees |
@@ -54,6 +57,7 @@ No AI model and no workflow takes part.
 | `master.key` | Encrypts credentials in the database. Never inside it |
 | `tls/` | Certificates |
 | `backups/`, `logs/` | |
+| `images/` | Installation images. Not part of backups |
 | `servers/<name>/`, `home/` | Working folders of the programs the hub starts |
 
 ## Decisions
@@ -64,7 +68,7 @@ No AI model and no workflow takes part.
 - **Commands are lists of arguments**, never text for a shell.
 - **An installation is two steps.** The plan has a code computed from the exact command or address. Only that code can approve it.
 - **English text is the translation key** in the dashboard. The build stops when an Arabic text is missing.
-- **The two managers are servers like any other** (`native-ssh`, `native-windows`), so endpoints, users, keys, read-only access and logs work for them without extra code. They run inside the hub's process.
+- **The services for devices are servers like any other** (`native-ssh`, `native-esxi` and so on), so endpoints, users, keys, read-only access and logs work for them without extra code. They run inside the hub's process.
 - **One connection per machine.** Commands, files and the PowerShell session are channels of it. A command that may have started is never sent twice.
 - **Values reach a machine as data.** On Linux they are quoted variables in a script sent through standard input, on Windows a JSON parameter. They are never joined into a command.
 - **A PowerShell request runs in a runspace of its own** inside the kept session, so nothing is left over from one app for the next.

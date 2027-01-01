@@ -51,6 +51,8 @@ If the fingerprint changes later, the hub stops connecting and shows both. That 
 
 ## 4. Permissions
 
+AI apps do not see it until you turn on **Allow MCP Access**. [Why](MANAGERS.md#which-devices-ai-apps-may-use)
+
 It starts with **Monitoring**: apps can look, not touch. [What the profiles mean](MANAGERS.md#what-an-ai-app-may-do).
 For *Operator*, fill in *Allowed filesystem paths* and *Services an Operator may start and stop*. Empty means none.
 

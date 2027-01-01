@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2027-01-01, version 0.14.1.
+Only what was really run is listed as tested. Last update: 2027-01-01, version 0.15.0.
 
 ## Done
 
@@ -19,6 +19,7 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 | 11 | SSH Manager and Windows Manager |
 | 12 | Tailscale and Cloudflare Tunnel |
 | 13 | Computer Use Manager and the agent for Windows 10 and 11 |
+| 14 | Access of AI apps to each device, tool modes, VMware ESXi, Synology NAS, work over several devices |
 
 ## Tested
 
@@ -86,6 +87,25 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 | Remote unlock after Remote Desktop | On Windows 10 22H2 and Windows 11 (x64) in virtual machines, with FreeRDP as the visitor: connect, close, unlock from the hub, work in a program, lock again, unlock again. Three times in a row, also with the add-on set up while the sign-in screen was already open. Unlocking took 430 to 620 ms | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
 
+**Device access, ESXi and Synology**
+
+No real ESXi host and no real NAS was used. ESXi was tried against `vcsim`, the simulator of VMware's govmomi project. The stand-in for the NAS was
+written for these tests. It offers the functions that a real NAS with DSM 7.2 listed (`tests/fixtures/synology-apis.json`), but its answers follow guides and guesses. Passing here does not prove that a real device answers the same.
+
+| What | How | Result |
+|---|---|---|
+| The switch for AI apps | With the official MCP library: a closed device is in no list and refused by id, name and address, in grouped and single tools and in work over two devices, and nothing reaches it. Closing ends a request that runs and makes approvals void. Operators and keys cannot open one | Pass |
+| Modes | Compact, Full and Custom for all and for one service, changed while an app was connected, which was told | Pass |
+| Update of a hub with 0.14.0 | Data made with the released program: groups, prepared commands, credentials, full control, modes and a paired computer the same, usable devices still open, others closed, and the same 58 tools for the app | Pass |
+| ESXi | Simulator: certificate shown, trusted and changed, lists and details, machines made, changed, copied, started, stopped and deleted, disks, network cards, port groups, snapshots, files, a whole backup to the stand-in NAS and its restore | Pass |
+| Machines that install themselves | All steps against the simulator with the real Ubuntu Server 24.04 image. The simulator runs no systems | Pass |
+| The answers for Ubuntu | UBUNTU_RESULT | UBUNTU_STATE |
+| Other answers | The files for Debian, Rocky, AlmaLinux and Windows only for their content. None of these systems was installed | Partly |
+| Synology | Stand-in: sign-in with password and with a code, a session that ends, changed certificate, files inside and outside the allowed folders, links that lead out, storage, containers, Compose files that ask for too much, projects changed from outside, reverse proxy, cameras, Drive, Photos, downloads | Pass |
+| Work over several devices | Overview, check, copying files between an SSH server, the stand-in NAS and the simulator with a comparison afterwards, packing a server's folders | Pass |
+| Dashboard | 3 tests in Chrome, and every page and dialog looked at in English, Arabic, light, dark and phone size | Pass |
+| Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#devices-esxi-and-synology) | Measured |
+
 **Chat and voice of the agent, without a hub**
 
 | What | How | Result |
@@ -96,6 +116,13 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 | Voice | Windows' own voice said "Open the calculator, please" into a file, and Windows' own recognition understood it. Finding where speech starts and ends, with made-up sound | Pass |
 
 ## Not tested
+
+- **A real ESXi host**, of any version. Logs, start with the host, and taking disks out through VMware's export are not in the simulator at all. They follow VMware's documents
+- **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, Photos, details of backups, and building Compose projects
+- **Finished installations of Debian, Rocky, AlmaLinux and Windows**, and any installation on ESXi
+- **Signatures (GPG) of installation images.** The hub only compares the SHA-256 from the maker's site
+- **Windows 11 as a virtual machine.** Not offered, because a standalone host has no virtual TPM
+- **ChatGPT, Claude and Hermes with the new tools.** The tests use the official MCP library
 
 - **The chat with real accounts**: OpenAI, a ChatGPT subscription, Gemini, Ollama and LM Studio. Only stand-ins were used
 - **Talking with a real microphone and loudspeaker**, and Arabic speech
@@ -134,5 +161,6 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 
 ## Open
 
+- [ ] Try the ESXi and Synology services on real devices, first with *Monitoring*
 - [ ] Try an update from one signed release to the next
 - [ ] Try the packages on the real server and on your own Windows computer
