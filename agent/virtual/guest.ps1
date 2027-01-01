@@ -16,6 +16,9 @@ if ($Part -eq 'prepare') {
     Get-CimInstance Win32_Volume -Filter 'DriveType = 5' | Where-Object DriveLetter | ForEach-Object { mountvol $_.DriveLetter /d }
     Get-File chrome.msi C:\chrome.msi
     Start-Process msiexec '/i C:\chrome.msi /qn' -Wait
+    # Somebody visits over Remote Desktop.
+    Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+    Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'
     # Somebody would have to say yes to administrator rights. Here nobody is there, so Windows does not ask.
     Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System ConsentPromptBehaviorAdmin 0
     $do = New-ScheduledTaskAction -Execute powershell.exe -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\guest.ps1 test'
@@ -87,9 +90,10 @@ function Test($what, $minutes, $name) {
     $code
 }
 $env:HKCUA_PASSWORD = 'virtual1'
+$env:HKCUA_VISITOR = "$web/visit.txt"
 $env:HKCUA_TYPIST = "$web/type-password.txt"
 $tests = Test '--skip remote_unlock' 8 'tests.txt'
 Get-Process HKCUA, lab -ErrorAction SilentlyContinue | Stop-Process -Force
-$unlock = Test 'remote_unlock' 8 'unlock.txt'
+$unlock = Test 'remote_unlock' 14 'unlock.txt'
 "$setup $tests $unlock" | Set-Content done.txt
 Send done.txt done.txt

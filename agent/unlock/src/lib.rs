@@ -31,7 +31,10 @@ use windows::{
             Com::{CoTaskMemAlloc, CoTaskMemFree, IClassFactory, IClassFactory_Impl},
             Threading::{CreateEventW, SetEvent},
         },
-        UI::Shell::*,
+        UI::{
+            Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_SPACE},
+            Shell::*,
+        },
     },
     core::{BOOL, GUID, HRESULT, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement, w},
 };
@@ -85,6 +88,21 @@ impl Asked for State {
         let (events, context) = screen?;
         unsafe { events.CredentialsChanged(context) }.ok()?;
         Some(rx)
+    }
+    fn knock(&self) {
+        if !self.waiting() {
+            return;
+        }
+        let key = |up| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_SPACE, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } },
+        };
+        unsafe { SendInput(&[key(false), key(true)], size_of::<INPUT>() as i32) };
+        std::thread::sleep(Duration::from_secs(1));
+        let screen = self.get().screen.as_ref().map(|s| (s.0.clone(), s.1));
+        if let Some((events, context)) = screen.filter(|_| self.waiting()) {
+            let _ = unsafe { events.CredentialsChanged(context) };
+        }
     }
 }
 

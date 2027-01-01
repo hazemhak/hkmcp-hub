@@ -77,7 +77,8 @@ the documented way for programs to offer a sign-in.
 What it costs:
 
 - **Whoever controls the hub can unlock the computer**, and use it through the agent. Protect the hub with two-factor sign-in.
-- **Whoever stands at the computer** can use it while it is unlocked. Do not turn this on where others pass by.
+- **Whoever stands at the computer** can use it while it is unlocked. Do not turn this on where others pass by. This also holds
+  for a desktop that you used over Remote Desktop: unlocking shows it on the computer's own screen.
 - **An administrator of the computer can recover the password.** Windows has no place that is hidden from them.
 
 ### Chat at the computer

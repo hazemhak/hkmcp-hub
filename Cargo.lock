@@ -1644,7 +1644,7 @@ checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
 name = "hkcua"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "arc-swap",
  "base64 0.23.1",
@@ -1680,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "hkcua-unlock"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "ed25519-dalek",
  "hkcua-protocol",

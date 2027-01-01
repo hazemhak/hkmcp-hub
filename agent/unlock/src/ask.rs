@@ -1,9 +1,12 @@
 //! The pipe on which the agent brings signed requests. Only the people who set it up can open it, only from the session
-//! whose sign-in screen this is, and only with a signature of their hub does anything happen.
+//! whose sign-in screen this is or, on the computer's own screen, from one without a screen, and only with a signature of their hub does anything happen.
 use crate::store::{self, Entry, Rights, wide};
 use ed25519_dalek::{Signature, VerifyingKey};
 use hkcua_protocol::unlock::{ACCEPTED, BAD_SIGNATURE, HELLO, NONCE, NOT_NOW, REFUSED, SIGNATURE, pipe, text};
-use std::{sync::mpsc::Receiver, time::Duration};
+use std::{
+    sync::mpsc::{Receiver, RecvTimeoutError},
+    time::Duration,
+};
 use windows::{
     Win32::{
         Foundation::{
@@ -27,7 +30,7 @@ use windows::{
                 ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientSessionId, ImpersonateNamedPipeClient, PIPE_READMODE_BYTE,
                 PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
             },
-            RemoteDesktop::ProcessIdToSessionId,
+            RemoteDesktop::{ProcessIdToSessionId, WTSGetActiveConsoleSessionId},
             Threading::{CreateEventW, GetCurrentProcessId, GetCurrentThread, INFINITE, OpenThreadToken, WaitForMultipleObjects},
         },
     },
@@ -40,6 +43,8 @@ pub type Said = (NTSTATUS, NTSTATUS);
 pub trait Asked {
     /// Starts to sign this person in. Hears what Windows said.
     fn begin(&self, e: Entry) -> Option<Receiver<Said>>;
+    /// Takes the picture in front of the sign-in screen away, when the request still waits behind it.
+    fn knock(&self);
 }
 
 /// Trying the same password again would not help, and could lock the account.
@@ -120,13 +125,16 @@ impl Pipe {
     fn write(&self, b: &[u8]) -> Result<()> {
         self.wait(5000, |o| unsafe { WriteFile(self.pipe.0, Some(b), None, Some(o)) }).map(|_| ())
     }
-    /// The person at the other end. Known by Windows, not by what the other end says.
-    fn client(&self) -> Result<String> {
+    /// The person at the other end, and whether they are signed in somewhere else than on this screen. Known by Windows,
+    /// not by what the other end says.
+    fn client(&self) -> Result<(String, bool)> {
         unsafe {
             let (mut theirs, mut ours) = (0, 0);
             GetNamedPipeClientSessionId(self.pipe.0, &mut theirs)?;
             ProcessIdToSessionId(GetCurrentProcessId(), &mut ours)?;
-            if theirs != ours {
+            // After Remote Desktop a person's programs run on without a screen. They may ask the computer's own one.
+            let far = theirs != ours;
+            if far && ours != WTSGetActiveConsoleSessionId() {
                 return Err(E_ABORT.into());
             }
             ImpersonateNamedPipeClient(self.pipe.0)?;
@@ -145,7 +153,7 @@ impl Pipe {
             ConvertSidToStringSidW((*b.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut s)?;
             let sid = s.to_string().unwrap_or_default();
             LocalFree(Some(HLOCAL(s.0.cast())));
-            Ok(sid)
+            Ok((sid, far))
         }
     }
 }
@@ -201,7 +209,7 @@ pub fn listen(asked: &impl Asked, stop: HANDLE) {
 fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
     let mut hello = [0];
     p.read(&mut hello, 5000)?;
-    let sid = p.client()?;
+    let (sid, far) = p.client()?;
     let end = |code: u8, status: NTSTATUS| {
         p.write(&[&[code][..], &status.0.to_le_bytes()].concat())?;
         unsafe { FlushFileBuffers(p.pipe.0) }
@@ -227,7 +235,16 @@ fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
         return end(REFUSED, NTSTATUS(why.code().0));
     }
     let Some(news) = asked.begin(e) else { return end(NOT_NOW, NTSTATUS(0)) };
-    match news.recv_timeout(Duration::from_secs(20)) {
+    let mut heard = news.recv_timeout(Duration::from_secs(if far { 2 } else { 20 }));
+    // In its own session the agent does this.
+    for _ in 0..6 {
+        if !far || heard != Err(RecvTimeoutError::Timeout) {
+            break;
+        }
+        asked.knock();
+        heard = news.recv_timeout(Duration::from_secs(3));
+    }
+    match heard {
         Ok((s, sub)) if s.0 < 0 => end(REFUSED, if sub.0 < 0 { sub } else { s }),
         Ok(_) => end(ACCEPTED, NTSTATUS(0)),
         Err(_) => end(NOT_NOW, NTSTATUS(0)),
