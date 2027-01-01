@@ -7,7 +7,7 @@ async fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let get = |k: &str| std::env::var(k).unwrap_or_default();
     let windows = a[0].starts_with("windows");
-    let mut packages = vec!["docker", "htop"];
+    let mut packages = vec!["docker", "tree"];
     if windows {
         packages.clear();
     }

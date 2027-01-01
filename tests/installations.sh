@@ -20,9 +20,9 @@ for _ in 1 2 3 4 5; do curl -fsSL --retry 3 -C - -o image.iso "$url" && break; s
 if [ -n "$sum" ]; then echo "$sum  image.iso" | sha256sum -c -; fi
 "$media" "$system" image.iso .
 
-disk=pvscsi net=vmxnet3 firmware=()
+disk=pvscsi net=vmxnet3 limit=1800 firmware=()
 case "$system" in
-  windows*) disk=mptsas1068 net=e1000e ;;
+  windows*) disk=mptsas1068 net=e1000e limit=3600 ;;
   # The hub starts Debian with EFI.
   debian*) cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
     firmware=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd) ;;
@@ -50,7 +50,7 @@ machine "${discs[@]}"
 shown=0
 while kill -0 $vm 2>/dev/null; do
   sleep 5
-  if [ $((SECONDS - start)) -gt "${LIMIT:-2700}" ]; then screen; echo "The installation did not end."; exit 1; fi
+  if [ $((SECONDS - start)) -gt "$limit" ]; then screen; echo "The installation did not end."; exit 1; fi
   if [ $((SECONDS - start - shown)) -ge 240 ]; then shown=$((SECONDS - start)); screen; fi
 done
 echo "Installed and turned off after $((SECONDS - start)) s."
@@ -83,7 +83,7 @@ else
   check "Docker Compose" ompose "$(inside 'docker compose version || docker-compose --version' 2>&1)"
   check "password and sudo" "uid=0" "$(inside_as_root id)"
   check "time zone" Africa/Cairo "$(inside 'readlink -f /etc/localtime; cat /etc/timezone 2>/dev/null' || true)"
-  check "a package" htop "$(inside 'command -v htop' 2>&1)"
+  check "a package" tree "$(inside 'command -v tree' 2>&1)"
   check "VMware Tools are there" vmtoolsd "$(inside 'command -v vmtoolsd' 2>&1)"
   check "the script of the profile" ran "$(inside_as_root 'cat /root/profile-script.txt')"
   check "the last step is gone" "No such file" "$(inside_as_root 'ls /root/hkmcp-last.sh')"

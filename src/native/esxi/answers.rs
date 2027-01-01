@@ -139,7 +139,7 @@ impl Setup {
         if !self.script.is_empty() {
             let _ = writeln!(
                 s,
-                "echo {} | base64 -d > /root/hkmcp-setup.sh\nchmod 700 /root/hkmcp-setup.sh\n/bin/bash /root/hkmcp-setup.sh > /var/log/hkmcp-setup.log 2>&1 || echo failed >> /var/log/hkmcp-setup.log",
+                "echo {} | base64 -d > /root/hkmcp-setup.sh\nchmod 700 /root/hkmcp-setup.sh\n/bin/bash /root/hkmcp-setup.sh < /dev/null > /var/log/hkmcp-setup.log 2>&1 || echo failed >> /var/log/hkmcp-setup.log",
                 B64.encode(&self.script)
             );
         }
@@ -289,9 +289,10 @@ pub fn preseed(s: &Setup, hash: &str) -> Vec<u8> {
             B64.encode(s.ssh_keys.join("\n") + "\n")
         );
     }
+    // in-target talks with the installer through its own input, so nothing else may be sent there.
     let _ = writeln!(
         o,
-        "d-i preseed/late_command string echo {} | in-target sh -c 'base64 -d > /root/hkmcp-last.sh'; in-target bash /root/hkmcp-last.sh; in-target rm -f /root/hkmcp-last.sh",
+        "d-i preseed/late_command string in-target sh -c 'echo {} | base64 -d > /root/hkmcp-last.sh'; in-target bash /root/hkmcp-last.sh; in-target rm -f /root/hkmcp-last.sh",
         B64.encode(last)
     );
     o.into_bytes()
@@ -316,13 +317,13 @@ pub fn kickstart(s: &Setup, hash: &str) -> Vec<u8> {
     for k in &s.ssh_keys {
         let _ = writeln!(o, "sshkey --username={} \"{k}\"", s.username);
     }
-    o.push_str("firewall --enabled --ssh\nselinux --enforcing\nservices --enabled=sshd,vmtoolsd\nignoredisk --only-use=sda\nclearpart --all --initlabel --drives=sda\nautopart --type=lvm\nfirstboot --disable\neula --agreed\npoweroff\n\n%packages\n@^minimal-environment\n");
-    // Only what the disc has. The rest comes over the network in the last step.
-    o.push_str("open-vm-tools\nopenssh-server\n%end\n\n%post --log=/root/hkmcp-post.log\n");
-    let more: Vec<String> = s.packages_for(Family::RedHat).into_iter().filter(|p| !matches!(p.as_str(), "open-vm-tools" | "openssh-server")).collect();
+    o.push_str("firewall --enabled --ssh\nselinux --enforcing\nservices --enabled=sshd\nignoredisk --only-use=sda\nclearpart --all --initlabel --drives=sda\nautopart --type=lvm --nohome\nfirstboot --disable\neula --agreed\npoweroff\n\n%packages --ignoremissing\n@^minimal-environment\n");
+    // What the disc has. The small discs have no open-vm-tools, so the last step gets it over the network, with the rest.
+    o.push_str("open-vm-tools\nopenssh-server\n%end\n\n%post --nochroot\n[ -s /mnt/sysimage/etc/resolv.conf ] || cp /etc/resolv.conf /mnt/sysimage/etc/resolv.conf\n%end\n\n%post --log=/root/hkmcp-post.log\n");
+    let more: Vec<String> = s.packages_for(Family::RedHat).into_iter().filter(|p| p != "openssh-server").collect();
     let _ = writeln!(
         o,
-        "dnf -y install {}\necho {} | base64 -d > /root/hkmcp-last.sh\nbash /root/hkmcp-last.sh\nrm -f /root/hkmcp-last.sh\n%end",
+        "for p in {}; do dnf -y install $p; done\nsystemctl enable vmtoolsd\necho {} | base64 -d > /root/hkmcp-last.sh\nbash /root/hkmcp-last.sh\nrm -f /root/hkmcp-last.sh\n%end",
         more.join(" "),
         B64.encode(s.last_step(Family::RedHat))
     );
@@ -572,6 +573,9 @@ mod tests {
         );
         let k = String::from_utf8(kickstart(&s, "$6$hash")).unwrap();
         assert!(k.contains("--ip=192.168.1.25 --netmask=255.255.255.0 --gateway=192.168.1.1 --nameserver=1.1.1.1") && k.contains("\npoweroff\n"));
+        // The installer's own input has to stay free, and a missing package may not stop it with a question.
+        assert!(p.contains("late_command string in-target sh -c 'echo ") && !p.contains("| in-target"));
+        assert!(k.contains("%packages --ignoremissing\n") && k.contains("for p in open-vm-tools curl htop;"));
         let w = autounattend(&Setup { register: true, packages: vec![], ..s }, "p<w>\"");
         let x = super::super::xml::parse(&w[0].1).unwrap();
         assert_eq!(x.all("settings").count(), 3);
