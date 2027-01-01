@@ -613,7 +613,7 @@ impl Native {
         if op.on == On::None {
             return match short {
                 "list_servers" | "list_computers" | "list_hosts" | "list_devices" => Ok(self.list(&table, caller, op.manager)),
-                _ if op.manager.api() => esxi::shared(self, caller, short, args, ct).await,
+                _ if op.manager.api() => esxi::shared(self, caller, op.manager, short, args).await,
                 _ if op.manager == Manager::Infrastructure => infra::run(self, caller, short, args, ct).await,
                 _ => self.job(&table, caller, op, short, args),
             };

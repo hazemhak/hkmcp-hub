@@ -48,6 +48,9 @@ macro_rules! install {
           opt("timezone", Ty::Text(60), "Such as Europe/Berlin. UTC when missing"),
           opt("keyboard", Ty::Text(20), "Keyboard layout, such as us or de"),
           opt("packages", Ty::List(50), "Packages to install. docker also brings Docker Compose"),
+          opt("os", Ty::Text(80), "System, when it cannot be read from the image. Needed for Windows, such as windows-server-2022"),
+          opt("edition", Ty::Int(1, 20), "Number of the Windows edition in the image. 2 when missing"),
+          opt("nas", Ty::Text(100), "Synology NAS that holds the image. image is a path there then"),
           opt("autostart", Ty::Bool, "Start the machine with the host"),
           opt("register", Ty::Bool, "Add it to the SSH Manager or the Windows Manager. AI access stays off there")]
     };
@@ -142,11 +145,11 @@ pub const OPS: &[Op] = ops![
     // ---- deployment ----
     Esxi "esxi_manage_deployment_profiles" Deployment Monitoring true No Low None "Saved deployment profiles and what they set. Administrators make them in the dashboard." &[], [("esxi_deployment", "profiles", &[])];
     Esxi "esxi_deploy_os" Deployment Administrator false Always High One "Create a machine and install a system on it without questions. Runs in the background."
-        install!(req("image", Ty::Text(200), "Id from the library list, or an image as [datastore] folder/file.iso")), [("esxi_deployment", "deploy_os", &[])];
+        install!(req("image", Ty::Text(1024), "Id from the library list, or an image as [datastore] folder/file.iso")), [("esxi_deployment", "deploy_os", &[])];
     Esxi "esxi_deploy_image" Deployment Administrator false Always High One "Create a machine from a prepared virtual disk on a datastore. Cloud images set themselves up with these values. Runs in the background."
         install!(req("path", Ty::Text(1024), "The .vmdk file as [datastore] folder/file.vmdk")), [("esxi_deployment", "deploy_image", &[])];
     Esxi "esxi_provision_vm" Deployment Administrator false Always High One "Everything for a new server in one call: checks, machine, installation, network, packages, a test at the end, and a report. Runs in the background."
-        install!(req("os", Ty::Text(80), "System, such as ubuntu-24.04, debian-13 or rocky-9")), [("esxi_deployment", "provision", &[])];
+        install!(req("image", Ty::Text(1024), "System such as ubuntu-24.04, debian-13 or rocky-9, or an image of the library")), [("esxi_deployment", "provision", &[])];
     Esxi "esxi_deployment_status" Deployment Monitoring true No Low None "Progress and report of a deployment. Without an id, lists them." &[opt("job_id", Ty::Text(80), "Id of the background work")], [("esxi_deployment", "status", &[])];
     Esxi "esxi_cancel_deployment" Deployment Administrator false No Medium None "Cancel a deployment. The machine it made is removed when nothing was installed on it yet." &[TASK], [("esxi_deployment", "cancel", &[])];
     Esxi "esxi_task_status" Monitoring Monitoring true No Low One "Recent tasks of the host, or one by its id." &[opt("task_id", Ty::Text(120), "Id of a task")], [("esxi_jobs", "host_tasks", &[])];

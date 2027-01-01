@@ -119,6 +119,36 @@ async fn resize(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Val
     reconfigure(ctx, c, &o.mor, &body).await?;
     shown(c, &o).await
 }
+/// Connects a disk that is a file already.
+pub(super) async fn attach_to(ctx: &Ctx<'_>, c: &Client, vm: &Mor, p: &DsPath) -> Result<(), Fail> {
+    let o = c.get(vm, &["name", "config.hardware"]).await?;
+    let (ctrl, unit) = free_slot(&o)?;
+    let body = W::new(|w| {
+        w.el("deviceChange", |w| {
+            w.t("operation", "add").typed("device", "VirtualDisk", |w| {
+                w.t("key", -101).typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| drop(w.t("fileName", p).t("diskMode", "persistent")));
+                w.t("controllerKey", ctrl).t("unitNumber", unit).t("capacityInKB", 0);
+            });
+        });
+    });
+    reconfigure(ctx, c, vm, &body).await
+}
+pub(super) async fn copy(c: &Client, from: impl std::fmt::Display, to: &DsPath, provisioning: &str, ct: &CancellationToken, seen: impl FnMut(i64)) -> Result<(), Fail> {
+    let body = W::new(|w| {
+        w.t("sourceName", from).mor("sourceDatacenter", &c.place.datacenter).t("destName", to).mor("destDatacenter", &c.place.datacenter);
+        w.typed("destSpec", "VirtualDiskSpec", |w| drop(w.t("diskType", match provisioning { "thin" => "thin", "thick" => "preallocated", _ => "eagerZeroedThick" }).t("adapterType", "lsiLogic")));
+        w.t("force", false);
+    });
+    c.task("CopyVirtualDisk_Task", &c.manager("virtualDiskManager")?, &body, ct, Duration::from_secs(12 * 3600), seen).await?;
+    Ok(())
+}
+pub(super) async fn extend(c: &Client, p: &DsPath, disk_gb: i64, ct: &CancellationToken) -> Result<(), Fail> {
+    let body = W::new(|w| drop(w.t("name", p).mor("datacenter", &c.place.datacenter).t("newCapacityKb", disk_gb << 20).t("eagerZero", false)));
+    match c.task("ExtendVirtualDisk_Task", &c.manager("virtualDiskManager")?, &body, ct, Duration::from_secs(3600), |_| {}).await {
+        Err(f) if f.code == "invalid_request" => Err(Fail::invalid(format!("The prepared disk cannot be made {disk_gb} GB large. It never gets smaller: {}", f.message))),
+        r => r.map(drop),
+    }
+}
 async fn attach(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let p = allowed(ctx, text(a, "path"))?;
     if !p.path.to_lowercase().ends_with(".vmdk") {
@@ -130,16 +160,7 @@ async fn attach(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Val
         return Err(Fail::new("busy", format!("{p} belongs to {} already.", u.str("name"))));
     }
     let o = c.vm(text(a, "vm"), &["config.hardware"]).await?;
-    let (ctrl, unit) = free_slot(&o)?;
-    let body = W::new(|w| {
-        w.el("deviceChange", |w| {
-            w.t("operation", "add").typed("device", "VirtualDisk", |w| {
-                w.t("key", -101).typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| drop(w.t("fileName", &p).t("diskMode", "persistent")));
-                w.t("controllerKey", ctrl).t("unitNumber", unit).t("capacityInKB", 0);
-            });
-        });
-    });
-    reconfigure(ctx, c, &o.mor, &body).await?;
+    attach_to(ctx, c, &o.mor, &p).await?;
     shown(c, &o).await
 }
 async fn detach(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
@@ -325,18 +346,12 @@ async fn copy_machine(p: Progress, c: Arc<Client>, o: Obj, new: String, folder: 
     make_folder(&c, &folder).await?;
     let work = async {
         let disks = of(&o);
-        let vdm = c.manager("virtualDiskManager")?;
         let mut files = vec![];
         for (i, d) in disks.iter().enumerate() {
             let (from, to) = (i as i64 * 90 / disks.len() as i64, (i as i64 + 1) * 90 / disks.len() as i64);
             p.step(&format!("Copying {}", d.label), from).await?;
             let file = folder.join(&format!("{new}{}.vmdk", if i == 0 { String::new() } else { format!("_{i}") }));
-            let body = W::new(|w| {
-                w.t("sourceName", d.file).mor("sourceDatacenter", &c.place.datacenter).t("destName", &file).mor("destDatacenter", &c.place.datacenter);
-                w.typed("destSpec", "VirtualDiskSpec", |w| drop(w.t("diskType", match thin.as_str() { "thin" => "thin", "thick" => "preallocated", _ => "eagerZeroedThick" }).t("adapterType", "lsiLogic")));
-                w.t("force", false);
-            });
-            c.task("CopyVirtualDisk_Task", &vdm, &body, &ct, Duration::from_secs(12 * 3600), |x| p.percent(from + x * (to - from) / 100)).await?;
+            copy(&c, d.file, &file, &thin, &ct, |x| p.percent(from + x * (to - from) / 100)).await?;
             files.push(file);
         }
         p.step("Creating the machine", 92).await?;

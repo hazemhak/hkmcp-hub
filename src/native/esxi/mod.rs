@@ -2,10 +2,13 @@
 pub mod tools;
 pub mod xml;
 
+mod answers;
 mod backup;
 mod deploy;
 mod disks;
 mod host;
+pub mod images;
+mod iso;
 mod machines;
 mod nfc;
 
@@ -23,8 +26,9 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use xml::{Node, W};
 
-pub use deploy::{Spec, recover, shared};
-pub use host::{detect, status};
+pub use deploy::{Profile, recover, shared, start as provision, valid_profile};
+pub use disks::{read_file, write_file};
+pub use host::{detect, limits, status};
 
 /// A reference to a managed object.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
