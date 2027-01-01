@@ -138,7 +138,7 @@ async fn work_ends_when_a_device_is_closed() {
     assert!(r.contains("approval_required"), "{r}");
     let waiting = hub.admin.get("/native/approvals").await;
     let a = waiting[0]["id"].as_str().unwrap().to_string();
-    hub.admin.call(Method::POST, &format!("/native/approvals/{a}"), Some(json!({"approve": true}))).await;
+    hub.admin.post(&format!("/native/approvals/{a}/decide"), json!({"approve": true})).await;
     for on in [false, true] {
         hub.admin.post("/devices/access", json!({"ids": [id], "enabled": on})).await;
     }
@@ -316,6 +316,23 @@ async fn containers_reverse_proxy_and_pictures() {
     let v = done(&hub, run(&hub, "synology_update_compose", json!({"device_id": id, "project": "shop", "compose": "services: {web: {image: 'nginx:1.30'}, db: {image: 'redis:7'}}"})).await).await;
     assert_eq!((v["state"].as_str(), v["report"]["containers"].as_array().map(Vec::len)), (Some("done"), Some(2)), "{v}");
     run(&hub, "synology_stop_project", json!({"device_id": id, "project": "shop"})).await;
+    // A file that was changed behind the hub's back is checked before the project starts.
+    let good = {
+        let mut n = d.nas.lock().unwrap();
+        let p = n.projects.values_mut().find(|p| p["name"] == "shop").unwrap();
+        std::mem::replace(&mut p["content"], json!("services: {web: {image: x, privileged: true}}"))
+    };
+    for action in ["start_project", "restart_project"] {
+        let ask = json!({"action": action, "device_id": "nas", "project": "shop"});
+        let r: Value = serde_json::from_str(&say(&c, "synology_docker", ask.clone()).await).unwrap();
+        let a = r["error"]["approval_id"].as_str().unwrap();
+        hub.admin.post(&format!("/native/approvals/{a}/decide"), json!({"approve": true})).await;
+        let r = say(&c, "synology_docker", ask).await;
+        assert!(r.contains("refused_compose"), "{r}");
+    }
+    assert_eq!(d.asked("SYNO.Docker.Project", "start"), 0);
+    d.nas.lock().unwrap().projects.values_mut().find(|p| p["name"] == "shop").unwrap()["content"] = good;
+    run(&hub, "synology_start_project", json!({"device_id": id, "project": "shop"})).await;
     let v = done(&hub, run(&hub, "synology_update_package", json!({"device_id": id, "package": "SynologyDrive"})).await).await;
     assert_eq!(v["report"]["version"], "3.5.2-26110", "{v}");
 

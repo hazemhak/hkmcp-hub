@@ -177,7 +177,7 @@ fn check_compose(src: &str, r: &Rules<'_>) -> Result<Vec<String>, Fail> {
             if o.get("privileged").is_some_and(|v| *v != json!(false)) {
                 return Err(no(format!("{name}: privileged gives the container the whole NAS. An administrator can allow it in the device's settings.")));
             }
-            for k in ["cap_add", "devices", "device_cgroup_rules", "security_opt", "cgroup_parent", "userns_mode", "cgroup", "sysctls", "gpus", "runtime", "use_api_socket", "group_add"] {
+            for k in ["cap_add", "devices", "device_cgroup_rules", "security_opt", "cgroup_parent", "userns_mode", "cgroup", "sysctls", "gpus", "runtime", "use_api_socket", "group_add", "volumes_from", "post_start", "pre_stop"] {
                 let harmless = k == "security_opt" && text_list(&o.get(k).cloned().unwrap_or_default()).iter().all(|v| matches!(v.replace('=', ":").as_str(), "no-new-privileges:true" | "no-new-privileges"));
                 if o.get(k).is_some_and(|v| !v.is_null() && *v != json!([])) && !harmless {
                     return Err(no(format!("{name}: {k} gives the container rights over the NAS itself. An administrator can allow it in the device's settings.")));
@@ -195,7 +195,7 @@ fn check_compose(src: &str, r: &Rules<'_>) -> Result<Vec<String>, Fail> {
                 Value::String(t) => {
                     let from = t.split(':').next().unwrap_or("");
                     // A name without a slash is a volume that Docker looks after.
-                    if t.contains(':') && (from.contains(['/', '$', '.', '~'])) {
+                    if from.contains('$') || t.contains(':') && from.contains(['/', '.', '~']) {
                         path(name, from)?;
                     }
                 }
@@ -235,6 +235,13 @@ fn check_compose(src: &str, r: &Rules<'_>) -> Result<Vec<String>, Fail> {
             return Err(no(format!("The volume {k} has driver_opts, which can reach folders outside the allowed ones.")));
         }
     }
+    for (k, v) in doc["networks"].as_object().into_iter().flatten() {
+        // The network of the NAS itself also goes by its name.
+        let name = v["name"].as_str().unwrap_or(k);
+        if !r.privileged && (name == "host" || name.contains('$') || v["driver"].as_str().is_some_and(|d| d == "host" || d.contains('$'))) {
+            return Err(no(format!("The network {k} joins containers with the NAS or cannot be checked. An administrator can allow it in the device's settings.")));
+        }
+    }
     for kind in ["secrets", "configs"] {
         for (k, v) in doc[kind].as_object().into_iter().flatten() {
             if let Some(f) = v["file"].as_str() {
@@ -256,12 +263,20 @@ fn project_view(p: &Value) -> Value {
 async fn project(c: &Client, asked: &str) -> Result<Value, Fail> {
     projects(c).await?.into_iter().find(|p| p["id"] == asked || p["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(asked))).ok_or_else(|| Fail::new("not_found", format!("There is no project \"{asked}\".")))
 }
-async fn project_control(c: &Client, a: &Map<String, Value>, op: &str) -> Result<Value, Fail> {
+async fn project_control(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>, op: &str) -> Result<Value, Fail> {
     let p = project(c, text(a, "project")).await?;
     if p["is_package"] == true {
         return Err(Fail::new("refused_critical", "This project belongs to a package. Start and stop the package instead."));
     }
     let id = p["id"].clone();
+    if op != "stop_project" && !ctx.admin() {
+        // Its file may have been changed since, also with the tools for files.
+        let home = p["share_path"].as_str().map(str::to_string).or_else(|| files::of_real(p["path"].as_str().unwrap_or(""))).unwrap_or_default();
+        let content = c.call(PROJECT, "get", 1, &[("id", id.clone())]).await?["content"].as_str().map(str::to_string);
+        let content = content.ok_or_else(|| Fail::new("refused_compose", "The compose file of this project could not be read, so it was not checked. An administrator can start the project in the dashboard."))?;
+        let roots = files::roots(ctx);
+        check_compose(&content, &Rules { privileged: ctx.h.target.load().config.privileged_containers, roots: roots.as_deref(), home: &home })?;
+    }
     let steps: &[&str] = match op {
         "start_project" => &["start"],
         "stop_project" => &["stop"],
@@ -423,7 +438,7 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
             }
             v
         }
-        "start_project" | "stop_project" | "restart_project" => project_control(c, a, op).await?,
+        "start_project" | "stop_project" | "restart_project" => project_control(ctx, c, a, op).await?,
         "deploy_compose" => deploy(ctx, c, a, true).await?,
         "update_compose" => deploy(ctx, c, a, false).await?,
         _ => return Err(Fail::invalid("unknown operation")),
@@ -486,6 +501,11 @@ mod tests {
             "    volumes: ['../other:/o']\n",
             "    volumes: ['~/x:/o']\n",
             "    volumes: ['${WHERE}:/o']\n",
+            "    volumes: ['${ALL}']\n",
+            "    volumes_from: ['container:other']\n",
+            "    post_start: [{command: id, privileged: true}]\n",
+            "    networks: [x]\nnetworks:\n  x: {external: true, name: host}\n",
+            "    networks: [host]\nnetworks:\n  host: {external: true}\n",
             "    volumes: [{type: bind, source: /etc, target: /etc}]\n",
             "    volumes: [{source: /etc, target: /etc}]\n",
             "    env_file: /etc/shadow\n",
