@@ -100,7 +100,9 @@ else
   for _ in $(seq 36); do [[ "$(inside id -nG)" == *docker* ]] && break; sleep 5; done
   check "Docker without sudo" docker "$(inside id -nG)"
   check "Docker runs" Server "$(inside docker version 2>&1)"
-  if [ $bad = 1 ]; then inside_as_root 'journalctl -b -u docker --no-pager -n 30' | tail -30; fi
+  if [ $bad = 1 ]; then inside_as_root 'journalctl -b -u docker --no-pager -n 30' | tail -30
+    inside 'uname -r; rpm -q iptables-nft kernel-modules-extra kernel-core firewalld docker-ce; lsmod | grep -E "xt_|br_net|nft_compat"' 2>&1 || true
+    inside_as_root 'tail -n 40 /root/hkmcp-post.log' || true; fi
   check "Docker Compose" ompose "$(inside 'docker compose version || docker-compose --version' 2>&1)"
   check "password and sudo" "uid=0" "$(inside_as_root id)"
   check "time zone" Africa/Cairo "$(inside 'readlink -f /etc/localtime; cat /etc/timezone 2>/dev/null' || true)"
