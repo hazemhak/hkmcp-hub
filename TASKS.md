@@ -106,6 +106,14 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 | Dashboard | 3 tests in Chrome, and every page and dialog looked at in English, Arabic, light, dark and phone size | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#devices-esxi-and-synology) | Measured |
 
+**Remote Desktop in the Windows Manager**
+
+| What | How | Result |
+|---|---|---|
+| Windows itself | Windows Server 2022 on GitHub, with an account made for the test, through the computer's own SSH server: Remote Desktop turned on by the hub, a wrong password refused, first sign-in, a text of 400 letters in German and Arabic with an emoji typed into Notepad, the clipboard both ways, the menu of the right mouse button, a new size without a new sign-in, sound, a second window that takes over and finds Notepad as it was, signing out. Pictures of it looked at | Pass |
+| The hub's side | FreeRDP's server on Linux, AMD64 and ARM64: off at first, only administrators, other pages refused, no password, wrong password, nothing listening, picture, mouse, keys, turned off while open, no password in the log | Pass |
+| Dashboard | In Chrome with FreeRDP's server: setting up, asking for the password, mouse, keys, keys that stay pressed are let go, Ctrl+V sends the text first. On a phone, in Arabic and dark: two fingers zoom, one moves, a tap clicks, the phone's keyboard types | Pass |
+
 **Chat and voice of the agent, without a hub**
 
 | What | How | Result |
@@ -123,6 +131,9 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 - **Signatures (GPG) of installation images.** The hub only compares the SHA-256 from the maker's site
 - **Windows 11 as a virtual machine.** Not offered, because a standalone host has no virtual TPM
 - **ChatGPT, Claude and Hermes with the new tools.** The tests use the official MCP library
+
+- **Remote Desktop to Windows 10 and 11**, to computers at home, and with Microsoft, work or domain accounts. Only a local account on Windows Server 2022 was used
+- **Remote Desktop on a real phone**, in Firefox and Safari, the touchpad mode and its dragging, and how sound and films feel over a slow connection. Sound arrived from Windows, but nobody listened to it in a browser
 
 - **The chat with real accounts**: OpenAI, a ChatGPT subscription, Gemini, Ollama and LM Studio. Only stand-ins were used
 - **Talking with a real microphone and loudspeaker**, and Arabic speech
@@ -162,6 +173,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 
 ## Open
 
+- [ ] Use Remote Desktop with your own Windows 10 and 11 computers, and from your phone
 - [ ] Open the screen of a machine on a real ESXi host. So far only a stand-in gave out the ticket, with its own small VNC server and with the one of QEMU
 - [ ] Try the ESXi and Synology services on real devices, first with *Monitoring*
 - [ ] Try an update from one signed release to the next

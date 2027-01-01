@@ -184,6 +184,10 @@ impl Native {
         let (hands, show, sounds) = rdp::start(dial, wish).map_err(Fail::internal)?;
         let stop = h.closed.child_token();
         self.desktops.open.insert(format!("{id}/{}", crate::crypto::new_id()), stop.clone());
+        // Somebody may have turned it off while this opened, before the line above could be seen.
+        if !self.desktop(id).await.is_ok_and(|s| s.enabled) {
+            stop.cancel();
+        }
         Ok(Desktop { hands, show, sounds, stop, host: h, account: username, began: now_ms(), _room: room })
     }
 
