@@ -578,6 +578,26 @@ async fn live_view_and_manual_control() {
     assert_eq!(v["results"][0]["result"], "Hié", "{v}\nbefore: {before}\nafter: {after}");
 }
 
+/// What an administrator sees of the sign-in screen, to understand why it did not answer.
+fn sign_in_screen(tmp: &std::path::Path) -> String {
+    let (script, out) = (tmp.join("look.ps1"), tmp.join("look.txt"));
+    let look = r#"$(
+        Get-Process LogonUI | ForEach-Object { "$($_.Id) in $($_.SessionId) since $($_.StartTime): $(($_.Modules | Where-Object ModuleName -like 'hkcua*').FileName)" }
+        [IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -like '*hkcua*' }
+        (Get-ItemProperty 'HKLM:\SOFTWARE\Classes\CLSID\{5B1D6D0C-7F0E-4A53-9C5E-2F6A1E0B7D43}\InprocServer32').'(default)'
+        Get-ChildItem 'C:\Program Files\HKCUA' | ForEach-Object { "$($_.Name) $($_.Length)" }
+        (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-10) } | ForEach-Object { "$($_.TimeCreated) $($_.Message)" }
+    ) *>&1 | Out-File -Encoding utf8 -FilePath "#;
+    std::fs::write(&script, format!("{look}'{}'", out.display())).unwrap();
+    let run = format!(
+        "Start-Process powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"{}\"' -Verb RunAs -WindowStyle Hidden -Wait",
+        script.display()
+    );
+    let _ = Command::new("powershell").args(["-NoProfile", "-Command", &run]).output();
+    std::fs::read_to_string(out).unwrap_or_default()
+}
+
 /// Somebody uses this computer over Remote Desktop and closes it. The desktop then has no screen, and the computer's own
 /// screen waits for anybody to sign in. HKCUA_VISITOR is an address where the test asks for such a visit.
 #[tokio::test(flavor = "multi_thread")]
@@ -645,7 +665,12 @@ async fn a_visitor_and_remote_unlock() {
         let v = control("unlock").await;
         assert_eq!(v["ok"], true, "{v}");
     }
-    // The next test starts without it.
+    // The next test starts without it, and with a desktop that a person unlocked: the agent locks the hub's when it ends,
+    // and a sign-in screen that is open by then does not know what is set up later.
+    control("lock").await;
+    d.mood("desk", "locked").await;
+    client().put(std::env::var("HKCUA_TYPIST").unwrap()).body("please").send().await.unwrap().error_for_status().unwrap();
+    d.mood("desk", "ready").await;
     let mut c = Command::new(exe("HKCUA_EXE"));
     assert!(c.args(["--unlock-off", "--quiet"]).env("HKCUA_DIR", d.tmp.path().join("desk")).status().unwrap().success());
 }
@@ -693,6 +718,7 @@ async fn remote_unlock() {
             for args in [["/m", "hkcua*"], ["/fi", "imagename eq LogonUI.exe"], ["/fi", "imagename eq LockApp.exe"]] {
                 println!("{}", String::from_utf8_lossy(&Command::new("tasklist").args(args).output().unwrap().stdout));
             }
+            println!("{}", sign_in_screen(d.tmp.path()));
         }
         v
     };

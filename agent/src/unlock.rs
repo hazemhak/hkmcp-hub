@@ -597,20 +597,25 @@ fn prompt(hub: &str, domain: &str, name: &str, sid: &str) -> Option<Vec<u16>> {
 fn folder() -> PathBuf {
     PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_else(|| r"C:\Program Files".into())).join("HKCUA")
 }
-/// Every version has a file of its own, because the sign-in screen may still have the old one open.
-fn file() -> PathBuf {
+/// How the file of this version is called. Every version and every setup has a file of its own, because the sign-in screen
+/// may still have the old one open, and Windows deletes that one at its next start.
+fn stem() -> String {
     use sha2::{Digest, Sha256};
-    folder().join(format!("hkcua-unlock-{}.dll", &crate::config::hex(&Sha256::digest(DLL))[..12]))
+    format!("hkcua-unlock-{}", &crate::config::hex(&Sha256::digest(DLL))[..12])
+}
+/// The file that the sign-in screen loads.
+fn registered() -> Option<PathBuf> {
+    store::Key::open(&format!(r"{CLASSES}\{}\InprocServer32", store::CLSID_TEXT), false).ok()?.text("").map(PathBuf::from)
 }
 /// Whether the sign-in screen has the add-on of another version. Only an administrator can replace it.
 pub fn outdated() -> bool {
-    store::Key::open(&format!(r"{CLASSES}\{}\InprocServer32", store::CLSID_TEXT), false)
-        .ok()
-        .and_then(|k| k.text(""))
-        .is_some_and(|f| !f.eq_ignore_ascii_case(&file().to_string_lossy()))
+    registered().is_some_and(|f| !f.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&stem())))
 }
 fn install() -> Result<(), String> {
-    let (dir, dll) = (folder(), file());
+    let dir = folder();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    let dll = registered().filter(|f| f.parent() == Some(&dir) && std::fs::read(f).is_ok_and(|b| b == DLL));
+    let dll = dll.unwrap_or_else(|| dir.join(format!("{}-{now:x}.dll", stem())));
     // Only administrators can write below Program Files, so nobody else can put something in its place.
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     if std::fs::read(&dll).map_or(true, |b| b != DLL) {
