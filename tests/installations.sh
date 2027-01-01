@@ -22,7 +22,7 @@ if [ -n "$sum" ]; then echo "$sum  image.iso" | sha256sum -c -; fi
 
 disk=pvscsi net=vmxnet3 limit=1800 cpu=host firmware=()
 case "$system" in
-  windows*) disk=mptsas1068 net=e1000e limit=3600
+  windows*) net=e1000e limit=3600
     cpu=host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_runtime,hv_synic,hv_stimer,hv_reset,hv_frequencies,hv_tlbflush,hv_ipi ;;
   # The hub starts Debian with EFI.
   debian*) cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
@@ -30,6 +30,8 @@ case "$system" in
 esac
 qemu-img create -q -f qcow2 disk.qcow2 60G
 drive=(-device "$disk,id=scsi" -device scsi-hd,drive=disk,bus=scsi.0,bootindex=1)
+# Windows gets an LSI Logic SAS controller from the hub, but does not start reliably with QEMU's copy of it (mptsas1068).
+case "$system" in windows*) drive=(-device ide-hd,drive=disk,bus=ide.0,bootindex=1) ;; esac
 machine() {
   qemu-system-x86_64 -machine q35,accel=kvm -cpu "$cpu" -smp 4,sockets=1,cores=4 -m 6G "${firmware[@]}" \
     -drive if=none,id=disk,file=disk.qcow2,cache=unsafe "${drive[@]}" \
@@ -59,17 +61,6 @@ logs() {
 discs=(-drive if=none,id=dvd,file=image.iso,media=cdrom,readonly=on -device ide-cd,drive=dvd,bus=ide.1,bootindex=2)
 if [ -e answers.iso ]; then discs+=(-drive if=none,id=answers,file=answers.iso,media=cdrom,readonly=on -device ide-cd,drive=answers,bus=ide.2); fi
 machine "${discs[@]}"
-if [[ "$system" == windows* ]]; then
-  # Shows if Windows gets along with this copy of the controller. If not, the rest is tried with a plain SATA disk.
-  sleep 180
-  screen
-  if [ "$(convert screen.ppm -format '%[fx:maxima>0.05]' info:)" = 0 ]; then
-    echo "NOTE: Windows does not start with QEMU's $disk. Trying a SATA disk."
-    kill $vm; wait $vm 2>/dev/null || true
-    drive=(-device ide-hd,drive=disk,bus=ide.0,bootindex=1)
-    machine "${discs[@]}"
-  fi
-fi
 shown=0
 while kill -0 $vm 2>/dev/null; do
   sleep 5
