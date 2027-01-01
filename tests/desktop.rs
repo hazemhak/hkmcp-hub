@@ -27,9 +27,12 @@ async fn server() -> Server {
     let display = format!(":{}", 200 + port % 700);
     let quiet = |c: &mut Command| Proc(c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("see the top of tests/desktop.rs"));
     let mut procs = vec![quiet(Command::new("Xvfb").args([&display, "-screen", "0", "1024x768x24", "-nolisten", "tcp", "-noreset"]))];
-    let lock = format!("/tmp/.X11-unix/X{}", &display[1..]);
-    eventually("the X server", async || std::path::Path::new(&lock).exists()).await;
-    procs.push(quiet(Command::new("xsetroot").args(["-display", &display, "-solid", "#2060A0"])));
+    // The X server needs a moment until it lets programs in.
+    eventually("the X server", async || {
+        let c = Command::new("xsetroot").args(["-display", &display, "-solid", "#2060A0"]).stderr(Stdio::null()).status();
+        c.expect("see the top of tests/desktop.rs").success()
+    })
+    .await;
     let typed = dir.path().join("typed");
     procs.push(quiet(Command::new("xterm").args([
         "-display",
