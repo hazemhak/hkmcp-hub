@@ -48,6 +48,9 @@ impl Source {
         use sha2::Digest;
         let m = Meter::default();
         let (size, meter) = (self.size, m.clone());
+        if size == 0 {
+            *m.sum.lock().unwrap() = Some(hex::encode(sha2::Sha256::digest([])));
+        }
         let state = (self.stream, sha2::Sha256::new(), 0u64, false);
         let stream = futures::stream::unfold(state, move |(mut s, mut h, mut n, end)| {
             let (ct, meter) = (ct.clone(), meter.clone());

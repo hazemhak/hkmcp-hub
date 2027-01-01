@@ -402,7 +402,10 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
             if !over && one(c, &end).await?.is_some() {
                 return Err(Fail::new("exists", format!("{end} exists already.")));
             }
-            let mut v = work(ctx, c, "copy", &[("path", json!([p])), ("dest_folder_path", json!([to])), ("overwrite", if over { json!(true) } else { Value::Null }), ("remove_src", json!(op == "move_file")), ("accurate_progress", json!(true))]).await?;
+            let mut v = work(ctx, c, "copy", &[("path", json!([p])), ("dest_folder_path", json!(to)), ("overwrite", if over { json!(true) } else { Value::Null }), ("remove_src", json!(op == "move_file")), ("accurate_progress", json!(true))]).await?;
+            if v["finished"] == true && one(c, &end).await?.is_none() {
+                return Err(Fail::new("synology", format!("The NAS answered, but {end} is not there.")));
+            }
             v["path"] = json!(end);
             v
         }
