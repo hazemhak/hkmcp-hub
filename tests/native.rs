@@ -45,7 +45,7 @@ async fn a_server_is_added_checked_and_watched() {
     let servers = hub.admin.get("/servers").await;
     assert_eq!(servers.as_array().unwrap().len(), 0);
     let cat = hub.admin.get("/native/catalog").await;
-    assert_eq!(cat["enabled"], json!({"ssh": false, "windows": false}));
+    assert!(cat["enabled"].as_object().is_some_and(|m| m.len() == 5 && m.values().all(|v| *v == false)), "{}", cat["enabled"]);
     manager_on(&hub, "ssh").await;
 
     // The key of an unknown server is shown and never accepted silently.
@@ -663,7 +663,7 @@ async fn passwords_and_sudo() {
     manager_on(&hub, "ssh").await;
     for (i, ask) in [false, true].into_iter().enumerate() {
         let s = PasswordServer::start("pass w\u{f6}rd $'\"", ask).await;
-        let t = |name: &str, pw: &str| json!({"manager": "ssh", "name": format!("{name}{i}"), "host": "127.0.0.1", "port": s.port, "username": "anna", "auth": "password", "secret": {"password": pw}, "host_key": s.host_key});
+        let t = |name: &str, pw: &str| json!({"manager": "ssh", "name": format!("{name}{i}"), "host": "127.0.0.1", "port": s.port, "username": "anna", "auth": "password", "secret": {"password": pw}, "host_key": s.host_key, "mcp_enabled": true});
         let (_, v) = hub.admin.call(Method::POST, "/native/test", Some(t("x", "not this one"))).await;
         assert_eq!(v["error"]["code"], "auth_failed", "{v}");
         assert!(!v.to_string().contains("not this one"));
@@ -701,7 +701,7 @@ async fn full_control() {
     manager_on(&hub, "ssh").await;
     hub.settings(|s| s["native"]["approval_wait_secs"] = json!(0)).await;
     let s = PasswordServer::start("pass word", false).await;
-    let t = |name: &str| json!({"manager": "ssh", "name": name, "host": "127.0.0.1", "port": s.port, "username": "anna", "auth": "password", "secret": {"password": s.password}, "host_key": s.host_key});
+    let t = |name: &str| json!({"manager": "ssh", "name": name, "host": "127.0.0.1", "port": s.port, "username": "anna", "auth": "password", "secret": {"password": s.password}, "host_key": s.host_key, "mcp_enabled": true});
     // It cannot come along with something else.
     let id = add(&hub, t("box"), json!({"config": {"full_control": true}, "rule": {"profile": "operator", "deny": ["category:files"]}})).await;
     let url = format!("/native/targets/{id}");

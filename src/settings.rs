@@ -318,8 +318,7 @@ impl Default for Native {
             ssh_categories_off: vec![],
             windows_categories_off: vec![],
             esxi_categories_off: vec![],
-            // Pictures of cameras are private, so somebody has to want them.
-            synology_categories_off: vec![Category::Cameras],
+            synology_categories_off: vec![],
             connect_timeout_secs: 10,
             command_timeout_secs: 60,
             keepalive_secs: 30,

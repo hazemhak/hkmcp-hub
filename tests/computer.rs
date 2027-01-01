@@ -44,7 +44,9 @@ impl Lab {
     async fn pair(&self, name: &str) -> (Proc, String) {
         let p = self.agent(name, Some(&self.code().await));
         eventually("the computer to connect", async || self.one(name).await["online"] == true).await;
-        (p, self.one(name).await["id"].as_str().unwrap().into())
+        let id: String = self.one(name).await["id"].as_str().unwrap().into();
+        self.hub.admin.post("/devices/access", json!({"ids": [id], "enabled": true})).await;
+        (p, id)
     }
     async fn rules(&self, id: &str, f: impl FnOnce(&mut Value)) {
         let mut r = self.all().await.into_iter().find(|c| c["id"] == id).unwrap()["rules"].clone();
@@ -190,7 +192,7 @@ async fn apps_control_several_computers() {
     assert_eq!(v["same"], true);
 
     // More tools for apps that want them.
-    lab.hub.settings(|s| s["computer"]["advanced_tools"] = json!(true)).await;
+    lab.hub.settings(|s| s["tools"]["computer"]["mode"] = json!("full")).await;
     eventually("the advanced tools", async || names(&c).await.contains(&"computer_click".into())).await;
     let v = json_of(&say(&c, "computer_click", json!({"computer_id": "one", "target": "Save"})).await);
     assert_eq!(v["ok"], true, "{v}");

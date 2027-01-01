@@ -245,7 +245,7 @@ struct SaveTarget {
     host: String,
     /// Missing means the usual one of the service.
     #[serde(default)]
-    port: u16,
+    port: Option<u16>,
     #[serde(default)]
     username: String,
     #[serde(default)]
@@ -307,7 +307,7 @@ impl SaveTarget {
             description: self.description.trim().into(),
             local: self.local,
             host: if self.local { String::new() } else { self.host.trim().into() },
-            port: if self.local || self.port == 0 { usual_port(self.manager) } else { self.port },
+            port: self.port.filter(|_| !self.local).unwrap_or(usual_port(self.manager)),
             username: if self.local { String::new() } else { self.username.trim().into() },
             auth: self.auth,
             group_id: self.group_id.clone().filter(|g| !g.is_empty()),

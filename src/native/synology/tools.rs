@@ -184,10 +184,10 @@ pub const OPS: &[Op] = ops![
     // ---- cameras ----
     Synology "synology_list_cameras" Cameras Monitoring true No Low One "Cameras with model and state." &[], [("synology_surveillance", "cameras", &[])];
     Synology "synology_camera_status" Cameras Monitoring true No Low One "State and settings of a camera." &[CAMERA], [("synology_surveillance", "camera", &[])];
-    Synology "synology_camera_snapshot" Cameras Operator true No Medium One "A picture of what a camera sees now. Only when the device allows it." &[CAMERA], [("synology_surveillance", "snapshot", &[])];
+    Synology "synology_camera_snapshot" Cameras Operator true No Low One "A picture of what a camera sees now. Only when the device allows it." &[CAMERA], [("synology_surveillance", "snapshot", &[])];
     Synology "synology_list_recordings" Cameras Operator true No Low One "Recordings, newest first." &[opt("camera", Ty::Text(100), "Only this camera"), OFFSET, LIMIT], [("synology_surveillance", "recordings", &[])];
     Synology "synology_search_recordings" Cameras Operator true No Low One "Recordings of a time." &[opt("camera", Ty::Text(100), "Only this camera"), FROM, UNTIL, OFFSET, LIMIT], [("synology_surveillance", "search", &[])];
-    Synology "synology_download_recording" Cameras Operator true No Medium One "A short part of a recording as Base64. Only when the device allows it."
+    Synology "synology_download_recording" Cameras Operator true No Low One "A short part of a recording as Base64. Only when the device allows it."
         &[req("recording_id", Ty::Int(0, i64::MAX), "Id of the recording"), opt("start_secs", Ty::Int(0, 86_400), "Begin this far into it"), opt("length_secs", Ty::Int(1, 600), "Length. 10 when missing")], [("synology_surveillance", "download", &[])];
     Synology "synology_camera_events" Cameras Operator true No Low One "What Surveillance Station wrote into its log." &[opt("camera", Ty::Text(100), "Only this camera"), FILTER, FROM, UNTIL, OFFSET, LIMIT], [("synology_surveillance", "events", &[])];
     Synology "synology_motion_events" Cameras Operator true No Low One "Recordings that motion started." &[opt("camera", Ty::Text(100), "Only this camera"), FROM, UNTIL, OFFSET, LIMIT], [("synology_surveillance", "motion", &[])];
@@ -206,8 +206,8 @@ pub const OPS: &[Op] = ops![
     Synology "synology_photos_list" Photos Operator true No Low One "Photos, newest first, or those of an album." &[opt("album_id", Ty::Int(0, i64::MAX), "Only this album"), SPACE, OFFSET, LIMIT], [("synology_photos", "list", &[])];
     Synology "synology_photos_albums" Photos Operator true No Low One "Albums." &[OFFSET, LIMIT], [("synology_photos", "albums", &[])];
     Synology "synology_photos_metadata" Photos Operator true No Low One "Time, place, camera and tags of a photo." &[PHOTO, SPACE], [("synology_photos", "info", &[])];
-    Synology "synology_photos_thumbnail" Photos Operator true No Medium One "A small version of a photo as a picture. Only when the device allows it." &[PHOTO, SPACE, opt("size", Ty::One(&["sm", "m", "xl"]), "m when missing")], [("synology_photos", "thumbnail", &[])];
-    Synology "synology_photos_download" Photos Operator true No Medium One "The original photo as Base64. Only when the device allows it." &[PHOTO, SPACE], [("synology_photos", "download", &[])];
+    Synology "synology_photos_thumbnail" Photos Operator true No Low One "A small version of a photo as a picture. Only when the device allows it." &[PHOTO, SPACE, opt("size", Ty::One(&["sm", "m", "xl"]), "m when missing")], [("synology_photos", "thumbnail", &[])];
+    Synology "synology_photos_download" Photos Operator true No Low One "The original photo as Base64. Only when the device allows it." &[PHOTO, SPACE], [("synology_photos", "download", &[])];
 
     // ---- downloads ----
     Synology "synology_download_list" Downloads Monitoring true No Low One "Downloads with state and progress." LIST, [("synology_downloads", "list", &[])];

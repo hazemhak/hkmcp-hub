@@ -65,6 +65,7 @@ impl Desk {
         self.start(name, &["--tray", "--hub", &url, "--code", &code, "--name", name]);
         eventually("the agent to connect", async || self.one(name).await["online"] == true).await;
         let id = self.one(name).await["id"].as_str().unwrap().to_string();
+        self.hub.admin.post("/devices/access", json!({"ids": [id], "enabled": true})).await;
         // Nobody uses this computer, but the runner's own programs may.
         self.rules(&id, |r| {
             r["pause_on_user"] = json!(false);

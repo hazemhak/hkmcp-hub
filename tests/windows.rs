@@ -180,7 +180,7 @@ async fn everything(hub: &TestHub, id: &str) {
 async fn this_computer() {
     let hub = TestHub::new().await;
     hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
-    let t = json!({"manager": "windows", "name": "here", "local": true});
+    let t = json!({"manager": "windows", "name": "here", "mcp_enabled": true, "local": true});
     older(&hub, t.clone()).await;
     hub.admin.post("/native/test", t.clone()).await;
     let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
@@ -196,7 +196,7 @@ async fn over_ssh() {
     };
     let hub = TestHub::new().await;
     hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
-    let mut t = json!({"manager": "windows", "name": "there", "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
+    let mut t = json!({"manager": "windows", "name": "there", "mcp_enabled": true, "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
         "secret": {"key": std::fs::read_to_string(key).unwrap()}});
     let (_, v) = hub.admin.call(Method::POST, "/native/test", Some(t.clone())).await;
     assert_eq!(v["error"]["code"], "host_key_unknown", "{v}");
@@ -237,9 +237,9 @@ async fn older(hub: &TestHub, mut t: Value) {
 async fn speed() {
     let hub = TestHub::new().await;
     hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
-    let mut all = vec![("local", json!({"manager": "windows", "name": "here", "local": true}))];
+    let mut all = vec![("local", json!({"manager": "windows", "name": "here", "mcp_enabled": true, "local": true}))];
     if let Ok(key) = std::env::var("HKMCP_TEST_WINSSH_KEY") {
-        let mut t = json!({"manager": "windows", "name": "there", "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
+        let mut t = json!({"manager": "windows", "name": "there", "mcp_enabled": true, "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
             "secret": {"key": std::fs::read_to_string(key).unwrap()}});
         let (_, v) = hub.admin.call(Method::POST, "/native/test", Some(t.clone())).await;
         t["host_key"] = v["error"]["key"].clone();
