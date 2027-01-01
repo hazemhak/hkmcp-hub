@@ -136,6 +136,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 - **A signed update of the agent from the dashboard.** The checks of version and signature have tests, the exchange of the program has not
 - **The agent at administrator prompts and over Remote Desktop.** It refuses these by design, and that was not tried on a real desktop
 - **Remote unlock after a restart of Windows**, when it was turned off and on again before. Every setup now has a file of its own, because Windows deletes the old one at its next start; the tests do not restart the computer
+- **Sign-in from the hub on an ordinary computer at home**: with a Microsoft account, a work account, Wi-Fi that connects only after signing in, a BitLocker PIN, an antivirus program such as Avast, or a hub with a certificate of its own authority. Also an update of the service from the dashboard
 - **Remote unlock on an ordinary computer at home**, also after Microsoft's own Remote Desktop program, with a Microsoft account, a work account, an account that signs in with a PIN or a face, a screen that Windows turned off, or an antivirus program such as Avast. The tests use local accounts with a password. Computers with an ARM processor cannot use it
 
 - **Tailscale Funnel and Serve over https with a real Tailscale account**, and the certificate. Headscale does not have them. The commands follow Tailscale's program, and a stand-in was used
