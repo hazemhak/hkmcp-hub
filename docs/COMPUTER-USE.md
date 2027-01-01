@@ -127,6 +127,10 @@ Limits for single apps, keys and endpoints work as for [every other server](../C
 apps wait until you give control back. For text in another language use the text box below the picture. Choose *Low Bandwidth* on a slow
 connection, and *High Quality* to read small text.
 
+**Zoom** with two fingers, with Ctrl and the mouse wheel, or with the buttons above the picture. Drag the picture to move it. While you control the
+computer, a finger and the mouse belong to that computer: move the picture with two fingers, or hold the mouse at the edge of the picture. Ctrl and
+the wheel then go to the program there, so use the buttons. The percentage shows the whole screen again.
+
 ## Remote unlock
 
 A locked computer can be unlocked from the dashboard, and by AI apps when you allow it. It is off until you turn it on in two places.

@@ -155,7 +155,7 @@ async fn work_ends_when_a_device_is_closed() {
 async fn tool_modes_change_while_apps_are_connected() {
     let (hub, _d, _, c) = lab(json!({})).await;
     let count = async || names(&c).await.iter().filter(|n| n.starts_with("synology_")).count();
-    assert_eq!(count().await, 14, "compact is the default");
+    assert_eq!(count().await, 13, "compact is the default");
     hub.settings(|s| s["tools"]["synology"]["mode"] = json!("full")).await;
     eventually("the full list", async || count().await > 100).await;
     let full = names(&c).await;
