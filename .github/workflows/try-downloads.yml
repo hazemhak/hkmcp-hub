@@ -18,5 +18,10 @@ jobs:
           icacls $file /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F'
           Start-Service sshd
           "HKMCP_TEST_WINSSH_KEY=$env:RUNNER_TEMP\test-key" >> $env:GITHUB_ENV
-          New-Item -ItemType Directory -Force web/dist | Out-Null; Set-Content web/dist/index.html '<html></html>'
-      - run: cargo test --features test-tools --test windows -- --nocapture --test-threads 1 over_ssh this_computer
+      - run: npm ci; if ($?) { npm run build }
+        working-directory: web
+      - run: cargo build --features test-tools --bins
+      - run: npx playwright test windows -g "this Windows computer"
+        working-directory: web
+      - if: always()
+        run: cargo test --features test-tools --test windows -- --nocapture --test-threads 1 over_ssh this_computer

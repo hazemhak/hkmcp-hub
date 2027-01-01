@@ -1,4 +1,7 @@
-import type { Page } from "@playwright/test";
+import { mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, type Page } from "@playwright/test";
 import { call, expect, fits, signIn, test } from "./hub";
 
 const real = process.platform === "win32";
@@ -96,5 +99,25 @@ test("this Windows computer answers on every page", async ({ page, hub }) => {
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Run" }).click();
   await expect(page.getByText("42", { exact: true })).toBeVisible(slow);
+  // A file arrives whole, in the browser that Windows comes with too.
+  const dir = mkdtempSync(join(tmpdir(), "hub-files-"));
+  writeFileSync(join(dir, "report.bin"), Buffer.alloc(3_000_001, 7));
+  const [here] = await call(page, "GET", "/native/targets");
+  const edge = await chromium.launch({ channel: "msedge" });
+  try {
+    for (const p of [page, await (await edge.newContext({ storageState: await page.context().storageState() })).newPage()]) {
+      await p.goto(`${hub.url}/windows/${here.id}?tab=files`);
+      // From the list of drives.
+      await p.getByRole("button", { name: "Type a path" }).click(slow);
+      await p.getByLabel("Folder", { exact: true }).fill(realpathSync.native(dir));
+      await p.keyboard.press("Enter");
+      await p.getByRole("button", { name: "Actions for report.bin" }).click(slow);
+      const [got] = await Promise.all([p.waitForEvent("download"), p.getByRole("menuitem", { name: "Download" }).click()]);
+      expect(statSync(await got.path()).size).toBe(3_000_001);
+    }
+  } finally {
+    await edge.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
   for (const x of await call(page, "GET", "/native/targets")) await call(page, "DELETE", `/native/targets/${x.id}`);
 });
