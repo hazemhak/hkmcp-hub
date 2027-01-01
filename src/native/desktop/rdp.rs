@@ -32,7 +32,7 @@ use ironrdp_pdu::{
     },
 };
 use ironrdp_rdpsnd::{
-    client::{Rdpsnd, RdpsndClientHandler},
+    client::{DVC_CHANNEL_NAME, Rdpsnd, RdpsndClientHandler, RdpsndDvcState},
     pdu::{AudioFormat, PitchPdu, VolumePdu, WaveFormat},
 };
 use ironrdp_session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput, image::DecodedImage};
@@ -433,14 +433,20 @@ async fn open(
     let stream = dial().await?;
     out.say(json!({"state": "signing_in"}));
     let (board, clips) = mpsc::unbounded_channel();
-    let channels = DrdynvcClient::new()
+    let mut channels = DrdynvcClient::new()
         .with_dynamic_channel(DisplayControlClient::new(|_| Ok(vec![])))
         .with_dynamic_channel(GraphicsPipelineClient::new(Box::new(Plain), None));
+    let sound = || Sound { out: out.clone(), formats: [pcm()] };
+    if w.sound {
+        // Windows of today opens this channel for sound, older ones the fixed one below.
+        let state = RdpsndDvcState::new(Box::new(sound()));
+        channels = channels.with_dynamic_channel_factory(DVC_CHANNEL_NAME, move || state.channel());
+    }
     let mut c = ClientConnector::new(config(w), ([127, 0, 0, 1], 0).into())
         .with_static_channel(channels)
         .with_static_channel(CliprdrClient::new(Box::new(Board(board))));
     if w.sound {
-        c = c.with_static_channel(Rdpsnd::new(Box::new(Sound { out: out.clone(), formats: [pcm()] })));
+        c = c.with_static_channel(Rdpsnd::new(Box::new(sound())));
     }
     let mut framed = TokioFramed::new(stream);
     let upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut c).await.map_err(|e| connect_fail(&e))?;

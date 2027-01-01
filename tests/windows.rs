@@ -353,6 +353,14 @@ async fn remote_desktop() {
     second.until(2, |_| false).await;
     second.send(json!([{"k": "text", "text": "logoff\n"}])).await;
     second.until(60, |d| d.over.is_object()).await;
+    second.keep("windows-signed-out");
+    run(
+        &hub,
+        "windows_powershell",
+        &id,
+        json!({"command": "query session; Get-Process -IncludeUserName | Where-Object UserName -like '*hkmcp-desk' | Select-Object -ExpandProperty Name"}),
+    )
+    .await;
     check(second.over["code"] == "signed_out", format!("signed out: {}", second.over));
     assert!(!hub.log().contains(&password));
     assert!(wrong.is_empty(), "{wrong:#?}");
