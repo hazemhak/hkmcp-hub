@@ -117,7 +117,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 ## Not tested
 
 - **A real ESXi host**, of any version. Logs, start with the host, and taking disks out through VMware's export are not in the simulator at all. They follow VMware's documents
-- **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, Photos, details of backups, and building Compose projects
+- **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, details of backups, and building Compose projects
 - **Any installation on a real ESXi host.** Windows with the LSI Logic SAS controller that it gets there is the least certain part. Windows Server 2016, 2019 and 2025 were not installed anywhere
 - **Signatures (GPG) of installation images.** The hub only compares the SHA-256 from the maker's site
 - **Windows 11 as a virtual machine.** Not offered, because a standalone host has no virtual TPM

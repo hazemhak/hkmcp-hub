@@ -1,5 +1,5 @@
 import { Hand as Take, Keyboard, Maximize, MonitorOff, Send } from "lucide-react";
-import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Empty, Notice } from "@/components/common";
 import { Facts, Meter, used } from "@/components/native/shared";
 import { Badge } from "@/components/ui/badge";
@@ -11,11 +11,11 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { canSignIn, type Computer, moodOf, moods, pictureProfiles, type PictureProfile } from "@/lib/computer";
 import { ms, number } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { type Hand, ScreenLink, type Stats, type Told } from "@/lib/screen-link";
+import { ScreenLink, type Stats, type Told } from "@/lib/screen-link";
 import { cn } from "@/lib/utils";
+import { Screen, useZoom, ZoomButtons } from "./screen";
 import { Controls, SignIn } from "./shared";
 
-const buttons = ["left", "middle", "right"] as const;
 /** Keys that the browser or this computer keep for themselves. */
 const chords: [string, string[]][] = [
   ["Alt+Tab", ["AltLeft", "Tab"]],
@@ -41,6 +41,7 @@ export function Live({ computer: c }: { computer: Computer }) {
   const allowed = c.rules.permissions.view && c.info.permissions.view;
   const input = c.rules.permissions.input && c.info.permissions.input;
   const watching = c.online && allowed;
+  const zoom = useZoom(stage, canvas, watching);
   useEffect(() => {
     if (!watching || !canvas.current) return;
     const l = new ScreenLink(c.id, canvas.current, { state: setState, told: setTold, stats: setStats });
@@ -103,12 +104,14 @@ export function Live({ computer: c }: { computer: Computer }) {
             }}
             options={pictureProfiles.map((p) => ({ value: p.key, label: t(p.label) }))}
           />
-          <Button size="icon-sm" variant="ghost" className="ms-auto" aria-label={t("Full screen")} title={t("Full screen")} onClick={() => void full()}>
+          <ZoomButtons zoom={zoom} className="ms-auto" />
+          <Button size="icon-sm" variant="ghost" aria-label={t("Full screen")} title={t("Full screen")} onClick={() => void full()}>
             <Maximize />
           </Button>
         </div>
-        <div ref={stage} dir="ltr" className={cn("relative grid min-h-48 place-items-center bg-black", manual && "ring-2 ring-[var(--brand)] ring-inset")}>
-          <Screen canvas={canvas} manual={manual} link={link} label={t("Screen of {name}", { name: c.name })} />
+        <div ref={stage} dir="ltr" className={cn("relative grid min-h-48 place-items-center overflow-hidden bg-black max-sm:min-h-[50dvh]", manual && "ring-2 ring-[var(--brand)] ring-inset")}>
+          <Screen canvas={canvas} zoom={zoom} manual={manual} link={link} label={t("Screen of {name}", { name: c.name })} />
+          <ZoomButtons zoom={zoom} className="absolute top-2 hidden rounded-lg bg-background/70 opacity-60 hover:opacity-100 in-[:fullscreen]:flex" />
           {state !== "open" && (
             <p role="status" className="absolute rounded-lg bg-black/70 px-3 py-1.5 text-sm text-white" dir="auto">
               {state === "connecting" ? t("Connecting") : t("The connection was lost. Trying again.")}
@@ -170,78 +173,9 @@ export function Live({ computer: c }: { computer: Computer }) {
               [t("Address"), c.address],
             ]}
           />
-          <p className="mt-3 text-[13px] text-muted-foreground">{t("Pictures are only sent when something changes on the screen.")}</p>
+          <p className="mt-3 text-[13px] text-muted-foreground">{t("Pictures are only sent when something changes on the screen.")} {t("To zoom, use two fingers, Ctrl and the mouse wheel, or the buttons. Drag the picture to move it. While you control the computer, move it with two fingers, or with the mouse at the edge.")}</p>
         </Card>
       </div>
     </div>
-  );
-}
-
-function Screen({ canvas, manual, link, label }: { canvas: RefObject<HTMLCanvasElement | null>; manual: boolean; link: RefObject<ScreenLink | null>; label: string }) {
-  const held = useRef(new Set<string>());
-  const hand = (h: Hand) => link.current?.hand(h);
-  const release = () => {
-    held.current.forEach((code) => hand({ k: "key", code, down: false }));
-    held.current.clear();
-  };
-  const place = (e: { clientX: number; clientY: number }) => {
-    const r = canvas.current!.getBoundingClientRect();
-    const part = (v: number) => Math.min(1, Math.max(0, v));
-    return { x: part((e.clientX - r.left) / r.width), y: part((e.clientY - r.top) / r.height) };
-  };
-  const button = (e: PointerEvent<HTMLCanvasElement>, down: boolean) => {
-    const which = buttons[e.button];
-    if (!manual || !which) return;
-    e.preventDefault();
-    if (down) {
-      canvas.current!.focus();
-      canvas.current!.setPointerCapture(e.pointerId);
-    }
-    hand({ k: "button", ...place(e), button: which, down });
-  };
-  const wheel = useRef<(e: WheelEvent) => void>(undefined);
-  useEffect(() => {
-    wheel.current = (e) => {
-      if (!manual) return;
-      e.preventDefault();
-      // Browsers count in pixels, lines or pages; Windows counts notches.
-      const unit = e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 : 100;
-      hand({ k: "wheel", ...place(e), dx: e.deltaX / unit, dy: e.deltaY / unit });
-    };
-  });
-  useEffect(() => {
-    // React listens passively, and then the page would scroll too.
-    const c = canvas.current;
-    const f = (e: WheelEvent) => wheel.current?.(e);
-    c?.addEventListener("wheel", f, { passive: false });
-    return () => c?.removeEventListener("wheel", f);
-  }, [canvas]);
-  return (
-    <canvas
-      ref={canvas}
-      role="img"
-      aria-label={label}
-      tabIndex={manual ? 0 : -1}
-      width={1280}
-      height={720}
-      className={cn("block h-auto max-h-[calc(100dvh-12rem)] max-w-full outline-none in-[:fullscreen]:max-h-dvh", manual && "cursor-crosshair touch-none")}
-      onPointerMove={(e) => manual && hand({ k: "move", ...place(e) })}
-      onPointerDown={(e) => button(e, true)}
-      onPointerUp={(e) => button(e, false)}
-      onContextMenu={(e) => manual && e.preventDefault()}
-      onKeyDown={(e) => {
-        if (!manual || !e.code) return;
-        e.preventDefault();
-        held.current.add(e.code);
-        hand({ k: "key", code: e.code, down: true });
-      }}
-      onKeyUp={(e) => {
-        if (!manual || !e.code) return;
-        e.preventDefault();
-        held.current.delete(e.code);
-        hand({ k: "key", code: e.code, down: false });
-      }}
-      onBlur={release}
-    />
   );
 }

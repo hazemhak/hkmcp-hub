@@ -350,6 +350,11 @@ async fn files_stay_whole_and_inside() {
     let r = hub.admin.http.get(url(&format!("download?path={target}"))).send().await.unwrap();
     assert_eq!(r.headers()["content-length"], "20000003");
     assert!(r.bytes().await.unwrap() == big);
+    // The dashboard asks first, so that it can show what is wrong.
+    let v = hub.admin.get(&format!("/native/targets/{id}/download?path={target}&check=true")).await;
+    assert_eq!(v, json!({"name": "big.bin", "size": 20_000_003}));
+    let r = hub.admin.http.get(url(&format!("download?path={target}x&check=true"))).send().await.unwrap();
+    assert_eq!(r.json::<Value>().await.unwrap()["error"]["code"], "not_found");
     // An upload that breaks off leaves nothing behind.
     let broken = futures::stream::iter([Ok::<_, std::io::Error>(vec![1u8; 100_000]), Err(std::io::Error::other("gone"))]);
     let _ = send("&overwrite=true&confirm=true", reqwest::Body::wrap_stream(broken)).await;

@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { ApiError, csrfToken, queryClient } from "./api";
+import { toast } from "sonner";
+import { ApiError, api, csrfToken, errorText, queryClient } from "./api";
 import { translate as t } from "./i18n";
 
-export type Transfer = { id: number; kind: "upload" | "download"; name: string; machine: string; size: number; done: number; state: "running" | "done" | "failed" | "cancelled"; error?: string; stop: () => void };
+export type Transfer = { id: number; name: string; machine: string; size: number; done: number; state: "running" | "done" | "failed" | "cancelled"; error?: string; stop: () => void };
 
 // Outside the pages, so that a transfer goes on while somebody looks at another page.
 let all: Transfer[] = [];
@@ -50,7 +51,7 @@ const problem = (status: number, text: string) => {
 /** Sends a file as it is read from the disk. `fetch` cannot tell how far an upload is, so this uses the older way. */
 export function upload(machine: { id: string; name: string }, file: File, path: string, o: { overwrite?: boolean; backup?: boolean } = {}): Promise<void> {
   const x = new XMLHttpRequest();
-  const id = add({ kind: "upload", name: file.name, machine: machine.name, size: file.size, stop: () => x.abort() });
+  const id = add({ name: file.name, machine: machine.name, size: file.size, stop: () => x.abort() });
   const q = new URLSearchParams({ path, overwrite: String(!!o.overwrite), backup: String(!!o.backup), confirm: String(!!o.overwrite) });
   return new Promise((ok, no) => {
     x.open("POST", `/api/v1/native/targets/${machine.id}/upload?${q}`);
@@ -83,46 +84,24 @@ export function upload(machine: { id: string; name: string }, file: File, path: 
   });
 }
 
-/** Above this size the browser's own download is used, which does not need the memory. */
-const IN_PAGE = 256 * 1024 * 1024;
-
-export async function downloadFile(machine: { id: string; name: string }, path: string, name: string, size: number): Promise<void> {
-  const url = `/api/v1/native/targets/${machine.id}/download?path=${encodeURIComponent(path)}`;
-  const save = (href: string) => {
-    const a = document.createElement("a");
-    a.href = href;
-    a.download = name;
-    a.click();
-  };
-  if (size > IN_PAGE) return save(url);
-  const stop = new AbortController();
-  const id = add({ kind: "download", name, machine: machine.name, size, stop: () => stop.abort() });
+/**
+ * The browser saves the file itself, as from any other site. Files put together in the page first arrive empty in some
+ * browsers and with some download managers.
+ */
+export async function downloadFile(machine: { id: string }, path: string, name: string, size: number): Promise<void> {
+  const url = `/native/targets/${machine.id}/download?path=${encodeURIComponent(path)}`;
   try {
-    const r = await fetch(url, { signal: stop.signal, credentials: "same-origin" });
-    if (!r.ok || !r.body) throw problem(r.status, await r.text());
-    const parts: BlobPart[] = [];
-    let done = 0;
-    let told = 0;
-    const reader = r.body.getReader();
-    for (;;) {
-      const { value, done: end } = await reader.read();
-      if (end) break;
-      parts.push(value);
-      done += value.length;
-      if (Date.now() - told > 100) {
-        told = Date.now();
-        change(id, { done });
-      }
-    }
-    const href = URL.createObjectURL(new Blob(parts));
-    save(href);
-    setTimeout(() => URL.revokeObjectURL(href), 60_000);
-    change(id, { state: "done", done, size: done });
+    // A download cannot show why it failed, so the hub opens the file once before.
+    const file = await api<{ size: number }>("GET", `${url}&check=true`);
+    if (!file.size && size) throw new ApiError(0, "failed", t("The computer says that this file is empty now. Refresh the list and try again."));
   } catch (e) {
-    if (stop.signal.aborted) change(id, { state: "cancelled" });
-    else {
-      change(id, { state: "failed", error: e instanceof ApiError ? e.message : t("The transfer was interrupted") });
-      throw e instanceof ApiError ? e : problem(0, "");
-    }
+    toast.error(errorText(e));
+    return;
   }
+  const a = document.createElement("a");
+  a.href = `/api/v1${url}`;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
 }

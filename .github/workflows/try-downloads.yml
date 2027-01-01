@@ -1,0 +1,22 @@
+name: Try downloads
+on: { push: { branches: [claude/project-thread-aqf0y4] } }
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "windows-2022-${{ hashFiles('Cargo.lock') }}", restore-keys: "windows-2022-" }
+      - shell: pwsh
+        run: |
+          if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 }
+          ssh-keygen -q -t ed25519 -N '' -f "$env:RUNNER_TEMP\test-key"
+          New-Item -ItemType Directory -Force C:\ProgramData\ssh | Out-Null
+          $file = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          Copy-Item "$env:RUNNER_TEMP\test-key.pub" $file
+          icacls $file /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F'
+          Start-Service sshd
+          "HKMCP_TEST_WINSSH_KEY=$env:RUNNER_TEMP\test-key" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force web/dist | Out-Null; Set-Content web/dist/index.html '<html></html>'
+      - run: cargo test --features test-tools --test windows -- --nocapture --test-threads 1 over_ssh this_computer

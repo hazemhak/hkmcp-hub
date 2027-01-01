@@ -253,3 +253,96 @@ test("every page fits a phone, in both languages and both themes", async ({ page
     await clean(page);
   }
 });
+
+test("zoom the live view with the buttons, the wheel and two fingers, and still click the right place", async ({ browser, hub }) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 }, baseURL: hub.url });
+  const page = await context.newPage();
+  const sent: any[] = [];
+  page.on("websocket", (w) => w.on("framesent", (f) => sent.push(...(JSON.parse(String(f.payload)).hands ?? []))));
+  await signIn(page, hub);
+  await call(page, "POST", "/servers/native-computer/enabled", { enabled: true });
+  const { code } = await call(page, "POST", "/computers/pairing", {});
+  const agent = new Agent(hub, "Zoom PC", code);
+  try {
+    await expect.poll(async () => (await call(page, "GET", "/computers")).computers.length).toBe(1);
+    const [{ id }] = (await call(page, "GET", "/computers")).computers;
+    await page.goto(`${hub.url}/computers?tab=live&id=${id}`);
+    await expect.poll(() => colour(page, 5, 5)).toBe("32,74,122");
+    const canvas = page.locator("canvas");
+    const stage = canvas.locator("..");
+    const box = async (l = canvas) => (await l.boundingBox())!;
+    const whole = await box();
+    const frame = await box(stage);
+    /** Nothing of the frame is empty on a side where the picture could fill it. */
+    const fills = async () => {
+      const [b, f] = [await box(), await box(stage)];
+      expect(b.x).toBeLessThanOrEqual(f.x + 1);
+      expect(b.x + b.width).toBeGreaterThanOrEqual(f.x + f.width - 1);
+    };
+    const group = page.getByRole("group", { name: "Zoom" }).first();
+    await expect(group.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    await group.getByRole("button", { name: "Zoom in" }).click();
+    expect((await box()).width / whole.width).toBeCloseTo(1.5, 1);
+    await fills();
+    await group.getByRole("button", { name: "Show the whole screen" }).click();
+    expect(await box()).toEqual(whole);
+
+    // Ctrl and the wheel keep what is under the mouse in its place.
+    const [mx, my] = [whole.x + whole.width * 0.75, whole.y + whole.height / 2];
+    const under = async () => ((await box()).x - mx) / (await box()).width;
+    const before = await under();
+    await page.mouse.move(mx, my);
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Control");
+    await expect.poll(async () => (await box()).width / whole.width).toBeGreaterThan(2);
+    expect(await under()).toBeCloseTo(before, 1);
+    // Dragging moves it, but not out of its frame.
+    await page.mouse.down();
+    await page.mouse.move(mx + 2000, my, { steps: 4 });
+    await page.mouse.up();
+    expect((await box()).x).toBeCloseTo(frame.x, 0);
+    await group.getByRole("button", { name: "Show the whole screen" }).click();
+
+    // Two fingers.
+    const cdp = await context.newCDPSession(page);
+    const touch = (type: string, ...at: [number, number][]) => cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+    const pinch = async () => {
+      const [x, y] = [whole.x + whole.width / 2, whole.y + whole.height / 2];
+      await touch("touchStart", [x - 30, y]);
+      await touch("touchStart", [x - 30, y], [x + 30, y]);
+      for (let i = 1; i <= 6; i++) await touch("touchMove", [x - 30 - i * 10, y], [x + 30 + i * 10, y]);
+      await touch("touchEnd");
+    };
+    await pinch();
+    expect((await box()).width / whole.width).toBeCloseTo(3, 0);
+    await fills();
+    expect(sent).toEqual([]);
+
+    // In control: a pinch is no click, and a tap lands where the finger is on the larger picture.
+    await page.getByRole("button", { name: "Take control" }).click();
+    await expect(page.getByText("You control the mouse and keyboard.")).toBeVisible();
+    await group.getByRole("button", { name: "Show the whole screen" }).click();
+    await canvas.scrollIntoViewIfNeeded();
+    Object.assign(whole, await box());
+    await pinch();
+    expect((await box()).width / whole.width).toBeCloseTo(3, 0);
+    expect(sent.filter((h) => h.k === "button")).toEqual([]);
+    const [b, f] = [await box(), await box(stage)];
+    const at: [number, number] = [f.x + 60, f.y + f.height / 2];
+    await touch("touchStart", at);
+    await touch("touchEnd");
+    await expect.poll(() => sent.filter((h) => h.k === "button").map((h) => h.down)).toEqual([true, false]);
+    const hit = sent.find((h) => h.k === "button");
+    expect(hit.x).toBeCloseTo((at[0] - b.x) / b.width, 2);
+    expect(hit.y).toBeCloseTo((at[1] - b.y) / b.height, 2);
+    // A mouse at the edge moves the picture on, until the edge of the screen is there.
+    await page.mouse.move(f.x + f.width / 2, at[1]);
+    await page.mouse.move(f.x + f.width - 3, at[1]);
+    await expect.poll(async () => Math.abs((await box()).x + (await box()).width - f.x - f.width)).toBeLessThan(1);
+  } finally {
+    agent.stop();
+    await clean(page);
+    await context.close();
+  }
+});

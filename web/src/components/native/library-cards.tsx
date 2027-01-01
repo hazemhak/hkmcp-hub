@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 
 export const nativeServices: { id: "esxi" | "synology"; category: string; about: string; kind: string; port: number; path: string }[] = [
   { id: "esxi", category: mark("Virtualization and infrastructure"), about: mark("Manage ESXi hosts, virtual machines, storage, networking, snapshots and automated operating system deployments."), kind: "VMware SOAP API", port: 443, path: "/sdk" },
-  { id: "synology", category: mark("Storage and infrastructure"), about: mark("Manage Synology NAS, files, storage, Docker containers, backups, surveillance cameras, photos, networking, reverse proxy and installed applications."), kind: "DSM Web API", port: 5001, path: "/webapi/query.cgi" },
+  { id: "synology", category: mark("Storage and infrastructure"), about: mark("Manage Synology NAS, files, storage, Docker containers, backups, surveillance cameras, networking, reverse proxy and installed applications."), kind: "DSM Web API", port: 5001, path: "/webapi/query.cgi" },
 ];
 
 function NativeCard({ service: s }: { service: (typeof nativeServices)[number] }) {

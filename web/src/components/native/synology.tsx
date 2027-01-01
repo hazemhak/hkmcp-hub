@@ -1,4 +1,4 @@
-import { Archive, Camera, Copy, FileText, FolderPlus, Image as ImageIcon, Info, Link2, MoveRight, Package as PackageIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, Save, Search, Square, SquarePen, Trash2, Unlink, UserRound } from "lucide-react";
+import { Archive, Camera, Copy, FileText, FolderPlus, Info, Link2, MoveRight, Package as PackageIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, Save, Search, Square, SquarePen, Trash2, Unlink, UserRound } from "lucide-react";
 import { useState } from "react";
 import { CopyButton, Notice, SearchInput, Time } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
@@ -12,11 +12,11 @@ import { type Target, useCatalog, useOp } from "@/lib/native";
 import { downloadFile } from "@/lib/transfers";
 import { useSession } from "@/lib/session";
 import { Browser } from "./browser";
-import { type Act, ActButtons, type Ask, type Col, LookView, OpFacts, OpTable, Shown, useActs } from "./ops";
+import { type Act, ActButtons, type Ask, type Col, OpFacts, OpTable, Shown, useActs } from "./ops";
 import { FromServer, Meter, used } from "./shared";
 
 type Any = any;
-export type Feature = "system" | "storage" | "files" | "docker" | "projects" | "backup" | "snapshots" | "certificates" | "network" | "reverse_proxy" | "packages" | "users" | "surveillance" | "drive" | "photos" | "downloads";
+export type Feature = "system" | "storage" | "files" | "docker" | "projects" | "backup" | "snapshots" | "certificates" | "network" | "reverse_proxy" | "packages" | "users" | "surveillance" | "drive" | "downloads";
 /** What the NAS said it can do. Before the first connection nothing is known, so nothing is hidden. */
 export const has = (x: Target, f: Feature) => x.facts?.features?.[f] !== false;
 /** Says what the account, or a switch of this device, keeps from working. */
@@ -284,7 +284,7 @@ export const SynologyNetwork = ({ target }: { target: Target }) => (
 
 const MediaOff = ({ target }: { target: Target }) => {
   const { t } = useI18n();
-  return target.config.media ? null : <Notice>{t("Pictures from cameras and photos are off for this device. An administrator can turn them on under Edit.")}</Notice>;
+  return target.config.media ? null : <Notice>{t("Pictures from cameras are off for this device. An administrator can turn them on under Edit.")}</Notice>;
 };
 export const SynologyCameras = ({ target }: { target: Target }) => {
   const rec: Col[] = [{ at: "camera", label: mark("Camera") }, { at: "from", label: mark("From"), as: "time" }, { at: "until", label: mark("Until"), as: "time" }, { at: "size_mb", label: mark("Size"), as: "mb" }, { at: "motion", label: mark("Started by motion"), as: "yes" }, { at: "locked", label: mark("Locked"), as: "yes" }];
@@ -317,41 +317,6 @@ export function SynologyDrive({ target }: { target: Target }) {
     </div>
   );
 }
-export function SynologyPhotos({ target }: { target: Target }) {
-  const { t } = useI18n();
-  const [space, setSpace] = useState("personal");
-  const [album, setAlbum] = useState<Any>(null);
-  const [text, setText] = useState("");
-  const [find, setFind] = useState("");
-  const [show, setShow] = useState<Any>(null);
-  const q = useOp<Any>(find ? "synology_photos_search" : "synology_photos_list", target.id, { space, limit: 60, ...(find ? { text: find } : album && { album_id: album.album_id }) });
-  return (
-    <div className="space-y-4">
-      <MediaOff target={target} />
-      <div className="flex flex-wrap gap-2">
-        {([["personal", t("Personal space")], ["shared", t("Shared space")]] as const).map(([k, l]) => <Button key={k} size="sm" variant={space === k ? "secondary" : "ghost"} aria-pressed={space === k} onClick={() => (setSpace(k), setAlbum(null))}>{l}</Button>)}
-        <form className="ms-auto flex gap-2" onSubmit={(e) => (e.preventDefault(), setFind(text.trim()))}><SearchInput value={text} onChange={setText} placeholder={t("Search photos")} /><Button type="submit" variant="outline">{t("Find")}</Button></form>
-      </div>
-      <Card>
-        <CardHeader title={find ? t("Found") : album ? album.name : t("Newest photos")} className="pb-3">{album && <Button size="sm" variant="outline" onClick={() => setAlbum(null)}>{t("All photos")}</Button>}</CardHeader>
-        <FromServer query={q}>
-          {(d) => d.photos?.length ? (
-            <ul className="grid grid-cols-2 gap-3 px-4 pb-4 sm:grid-cols-4 lg:grid-cols-6">
-              {d.photos.map((p: Any) => <li key={p.photo_id}><button type="button" className="block w-full overflow-hidden rounded-lg border text-start text-xs outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setShow(p)}>{target.config.media ? <Thumb target={target} photo={p} space={space} /> : <span className="grid aspect-square place-items-center bg-muted"><ImageIcon className="size-6 text-muted-foreground" /></span>}<span className="block truncate px-2 pt-1.5"><bdi>{p.name}</bdi></span><span className="block px-2 pb-1.5 text-muted-foreground"><Time at={p.taken_at} /></span></button></li>)}
-            </ul>
-          ) : <p className="px-4 pb-4 text-sm text-muted-foreground">{t("Nothing to show")}</p>}
-        </FromServer>
-      </Card>
-      {space === "personal" && <OpTable op="synology_photos_albums" target={target.id} list="albums" id="album_id" title={mark("Albums")} cols={[{ at: "name", label: mark("Name") }, { at: "photos", label: mark("Photos"), as: "number" }, { at: "shared", label: mark("Shared"), as: "yes" }]} look={{ label: mark("Open"), run: (r) => (setAlbum(r), setFind("")) }} />}
-      {show && <Dialog open onOpenChange={(o) => !o && setShow(null)}><DialogContent className="max-w-3xl" title={<bdi>{show.name}</bdi>}><div className="space-y-4">{target.config.media && <Thumb target={target} photo={show} space={space} size="xl" />}<LookView target={target.id} row={show} look={{ op: "synology_photos_metadata", params: () => ({ photo_id: show.photo_id, space }), facts: [{ at: "name", label: mark("Name"), as: "ltr" }, { at: "taken_at", label: mark("Taken"), as: "time" }, { at: "size", label: mark("Size"), as: "bytes" }, { at: "camera", label: mark("Camera"), as: "ltr" }, { at: "place", label: mark("Place") }, { at: "description", label: mark("Description") }, { at: "tags", label: mark("Tags") }] }} /></div></DialogContent></Dialog>}
-    </div>
-  );
-}
-function Thumb({ target, photo, space, size = "sm" }: { target: Target; photo: Any; space: string; size?: "sm" | "xl" }) {
-  const q = useOp<Any>("synology_photos_thumbnail", target.id, { photo_id: photo.photo_id, space, size });
-  const i = q.data?._image;
-  return i ? <img alt={photo.name} className={size === "sm" ? "aspect-square w-full object-cover" : "max-h-[60vh] w-full rounded-lg object-contain"} src={`data:${i.mime};base64,${i.data}`} /> : <span className="grid aspect-square place-items-center bg-muted"><ImageIcon className="size-6 text-muted-foreground" /></span>;
-}
 const dl = (r: Any) => ({ download_id: r.download_id });
 export const SynologyDownloads = ({ target }: { target: Target }) => (
   <OpTable op="synology_download_list" target={target.id} list="downloads" id="download_id" title="Download Station" every={10_000} search cols={[{ at: "name", label: mark("Name") }, { at: "state", label: mark("Status"), as: "state" }, { at: "percent", label: mark("Progress"), as: "percent" }, { at: "size", label: mark("Size"), as: "bytes" }, { at: "bytes_per_second", label: mark("Speed"), as: "speed" }, { at: "folder", label: mark("Folder"), as: "code" }]}
@@ -365,7 +330,7 @@ export const SynologyLogs = ({ target }: { target: Target }) => (
     <OpTable op="synology_system_logs" target={target.id} list="entries" id="_" name="text" title={mark("System log")} search cols={[{ at: "text", label: mark("Text"), wide: true }, { at: "time", label: mark("Time"), as: "ltr" }, { at: "level", label: mark("Level"), as: "state" }, { at: "who", label: mark("Who"), as: "ltr" }]} />
   </div>
 );
-const names: Record<string, string> = { system: mark("System"), storage: mark("Storage"), files: "File Station", docker: mark("Containers"), projects: mark("Compose projects"), backup: "Hyper Backup", snapshots: mark("Snapshots"), certificates: mark("Certificates"), network: mark("Network"), reverse_proxy: mark("Reverse proxy"), packages: mark("Packages"), users: mark("Users and groups"), surveillance: "Surveillance Station", drive: "Synology Drive", photos: "Synology Photos", downloads: "Download Station", virtual_machines: "Virtual Machine Manager", web_station: "Web Station", vpn: "VPN Server", log_center: "Log Center", active_insight: "Active Insight", cloud_sync: "Cloud Sync", office: "Synology Office", note_station: "Note Station", ai: mark("Synology AI services") };
+const names: Record<string, string> = { system: mark("System"), storage: mark("Storage"), files: "File Station", docker: mark("Containers"), projects: mark("Compose projects"), backup: "Hyper Backup", snapshots: mark("Snapshots"), certificates: mark("Certificates"), network: mark("Network"), reverse_proxy: mark("Reverse proxy"), packages: mark("Packages"), users: mark("Users and groups"), surveillance: "Surveillance Station", drive: "Synology Drive", downloads: "Download Station", virtual_machines: "Virtual Machine Manager", web_station: "Web Station", vpn: "VPN Server", log_center: "Log Center", active_insight: "Active Insight", cloud_sync: "Cloud Sync", office: "Synology Office", note_station: "Note Station", ai: mark("Synology AI services") };
 const apps: [string, string][] = [["cloud_sync", "cloud_sync"], ["vpn", "vpn"], ["web_station", "web_station"], ["log_center", "log_center"], ["active_insight", "active_insight"], ["note_station", "note_station"], ["virtual_machines", "virtual_machines"]];
 /** What the device said it can do, and the button that asks again. */
 export function Capabilities({ target }: { target: Target }) {
