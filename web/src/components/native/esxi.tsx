@@ -1,5 +1,6 @@
-import { ArrowLeftRight, Camera, CircleStop, Copy, Cpu, Disc3, Download, FolderInput, HardDrive, Info, MemoryStick, Network, Pause, Pencil, Play, Plus, Power, RotateCcw, Save, Trash2, Undo2, Unplug, Wrench } from "lucide-react";
+import { ArrowLeftRight, Camera, CircleStop, Copy, Cpu, Disc3, Download, FolderInput, HardDrive, Info, MemoryStick, Monitor, Network, Pause, Pencil, Play, Plus, Power, RotateCcw, Save, Trash2, Undo2, Unplug, Wrench } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { Notice } from "@/components/common";
 import { Card, CardHeader } from "@/components/ui/card";
 import { mark, useI18n } from "@/lib/i18n";
@@ -87,6 +88,12 @@ const hardware = (r: Any): Act[] => [
   ] },
 ];
 
+/** Opens the screen of a machine, on a page of its own. */
+function useScreen(target: Target): Act {
+  const go = useNavigate();
+  return { label: mark("Screen"), icon: Monitor, admin: true, when: (r) => r.state === "on", run: (r) => void go(`/esxi/${target.id}/screen/${encodeURIComponent(r.id)}`) };
+}
+
 /** One machine, with everything about it. */
 function Machine({ target, row, onClose }: { target: Target; row: Any; onClose: () => void }) {
   const { t } = useI18n();
@@ -94,12 +101,13 @@ function Machine({ target, row, onClose }: { target: Target; row: Any; onClose: 
   const every = (useCatalog().data?.refresh_secs ?? 15) * 1000;
   const now = { ...row, ...q.data };
   const use = useActs(target.id);
+  const screen = useScreen(target);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="max-w-4xl" title={<span dir="auto">{row.name}</span>}>
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            <ActButtons use={use} row={now} acts={[...power, ...care]} />
+            <ActButtons use={use} row={now} acts={[screen, ...power, ...care]} />
           </div>
           <Parts
             parts={[
@@ -161,13 +169,14 @@ function Spark({ values }: { values: number[] }) {
 
 export function Machines({ target }: { target: Target }) {
   const [open, setOpen] = useState<Any>(null);
+  const screen = useScreen(target);
   const every = (useCatalog().data?.refresh_secs ?? 15) * 1000;
   return (
     <>
       <OpTable
         op="esxi_list_vms" target={target.id} list="machines" title={mark("Virtual machines")} search every={every} first={["name", 1]} empty={mark("There are no machines on this host yet.")}
         look={{ label: mark("Open"), icon: Info, read: true, run: setOpen }}
-        acts={[...power, ...care, ...gone]}
+        acts={[screen, ...power, ...care, ...gone]}
         top={[
           { label: mark("Install a system"), icon: Plus, op: (v) => (v._from === "datastore" ? "esxi_deploy_os" : v._from === "disk" ? "esxi_deploy_image" : "esxi_provision_vm"), admin: true, text: mark("The hub creates the machine, installs the system without questions, and tests it at the end. This runs in the background."), asks: installAsks("machine"), shape: installSent },
           { label: mark("Empty machine"), icon: Plus, op: "esxi_create_vm", admin: true, text: mark("A machine without a system. You install one yourself from an image."), asks: [

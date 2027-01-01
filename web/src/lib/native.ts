@@ -68,6 +68,7 @@ export type TargetConfig = {
   allowed_services: string[];
   allowed_apps: string[];
   full_control: boolean;
+  screens: boolean;
   allowed_tasks: string[];
   event_logs: string[];
   elevation: "none" | "sudo" | "sudo_password";

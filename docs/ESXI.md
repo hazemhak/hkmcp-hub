@@ -52,6 +52,27 @@ The work goes on in the background, also when you close the browser. A restart o
 - **Deployment Profiles** keep values you use often. Only an administrator can put a script or a product key in one; an app can name a profile, but not read either.
 - **Add it to the hub** registers the new machine in the SSH or Windows Manager, with the fingerprint the hub sees first and **without** AI access.
 
+## The screen of a machine
+
+See and use the screen of a virtual machine in the dashboard, on a computer or a phone. It is VMware's own console, so it also works while a
+system installs itself, before it has a network, and nothing has to be installed in the machine.
+
+1. Open the host, **Overview**, and turn on **Screens of the virtual machines**. It is off for every host at first
+2. Under **Virtual machines**, open the menu of a machine that is on and choose **Screen**
+
+| On the page | |
+|---|---|
+| Phone | Tap to click, tap with two fingers for the right button, drag with two fingers to scroll. The keyboard button opens the phone's keyboard |
+| **⋯** Extra keys | Ctrl, Alt and Shift for the next key, Esc, Tab, arrows and, under **More keys**, Ctrl+Alt+Del, Alt+Tab, F1 and others |
+| Real size | Shows a part of the screen sharply. **Move the picture** moves it with the finger or the mouse |
+| **Only watch** | Your mouse and keyboard do nothing there |
+
+- **Only administrators** can turn it on and use it. AI apps have no tool for it. The history of the host and the audit log say who opened which screen and when. What is typed or shown is not recorded
+- Everybody who looks at the same machine shares one screen, also with the ESXi page
+- The account of the host needs the privilege *Virtual machine, Interaction, Console interaction*
+- Letters are typed as on an English (US) keyboard. If the system inside uses another layout, other letters can appear, as in VMware's own console. Copying and pasting between the two is not possible
+- A reverse proxy in front of the hub must pass WebSockets on. Cloudflare Tunnel and Tailscale do
+
 ## Backups of machines
 
 **Back up to a NAS** copies all disks and the settings of a machine to a folder on a [Synology NAS](SYNOLOGY.md) with VMware's own export. A running machine is copied from a
@@ -73,5 +94,6 @@ cannot be overwritten as files, and apps cannot copy them as files either, becau
 | *The certificate has changed* | Normal after the host was installed again or got a new certificate. Otherwise find out why before you trust it |
 | *The licence does not allow changes* | The host has the free licence |
 | Signing in fails although the password is right | ESXi locks an account for 15 minutes after several wrong tries. The hub stops trying by itself |
-| An installation stops moving | Open the machine's console in the ESXi page. The installer shows there what it is missing, mostly a network |
+| An installation stops moving | Open the machine's [screen](#the-screen-of-a-machine). The installer shows there what it is missing, mostly a network |
+| *The connection did not open* on the page of a screen | A proxy between you and the hub does not pass WebSockets on |
 | The new system does not answer over SSH | The hub may be in another network. The report says what it saw |

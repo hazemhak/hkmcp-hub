@@ -211,6 +211,7 @@ pub struct Native {
     pub tasks: tasks::Tasks,
     terminals: terminal::Terminals,
     desktops: desktop::Desktops,
+    consoles: esxi::console::Consoles,
     /// Where the script for the hub's own computer goes.
     scripts: std::path::PathBuf,
     /// Installation images.
@@ -381,6 +382,7 @@ impl Native {
             tasks: Default::default(),
             terminals: Default::default(),
             desktops: Default::default(),
+            consoles: Default::default(),
             scripts: data_dir.join("windows-manager"),
             images: data_dir.join("images"),
             decided: tokio::sync::watch::channel(0).0,

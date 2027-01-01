@@ -2,6 +2,8 @@
 //! What changes the computer uses a program, a task and a folder of its own, and only runs on GitHub's throwaway machines.
 #![cfg(windows)]
 mod common;
+#[path = "common/desk.rs"]
+mod desk;
 use common::*;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -207,6 +209,141 @@ async fn over_ssh() {
     everything(&hub, &id).await;
 
     older(&hub, t).await;
+}
+
+/// The desktop of an account that was made for this test, with HKMCP_TEST_RDP_PASSWORD. The computer signs in to itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn remote_desktop() {
+    use desk::*;
+    let (Ok(key), Ok(password)) = (std::env::var("HKMCP_TEST_WINSSH_KEY"), std::env::var("HKMCP_TEST_RDP_PASSWORD")) else {
+        eprintln!("skipped: HKMCP_TEST_WINSSH_KEY and HKMCP_TEST_RDP_PASSWORD are not set");
+        return;
+    };
+    const ACCOUNT: &str = "hkmcp-desk";
+    let hub = TestHub::new().await;
+    hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
+    let mut t = json!({"manager": "windows", "name": "desk", "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
+        "secret": {"key": std::fs::read_to_string(key).unwrap()}});
+    t["host_key"] = hub.admin.call(Method::POST, "/native/test", Some(t.clone())).await.1["error"]["key"].clone();
+    let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+    let path = format!("/native/targets/{id}/desktop");
+
+    let v = hub.admin.post(&format!("{path}/state"), json!({})).await;
+    println!("before: {v}");
+    let v = hub.admin.post(&format!("{path}/state"), json!({"turn_on": true})).await;
+    println!("after: {v}");
+    assert!(v["supported"] == true && v["on"] == true && v["listens"] == true, "{v}");
+    let port = v["port"].clone();
+    let save = async |password: &str| {
+        let b = json!({"enabled": true, "port": port, "username": ACCOUNT, "password": password});
+        assert_eq!(hub.admin.call(Method::PUT, &path, Some(b)).await.0, 200);
+    };
+    let (cookie, csrf) = session(&hub.admin, PASSWORD).await;
+    let open = async |more| Desk::open(&hub.admin, &cookie, &id, &csrf, more).await;
+    save("not the password").await;
+    let mut d = open(json!({})).await;
+    assert!(d.until(60, |d| d.over.is_object()).await);
+    assert_eq!(d.over["code"], "auth_failed", "{}", d.over);
+    save(&password).await;
+
+    let began = Instant::now();
+    let mut d = open(json!({"width": 1280, "height": 800, "sound": true})).await;
+    let came = d.until(60, |d| d.over.is_object() || d.whole()).await;
+    assert!(came && d.over.is_null(), "{} after {} pictures", d.over, d.pictures);
+    assert_eq!((d.width, d.height), (1280, 800));
+    println!("SPEED whole screen after {} ms, {} bytes", began.elapsed().as_millis(), d.bytes);
+    // The first sign-in of an account makes its folders, which takes a while.
+    let running = async |name: &str| {
+        let c = format!(
+            "@(Get-CimInstance Win32_Process -Filter \"Name='{name}'\" | Where-Object {{ (Invoke-CimMethod $_ GetOwner).User -eq '{ACCOUNT}' }}).Count"
+        );
+        run(&hub, "windows_powershell", &id, json!({"command": c, "timeout_secs": 30})).await["stdout"].as_str().unwrap().trim().parse::<u32>().unwrap() > 0
+    };
+    let mut up = false;
+    for _ in 0..60 {
+        d.until(3, |_| false).await;
+        up = running("explorer.exe").await;
+        if up {
+            break;
+        }
+    }
+    d.keep("windows-signed-in");
+    assert!(up, "nobody is signed in: {}", d.over);
+    d.until(20, |_| false).await;
+    d.keep("windows-desktop");
+
+    // Keys, letters of any language, and the clipboard both ways.
+    let mut there = false;
+    for _ in 0..4 {
+        d.press(&["MetaLeft", "KeyR"]).await;
+        d.until(3, |_| false).await;
+        d.send(json!([{"k": "text", "text": "notepad\n"}])).await;
+        d.until(6, |_| false).await;
+        there = running("notepad.exe").await;
+        if there {
+            break;
+        }
+    }
+    d.keep("windows-notepad");
+    assert!(there, "Notepad did not start: {}", d.over);
+    d.send(json!([{"k": "text", "text": "Grüße سلام 🙂 "}])).await;
+    d.press(&["ShiftLeft", "KeyA"]).await;
+    d.send(json!([{"k": "clip", "text": "from the\nbrowser"}])).await;
+    d.until(2, |_| false).await;
+    d.press(&["ControlLeft", "KeyV"]).await;
+    d.until(2, |_| false).await;
+    d.press(&["ControlLeft", "KeyA"]).await;
+    d.press(&["ControlLeft", "KeyC"]).await;
+    let text = "Grüße سلام 🙂 Afrom the\nbrowser";
+    let copied = d.until(20, |d| d.clips.iter().any(|c| c == text)).await;
+    d.keep("windows-text");
+    assert!(copied, "copied: {:?}", d.clips);
+    assert!(d.pointers > 0);
+
+    // The mouse: the right button opens a menu, the left one on the empty desktop closes it again.
+    let before = d.rgb.clone();
+    for (button, name) in [(2, "windows-menu"), (0, "windows-menu-closed")] {
+        for down in [true, false] {
+            d.send(json!([{"k": "button", "x": 640, "y": 300, "button": button, "down": down}])).await;
+        }
+        d.until(3, |_| false).await;
+        d.keep(name);
+        assert!(button == 0 || d.rgb != before, "the right button did nothing");
+    }
+
+    // A new size, without signing in again.
+    d.send(json!([{"k": "size", "width": 1600, "height": 900, "scale": 125}])).await;
+    let new = d.until(30, |d| d.over.is_object() || (d.width, d.height) == (1600, 900) && d.whole()).await;
+    d.until(3, |_| false).await;
+    d.keep("windows-resized");
+    assert!(new && d.over.is_null(), "{} {}x{}", d.over, d.width, d.height);
+
+    d.press(&["MetaLeft", "KeyR"]).await;
+    d.until(2, |_| false).await;
+    d.send(json!([{"k": "text", "text": "powershell -c \"(New-Object Media.SoundPlayer C:\\Windows\\Media\\notify.wav).PlaySync()\"\n"}])).await;
+    let heard = d.until(25, |d| d.sound > 50_000).await;
+    println!("{} bytes of sound", d.sound);
+    assert!(heard, "no sound");
+
+    // Somebody else with the same account takes over, and finds the programs as they were.
+    let mut second = open(json!({"width": 1280, "height": 800})).await;
+    assert!(d.until(40, |d| d.over.is_object()).await);
+    assert_eq!(d.over["code"], "taken", "{}", d.over);
+    assert!(second.until(40, |d| d.over.is_object() || d.whole()).await && second.over.is_null(), "{}", second.over);
+    second.until(3, |_| false).await;
+    second.keep("windows-second");
+    assert!(running("notepad.exe").await);
+    println!("{} pictures, {} photos, {} bytes", d.pictures, d.photos, d.bytes);
+    second.press(&["MetaLeft", "KeyR"]).await;
+    second.until(2, |_| false).await;
+    second.send(json!([{"k": "text", "text": "taskkill /f /im notepad.exe\n"}])).await;
+    second.until(4, |_| false).await;
+    second.press(&["MetaLeft", "KeyR"]).await;
+    second.until(2, |_| false).await;
+    second.send(json!([{"k": "text", "text": "logoff\n"}])).await;
+    assert!(second.until(60, |d| d.over.is_object()).await);
+    assert_eq!(second.over["code"], "signed_out", "{}", second.over);
+    assert!(!hub.log().contains(&password));
 }
 
 /// Most computers only have the PowerShell that comes with Windows. Its sessions have to answer again and again as well.

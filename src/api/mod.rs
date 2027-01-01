@@ -11,6 +11,7 @@ mod groups;
 pub(crate) mod library;
 mod market;
 mod native;
+mod screens;
 mod servers;
 mod system;
 mod terminal;
@@ -254,6 +255,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     devices::routes(&mut a);
     terminal::routes(&mut a);
     desktop::routes(&mut a);
+    screens::routes(&mut a);
     access::routes(&mut a);
     system::routes(&mut a);
     a.tag = "system";

@@ -34,6 +34,7 @@ const WindowsManager = page(() => import("./pages/native"), "WindowsManager");
 const WindowsComputer = page(() => import("./pages/native"), "WindowsComputer");
 const EsxiManager = page(() => import("./pages/native"), "EsxiManager");
 const EsxiHost = page(() => import("./pages/native"), "EsxiHost");
+const MachineScreen = page(() => import("./components/native/machine-screen"), "MachineScreen");
 const SynologyManager = page(() => import("./pages/native"), "SynologyManager");
 const SynologyNas = page(() => import("./pages/native"), "SynologyNas");
 const Infrastructure = page(() => import("./pages/infrastructure"), "Infrastructure");
@@ -79,6 +80,7 @@ function Signed({ state }: { state: AuthState }) {
           <Route path="/windows/:id" element={<WindowsComputer />} />
           <Route path="/esxi" element={<EsxiManager />} />
           <Route path="/esxi/:id" element={<EsxiHost />} />
+          <Route path="/esxi/:id/screen/:vm" element={<Only role="admin"><MachineScreen /></Only>} />
           <Route path="/synology" element={<SynologyManager />} />
           <Route path="/synology/:id" element={<SynologyNas />} />
           <Route path="/infrastructure" element={<Infrastructure />} />

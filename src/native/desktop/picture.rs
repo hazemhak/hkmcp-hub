@@ -91,7 +91,7 @@ impl Screen {
                     self.shown[a..b].copy_from_slice(line);
                 }
                 // Text and windows repeat the pixel before them, photos do not.
-                flat += line.chunks_exact(4).zip(line[4..].chunks_exact(4)).filter(|(p, q)| p[..3] == q[..3]).count();
+                flat += line.as_chunks::<4>().0.iter().zip(line[4..].as_chunks::<4>().0).filter(|(p, q)| p[..3] == q[..3]).count();
             }
             if !same {
                 let exact = flat * 5 >= w * h * 2;
@@ -143,7 +143,7 @@ impl Screen {
                 let mut rgb = Vec::with_capacity(w * h * 3);
                 for row in y..y + h {
                     let line = &now[(row * self.w + x) * 4..][..w * 4];
-                    rgb.extend(line.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
+                    rgb.extend(line.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]));
                 }
                 out.push(Piece { x, y, w, h, kind, rgb });
             }

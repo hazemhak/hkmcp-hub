@@ -86,16 +86,21 @@ impl Desk {
             for r in y..y + ph {
                 self.drawn[r * w + x..r * w + x + pw].fill(true);
             }
+            let mut p;
             if format == 0 {
                 let mut d = image_webp::WebPDecoder::new(std::io::Cursor::new(data)).unwrap();
                 assert_eq!(d.dimensions(), (pw as u32, ph as u32));
-                let mut p = vec![0; d.output_buffer_size().unwrap()];
+                p = vec![0; d.output_buffer_size().unwrap()];
                 d.read_image(&mut p).unwrap();
-                for r in 0..ph {
-                    self.rgb[((y + r) * w + x) * 3..][..pw * 3].copy_from_slice(&p[r * pw * 3..][..pw * 3]);
-                }
             } else {
+                let mut d = jpeg_decoder::Decoder::new(data);
+                p = d.decode().unwrap();
+                let i = d.info().unwrap();
+                assert_eq!((i.width as usize, i.height as usize), (pw, ph));
                 self.photos += 1;
+            }
+            for r in 0..ph {
+                self.rgb[((y + r) * w + x) * 3..][..pw * 3].copy_from_slice(&p[r * pw * 3..][..pw * 3]);
             }
         }
         assert_eq!(at, b.len());
@@ -109,7 +114,7 @@ impl Desk {
     }
     /// How much of the screen has one colour, give or take a little.
     pub fn share(&self, c: [u8; 3]) -> f64 {
-        let n = self.rgb.chunks_exact(3).filter(|p| p.iter().zip(c).all(|(a, b)| a.abs_diff(b) < 12)).count();
+        let n = self.rgb.as_chunks::<3>().0.iter().filter(|p| p.iter().zip(c).all(|(a, b)| a.abs_diff(b) < 12)).count();
         n as f64 / (self.width * self.height).max(1) as f64
     }
     /// Writes the screen to a file for a person to look at, when asked to with `HKMCP_TEST_PICTURES`.

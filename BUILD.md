@@ -65,7 +65,9 @@ cargo test --features test-tools
 cd web && npm run lint && npm test
 ```
 
-The browser tests need Google Chrome and `cargo build --features test-tools --bins --example mock-nas`. Set `HKMCP_TEST_VCSIM` to the path of VMware's `vcsim` (build it in the folder `vcsim` of github.com/vmware/govmomi with `go build`) and the program tests and browser tests also use a simulated ESXi host.
+The tests of Remote Desktop on Linux need `freerdp3-shadow-x11`, `winpr3-utils`, `xvfb`, `xterm` and `x11-xserver-utils`. With Windows itself they run on GitHub (`remote_desktop` in `tests/windows.rs`).
+
+The browser tests need Google Chrome and `cargo build --features test-tools --bins --example mock-nas --example mock-esxi`. Set `HKMCP_TEST_VCSIM` to the path of VMware's `vcsim` (build it in the folder `vcsim` of github.com/vmware/govmomi with `go build`) and the program tests and browser tests also use a simulated ESXi host.
 
 | More tests | |
 |---|---|

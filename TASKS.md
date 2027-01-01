@@ -25,11 +25,11 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 139 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 8 for device access and Synology, 3 for ESXi, 8 gateway, 10 security, 8 operations, 6 marketplace, 3 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 140 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 8 for device access and Synology, 4 for ESXi, 8 gateway, 10 security, 8 operations, 6 marketplace, 3 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 36 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Dashboard | 37 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
 | Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. An account that the provider refuses with status 403 and an ordinary answer, as Google does. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration. Of the 136 added in 0.5.0, 129 offer registration in that document, and Mailchimp in its guide (its address was not reached). The other six take the hub's public description instead, which needs a public https address and was not tried | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update that changed the database | Pass |
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |
@@ -98,6 +98,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 | Modes | Compact, Full and Custom for all and for one service, changed while an app was connected, which was told | Pass |
 | Update of a hub with 0.14.0 | Data made with the released program: groups, prepared commands, credentials, full control, modes and a paired computer the same, usable devices still open, others closed, and the same 58 tools for the app | Pass |
 | ESXi | Simulator: certificate shown, trusted and changed, lists and details, machines made, changed, copied, started, stopped and deleted, disks, network cards, port groups, snapshots, files, a whole backup to the stand-in NAS and its restore | Pass |
+| Screens of machines | A stand-in for the host that gives out the ticket: off at first, only administrators, other people's sessions and pages refused, one use, closed when turned off or not fetched, recorded without the ticket. In Chrome: picture, mouse, keys, the phone's keyboard, only watching, real size, a phone with touch. The picture also from QEMU's own VNC server | Pass |
 | Machines that install themselves | All steps against the simulator with the real Ubuntu Server 24.04 image. The simulator runs no systems | Pass |
 | Systems that install themselves | `tests/installations.sh` on GitHub: the real installers in virtual machines with the discs that the hub makes. Checked afterwards over SSH: name, address, account, time zone, packages, Docker, whole disk, own script, and that no answers stay behind. 14 systems: Ubuntu Server 22.04, 24.04 and 26.04, Ubuntu Desktop 24.04, Debian 12 and 13, Rocky Linux and AlmaLinux 8, 9 and 10, Windows 10, Windows Server 2022. Linux with copies of VMware's PVSCSI disk controller and VMXNET3 network card. Windows with a SATA disk, because it does not start reliably with QEMU's copy of the LSI Logic SAS controller | Pass |
 | Synology | Stand-in: sign-in with password and with a code, a session that ends, changed certificate, files inside and outside the allowed folders, links that lead out, storage, containers, Compose files that ask for too much, projects changed from outside, reverse proxy, cameras, Drive, Photos, downloads | Pass |
@@ -161,6 +162,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 
 ## Open
 
+- [ ] Open the screen of a machine on a real ESXi host. So far only a stand-in gave out the ticket, with its own small VNC server and with the one of QEMU
 - [ ] Try the ESXi and Synology services on real devices, first with *Monitoring*
 - [ ] Try an update from one signed release to the next
 - [ ] Try the packages on the real server and on your own Windows computer

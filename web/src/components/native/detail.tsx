@@ -21,6 +21,8 @@ import { EventViewer, Logs } from "./events";
 import { FileManager } from "./files";
 import { FullControl, FullControlBadge } from "./full-control";
 import { HostKey } from "./host-key";
+import { RemoteDesktop } from "./remote-desktop";
+import { ScreensRow } from "./screens-row";
 import { Processes, Services } from "./manage";
 import { RowMenu, useActs, Work } from "./ops";
 import { PermissionsDialog } from "./permissions";
@@ -121,6 +123,11 @@ function About({ target: x }: { target: Target }) {
           <AccessRow value={x.mcp_enabled} disabled={access.busy} onChange={(on) => void access.set([x], on)} />
         </Card>
       )}
+      {can("admin") && x.manager === "esxi" && (
+        <Card className="px-4 py-1">
+          <ScreensRow target={x} />
+        </Card>
+      )}
       {can("admin") && x.manager === "ssh" && (
         <Card className="px-4 py-1">
           <FullControl key={String(x.config.full_control)} target={x} />
@@ -165,6 +172,7 @@ const tabs: Record<Manager, Tab[]> = {
   ],
   windows: [
     { key: "overview", label: mark("Overview"), show: (t) => <div className="space-y-4"><About target={t} /><SystemInformation target={t} /></div> },
+    { key: "desktop", label: mark("Remote Desktop"), admin: true, show: (t) => <RemoteDesktop key={t.id} target={t} /> },
     { key: "processes", label: mark("Processes"), show: (t) => <Processes target={t} /> },
     { key: "services", label: mark("Services"), show: (t) => <Services target={t} /> },
     { key: "applications", label: mark("Applications"), show: (t) => <Applications target={t} /> },
