@@ -19,6 +19,10 @@ on:
         description: Sign the program when the repository has a key
         type: boolean
         default: false
+      quick:
+        description: With "only", test nothing but signing in after a restart
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -111,7 +115,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip freerdp2-x11 xvfb xauth
           sudo chmod 666 /dev/kvm
-          agent/virtual/run.sh ${{ matrix.windows }} files
+          QUICK=${{ inputs.quick && 1 || '' }} agent/virtual/run.sh ${{ matrix.windows }} files
   desktop:
     needs: package
     if: ${{ !inputs.only }}

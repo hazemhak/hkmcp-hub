@@ -105,6 +105,8 @@ async fn main() {
     let account = |n: &str| Account { id: format!("S-1-5-21-{n}"), name: format!("TESTPC\\{n}"), refused: n == "old", ..Account::default() };
     let accounts = if service { ["tester", "bob", "old"].map(account).to_vec() } else { vec![] };
     let mut asked = String::new();
+    // As a sign-in screen that Windows is just building.
+    let mut dropped = false;
     let mut mood = if unlockable { Mood::Locked } else { Mood::Ready };
     let (mut unlock_key, mut nonce) = (String::new(), vec![]);
     loop {
@@ -181,6 +183,10 @@ async fn main() {
                             asked = account;
                             nonce = vec![7; unlock::NONCE];
                             let _ = tx.send(ToHub::Challenge { id, nonce: nonce.clone() });
+                        }
+                        ToAgent::UnlockProof { id, .. } if service && !dropped => {
+                            dropped = true;
+                            let _ = tx.send(ToHub::Failed { id, code: "sign_in_not_yet".into(), message: "Not yet.".into() });
                         }
                         ToAgent::UnlockProof { id, signature } if service => {
                             let me = std::fs::read_to_string(&file).unwrap();

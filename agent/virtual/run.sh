@@ -22,6 +22,8 @@ cp "$here/autounattend.xml" cd/
 if [ "$1" = 10 ]; then sed -i '/<!-- This machine has no/,/<\/RunSynchronous>/d' cd/autounattend.xml; fi
 genisoimage -quiet -J -r -o answers.iso cd
 cp "$here/guest.ps1" web/
+# Only the test after the restart, while somebody works on that.
+[ -z "${QUICK:-}" ] || echo yes >web/quick.txt
 cp "$here/../installer/test-install.ps1" "$files/"
 (cd "$files" && zip -qr "$work/web/files.zip" agent-dist tests-out test-install.ps1)
 wait $iso
@@ -116,4 +118,4 @@ done
 cat web/running.txt 2>/dev/null || true
 [ ! -e visits.txt ] || tail -n 40 visits.txt
 echo "Setup, tests, remote unlock and signing in after a restart ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
-[ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0 0 0" ]
+[ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "$([ -z "${QUICK:-}" ] && echo "0 0 0 0" || echo "0 skipped skipped 0")" ]

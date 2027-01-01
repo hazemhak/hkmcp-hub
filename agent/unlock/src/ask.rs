@@ -251,7 +251,7 @@ fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
         }
         return end(REFUSED, NTSTATUS(why.code().0));
     }
-    let Some(news) = asked.begin(e) else { return end(NOT_NOW, NTSTATUS(0)) };
+    let Some(news) = asked.begin(e) else { return end(NOT_NOW, NTSTATUS(1)) };
     let mut heard = news.recv_timeout(Duration::from_secs(if far { 2 } else { 20 }));
     // In its own session the agent does this.
     for _ in 0..6 {
@@ -264,7 +264,9 @@ fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
     match heard {
         Ok((s, sub)) if s.0 < 0 => end(REFUSED, if sub.0 < 0 { sub } else { s }),
         Ok(_) => end(ACCEPTED, NTSTATUS(0)),
-        Err(_) => end(NOT_NOW, NTSTATUS(0)),
+        // The number says why, for whoever reads the message: the screen was just being built, or never took the request.
+        Err(RecvTimeoutError::Disconnected) => end(NOT_NOW, NTSTATUS(2)),
+        Err(RecvTimeoutError::Timeout) => end(NOT_NOW, NTSTATUS(3)),
     }
 }
 

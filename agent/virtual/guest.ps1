@@ -117,8 +117,9 @@ if ($Part -eq 'signin') {
 $env:HKCUA_PASSWORD = 'virtual1'
 $env:HKCUA_VISITOR = "$web/visit.txt"
 $env:HKCUA_TYPIST = "$web/type-password.txt"
-$tests = Test '--skip remote_unlock --skip sign_in_before_anybody' 8 'tests.txt'
+$quick = try { Get-File quick.txt quick.txt; $true } catch { $false }
+$tests = if ($quick) { 'skipped' } else { Test '--skip remote_unlock --skip sign_in_before_anybody' 8 'tests.txt' }
 Get-Process HKCUA, lab -ErrorAction SilentlyContinue | Stop-Process -Force
-$unlock = Test 'remote_unlock' 14 'unlock.txt'
+$unlock = if ($quick) { 'skipped' } else { Test 'remote_unlock' 14 'unlock.txt' }
 "$setup $tests $unlock" | Set-Content before.txt
 Start-Process powershell '-NoProfile -ExecutionPolicy Bypass -File C:\guest.ps1 restart' -Verb RunAs -WindowStyle Hidden

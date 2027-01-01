@@ -578,7 +578,8 @@ fn prove(signature: &[u8]) -> Res {
                     fail("unlock_failed", format!("Windows did not sign the account in (status {:#010x}).", u32::from_le_bytes(status)))
                 };
             }
-            Ok(Ok(_)) => return fail("unlock_failed", "The sign-in screen did not use the request. Try again."),
+            // Happens while the sign-in screen is being built. The hub then asks again.
+            Ok(Ok([_, why, ..])) => return fail("sign_in_not_yet", format!("The sign-in screen did not use the request (reason {why}).")),
             // The sign-in screen ends once it has done its work.
             Ok(Err(_)) | Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }

@@ -169,6 +169,24 @@ impl Computers {
         }
     }
 
+    /// One request to the service and the signature for it. False when the account is there already.
+    async fn sign_in_once(s: &Link, secret: &MasterKey, computer: &str, account: &str, ct: &CancellationToken) -> Result<bool, Fail> {
+        let id = crypto::new_id();
+        let nonce = match s.ask(&id, ToAgent::SignIn { id: id.clone(), account: account.into() }, Duration::from_secs(60), ct, None).await {
+            Ok(Answer::Challenge(n)) => n,
+            Ok(_) => return Err(unexpected()),
+            Err(f) if f.code == "not_locked" => return Ok(false),
+            Err(f) => return Err(f),
+        };
+        let signature = key(secret, computer).sign(&text_for(computer, account, &nonce)).to_bytes().to_vec();
+        let id = crypto::new_id();
+        // The first time that somebody signs in, Windows prepares their desktop for a minute or two.
+        match s.ask(&id, ToAgent::UnlockProof { id: id.clone(), signature }, Duration::from_secs(180), ct, None).await? {
+            Answer::Did => Ok(true),
+            _ => Err(unexpected()),
+        }
+    }
+
     /// Signs an account in at the computer's own screen: after a restart, or instead of another one. The computer's service
     /// does it, because no agent runs there before.
     async fn sign_in(
@@ -257,19 +275,18 @@ impl Computers {
         if free(&s)? {
             return already();
         }
-        let id = crypto::new_id();
-        let nonce = match s.ask(&id, ToAgent::SignIn { id: id.clone(), account: a.id.clone() }, Duration::from_secs(60), ct, None).await {
-            Ok(Answer::Challenge(n)) => n,
-            Ok(_) => return Err(unexpected()),
-            Err(f) if f.code == "not_locked" => return already(),
-            Err(f) => return Err(f),
-        };
-        let signature = key(&self.native.key, &c.id).sign(&text_for(&c.id, &a.id, &nonce)).to_bytes().to_vec();
-        let id = crypto::new_id();
-        // The first time that somebody signs in, Windows prepares their desktop for a minute or two.
-        match s.ask(&id, ToAgent::UnlockProof { id: id.clone(), signature }, Duration::from_secs(180), ct, None).await? {
-            Answer::Did => {}
-            _ => return Err(unexpected()),
+        // A sign-in screen that Windows is just building, as after a restart, drops a request. Then the next one is used.
+        let until = Instant::now() + Duration::from_secs(45);
+        loop {
+            match Self::sign_in_once(&s, &self.native.key, &c.id, &a.id, ct).await {
+                Ok(true) => break,
+                Ok(false) => return already(),
+                Err(f) if f.code == "sign_in_not_yet" && Instant::now() < until => tokio::select! {
+                    () = tokio::time::sleep(Duration::from_millis(1500)) => {}
+                    () = ct.cancelled() => return Err(super::cancelled()),
+                },
+                Err(f) => return Err(f),
+            }
         }
         // The service starts the agent there.
         let until = Instant::now() + Duration::from_secs(60);

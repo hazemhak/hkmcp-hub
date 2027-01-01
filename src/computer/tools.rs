@@ -188,7 +188,7 @@ pub fn request(v: Value) -> Result<Request, Fail> {
 
 /// Codes of the agent. A code the hub does not know becomes a general one.
 pub fn code(c: &str) -> &'static str {
-    const KNOWN: [&str; 19] = [
+    const KNOWN: [&str; 20] = [
         "not_found",
         "not_allowed",
         "cancelled",
@@ -208,6 +208,7 @@ pub fn code(c: &str) -> &'static str {
         "unlock_refused",
         "unlock_not_set_up",
         "in_use",
+        "sign_in_not_yet",
     ];
     KNOWN.into_iter().find(|k| *k == c).unwrap_or("failed")
 }
