@@ -1,29 +1,27 @@
 import { Bot, BotOff, MonitorSmartphone } from "lucide-react";
 import { useState } from "react";
-import { Empty, Notice, PageHeader, SearchInput, Time } from "@/components/common";
-import { AccessBox, AccessBulk, AccessFilter, accessMatches } from "@/components/native/access";
+import { Empty, PageHeader, SearchInput, Time } from "@/components/common";
+import { AccessBox, AccessBulk, AccessFilter, accessMatches, AccessNotice, type Changed } from "@/components/native/access";
 import { DataTable } from "@/components/native/data-table";
 import { FromServer, TargetLink } from "@/components/native/shared";
 import { useStatus } from "@/components/native/targets";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/controls";
-import { api, useAction, useApi } from "@/lib/api";
+import { useApi } from "@/lib/api";
 import { number } from "@/lib/format";
 import { mark, useI18n } from "@/lib/i18n";
 import { type Link, type Manager, managerNames, type Owner } from "@/lib/native";
 import { useSession } from "@/lib/session";
 
 type Device = { id: string; name: string; service: Owner; host: string | null; local: boolean; enabled: boolean; state: string | null; mcp_enabled: boolean; last_mcp_at: number | null; permissions: string };
-type Data = { devices: Device[]; services: { id: Owner; label: string; on: boolean }[]; notice: { on: string[]; off: string[] } | null };
+type Data = { devices: Device[]; services: { id: Owner; label: string; on: boolean }[]; notice: Changed | null };
 const modes: Record<string, string> = { monitoring: mark("Read-only"), operator: mark("Operator"), administrator: mark("Administrator"), custom: mark("Custom"), full_control: mark("Full control"), control: mark("See and control"), view: mark("Only look") };
 const online = (x: Device) => x.enabled && (x.state === "connected" || x.state === "online");
 
 export function Devices() {
   const { t } = useI18n();
   const { can } = useSession();
-  const { run, busy } = useAction();
   const [text, setText] = useState("");
   const [service, setService] = useState("");
   const [access, setAccess] = useState("");
@@ -43,14 +41,7 @@ export function Devices() {
           const status = (x: Device) => (!x.enabled ? t("Off") : online(x) ? t("Online") : x.state === "failed" ? t("Not reachable") : t("Not connected"));
           return (
             <div className="space-y-4">
-              {d.notice && can("admin") && (
-                <Notice tone={d.notice.off.length ? "warning" : "info"}>
-                  <p className="font-medium">{t("The update has set AI access for the devices you had.")}</p>
-                  {d.notice.on.length > 0 && <p>{t("On, because AI apps could use them before:")} <bdi>{d.notice.on.join(", ")}</bdi></p>}
-                  {d.notice.off.length > 0 && <p>{t("Off, because it was not clear. Turn on those that AI apps should use:")} <bdi>{d.notice.off.join(", ")}</bdi></p>}
-                  <Button size="sm" variant="outline" busy={busy} onClick={() => void run(() => api("POST", "/devices/notice/dismiss"))}>{t("Close this notice")}</Button>
-                </Notice>
-              )}
+              {d.notice && can("admin") && <AccessNotice notice={d.notice} />}
               <div className="grid grid-cols-3 gap-3">
                 {([[MonitorSmartphone, t("Devices"), d.devices.length], [Bot, t("MCP access on"), allowed], [BotOff, t("MCP access off"), d.devices.length - allowed]] as const).map(([Icon, label, n]) => (
                   <Card key={label} className="p-4">

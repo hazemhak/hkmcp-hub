@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, BotOff } from "lucide-react";
-import { Row, useConfirm } from "@/components/common";
+import type { ReactNode } from "react";
+import { Notice, Row, useConfirm } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Select, Switch, Tip } from "@/components/ui/controls";
@@ -103,5 +104,25 @@ export function AccessBulk({ devices }: { devices: Device[] }) {
         <BotOff /> {t("Stop all shown")}
       </Button>
     </>
+  );
+}
+
+export type Changed = { on: number; off: number };
+/** What an update from a version without this switch has chosen, until an administrator closes it. */
+export function AccessNotice({ notice: n, children }: { notice: Changed; children?: ReactNode }) {
+  const { t } = useI18n();
+  const { run, busy } = useAction();
+  return (
+    <Notice tone={n.off ? "warning" : "info"}>
+      <p className="font-medium">{t("The update has set AI access for the devices you had.")}</p>
+      {n.on > 0 && <p>{t("{n} devices stay open to AI apps, because apps could use them before.", { n: n.on })}</p>}
+      {n.off > 0 && <p>{t("{n} devices are closed, because they or their service were off. Turn on those that AI apps should use.", { n: n.off })}</p>}
+      <div className="flex flex-wrap gap-2 pt-1">
+        {children}
+        <Button size="sm" variant="outline" busy={busy} onClick={() => void run(() => api("POST", "/devices/notice/dismiss"))}>
+          {t("Close this notice")}
+        </Button>
+      </div>
+    </Notice>
   );
 }
