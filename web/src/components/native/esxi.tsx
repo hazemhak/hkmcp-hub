@@ -216,7 +216,7 @@ export function EsxiOverview({ target }: { target: Target }) {
         </FromServer>
       </Card>
       <OpFacts op="esxi_host_status" target={target.id} title={mark("Health")} cols={[{ at: "status", label: mark("Status"), as: "state" }, { at: "maintenance", label: mark("Maintenance mode"), as: "yes" }, { at: "restart_needed", label: mark("Restart needed"), as: "yes" }, { at: "booted_at", label: mark("Started"), as: "time" }, { at: "messages", label: mark("Messages") }, { at: "sensor_problems", label: mark("Sensors with a problem") }, { at: "full_datastores", label: mark("Nearly full") }]} />
-      <OpFacts op="esxi_host_info" target={target.id} title={mark("Host")} cols={[{ at: "os", label: mark("System"), as: "ltr" }, { at: "api_version", label: mark("API version"), as: "ltr" }, { at: "vendor", label: mark("Manufacturer"), as: "ltr" }, { at: "model", label: mark("Computer model"), as: "ltr" }, { at: "cpu_model", label: mark("Processor model"), as: "ltr" }, { at: "cpu_threads", label: mark("Logical processors"), as: "number" }, { at: "memory", label: mark("Installed RAM"), as: "bytes" }, { at: "license.name", label: mark("Licence"), as: "ltr" }]}>
+      <OpFacts op="esxi_host_info" target={target.id} title={mark("Host")} cols={[{ at: "os", label: mark("System"), as: "ltr" }, { at: "api_version", label: mark("API version"), as: "ltr" }, { at: "vendor", label: mark("Manufacturer"), as: "ltr" }, { at: "model", label: mark("Computer model"), as: "ltr" }, { at: "cpu_model", label: mark("Processor model"), as: "ltr" }, { at: "cpu_threads", label: mark("Logical processors"), as: "number" }, { at: "memory", label: mark("Installed RAM"), as: "bytes" }, { at: "license.name", label: mark("License"), as: "ltr" }]}>
         {(d) => {
           const not = Object.entries(d.rights ?? {}).filter(([, v]) => !v).map(([k]) => k);
           return not.length > 0 && <Notice tone="warning"><p>{t("The account may not do this on the host:")}</p><p className="ltr font-mono text-[13px]">{not.join(", ")}</p></Notice>;
@@ -281,7 +281,7 @@ export function Snapshots({ target, machine }: { target: Target; machine?: strin
   );
 }
 export const Isos = ({ target }: { target: Target }) => (
-  <OpTable op="esxi_list_isos" target={target.id} list="images" id="path" title={mark("Images on the datastores")} hint={mark("The hub's own library is under Installation images.")} search first={["name", 1]}
+  <OpTable op="esxi_list_isos" target={target.id} list="images" id="path" title={mark("Images on the datastores")} hint={mark("The hub's own library is under OS Image Library.")} search first={["name", 1]}
     cols={[{ at: "name", label: mark("Name"), as: "ltr" }, { at: "path", label: mark("Path"), as: "code", wide: true }, { at: "size", label: mark("Size"), as: "bytes" }, { at: "changed_at", label: mark("Changed"), as: "time" }]}
     top={[{ label: mark("Copy from the library"), icon: ArrowLeftRight, admin: true, op: "esxi_upload_iso", asks: [{ key: "image", label: mark("Installation image"), need: true, from: { path: "/native/images", list: "images", value: "id", label: (x) => x.name } }, { key: "path", label: mark("Target"), need: true, placeholder: "[datastore1] iso/ubuntu.iso", ltr: true }] }]}
     acts={[

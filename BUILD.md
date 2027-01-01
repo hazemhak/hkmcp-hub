@@ -65,7 +65,7 @@ cargo test --features test-tools
 cd web && npm run lint && npm test
 ```
 
-The browser tests need Google Chrome and `cargo build --features test-tools --bins`.
+The browser tests need Google Chrome and `cargo build --features test-tools --bins --example mock-nas`. Set `HKMCP_TEST_VCSIM` to the path of VMware's `vcsim` (github.com/vmware/govmomi) and they also open the pages of a simulated ESXi host.
 
 | More tests | |
 |---|---|

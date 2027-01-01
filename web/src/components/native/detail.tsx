@@ -198,7 +198,7 @@ const tabs: Record<Manager, Tab[]> = {
     { key: "backup", label: mark("Backups"), show: (t) => <SynologyBackup target={t} /> },
     { key: "network", label: mark("Network"), show: (t) => <SynologyNetwork target={t} /> },
     { key: "cameras", label: "Surveillance", needs: "surveillance", show: (t) => <SynologyCameras target={t} /> },
-    { key: "drive", label: "Drive", operator: true, needs: "drive", show: (t) => <SynologyDrive target={t} /> },
+    { key: "drive", label: "Synology Drive", operator: true, needs: "drive", show: (t) => <SynologyDrive target={t} /> },
     { key: "photos", label: "Photos", operator: true, needs: "photos", show: (t) => <SynologyPhotos target={t} /> },
     { key: "downloads", label: "Download Station", needs: "downloads", show: (t) => <SynologyDownloads target={t} /> },
     { key: "logs", label: mark("Logs"), show: (t) => <SynologyLogs target={t} /> },

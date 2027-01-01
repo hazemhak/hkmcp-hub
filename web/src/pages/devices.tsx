@@ -4,6 +4,7 @@ import { Empty, Notice, PageHeader, SearchInput, Time } from "@/components/commo
 import { AccessBox, AccessBulk, AccessFilter, accessMatches } from "@/components/native/access";
 import { DataTable } from "@/components/native/data-table";
 import { FromServer, TargetLink } from "@/components/native/shared";
+import { useStatus } from "@/components/native/targets";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,7 +12,7 @@ import { Select } from "@/components/ui/controls";
 import { api, useAction, useApi } from "@/lib/api";
 import { number } from "@/lib/format";
 import { mark, useI18n } from "@/lib/i18n";
-import { managerNames, type Owner } from "@/lib/native";
+import { type Link, type Manager, managerNames, type Owner } from "@/lib/native";
 import { useSession } from "@/lib/session";
 
 type Device = { id: string; name: string; service: Owner; host: string | null; local: boolean; enabled: boolean; state: string | null; mcp_enabled: boolean; last_mcp_at: number | null; permissions: string };
@@ -27,14 +28,18 @@ export function Devices() {
   const [service, setService] = useState("");
   const [access, setAccess] = useState("");
   const q = useApi<Data>("/devices", { every: 15_000 });
+  const on = (m: Manager) => !!q.data?.services.find((s) => s.id === m)?.on;
+  // Looking at a device is what connects to it, so their state here is the one of now.
+  const live: Record<string, Link> = { ...useStatus(on("ssh") ? "ssh" : null, 30_000), ...useStatus(on("windows") ? "windows" : null, 30_000), ...useStatus(on("esxi") ? "esxi" : null, 30_000), ...useStatus(on("synology") ? "synology" : null, 30_000) };
   const find = text.trim().toLowerCase();
   return (
     <>
       <PageHeader title={t("Device Access")} hint={t("Which devices AI apps may see and use. A device that is off here is closed to them in every service, tool and background work. You can still manage it yourself.")} />
       <FromServer query={q}>
-        {(d) => {
+        {(data) => {
+          const d = { ...data, devices: data.devices.map((x) => ({ ...x, state: live[x.id]?.state ?? x.state })) };
           const shown = d.devices.filter((x) => (!service || x.service === service) && accessMatches(access, x.mcp_enabled) && (!find || `${x.name} ${x.host ?? ""} ${managerNames[x.service]}`.toLowerCase().includes(find)));
-          const on = d.devices.filter((x) => x.mcp_enabled).length;
+          const allowed = d.devices.filter((x) => x.mcp_enabled).length;
           const status = (x: Device) => (!x.enabled ? t("Off") : online(x) ? t("Online") : x.state === "failed" ? t("Not reachable") : t("Not connected"));
           return (
             <div className="space-y-4">
@@ -47,7 +52,7 @@ export function Devices() {
                 </Notice>
               )}
               <div className="grid grid-cols-3 gap-3">
-                {([[MonitorSmartphone, t("Devices"), d.devices.length], [Bot, t("MCP access on"), on], [BotOff, t("MCP access off"), d.devices.length - on]] as const).map(([Icon, label, n]) => (
+                {([[MonitorSmartphone, t("Devices"), d.devices.length], [Bot, t("MCP access on"), allowed], [BotOff, t("MCP access off"), d.devices.length - allowed]] as const).map(([Icon, label, n]) => (
                   <Card key={label} className="p-4">
                     <p className="flex items-center gap-2 text-[13px] text-muted-foreground"><Icon className="size-4 shrink-0 max-sm:hidden" /> {label}</p>
                     <p className="mt-1 text-2xl font-semibold tabular-nums">{number(n)}</p>

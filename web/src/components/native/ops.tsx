@@ -128,7 +128,7 @@ export function Shown({ value: v, as, label }: { value: Any; as?: Kind; label: s
       );
     default: {
       const plain = Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? Object.values(x).filter((y) => y !== null).join(" ") : String(x))).join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
-      return as === "ltr" || as === "code" ? <span className={cn("ltr break-all", as === "code" && "font-mono text-[13px]")}>{plain}</span> : <bdi>{plain}</bdi>;
+      return as === "ltr" || as === "code" ? <span className={cn("ltr", plain.length < 28 ? "whitespace-nowrap" : "inline-block min-w-40 break-all", as === "code" && "font-mono text-[13px]")}>{plain}</span> : <bdi>{plain}</bdi>;
     }
   }
 }

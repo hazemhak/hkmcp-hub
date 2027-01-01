@@ -495,7 +495,7 @@ fn without_secrets(v: &mut Value) {
         Value::Object(o) => {
             o.retain(|k, _| {
                 let k = k.to_lowercase();
-                !["password", "passwd", "secret", "token", "private_key", "privatekey", "api_key", "apikey", "credential", "passphrase", "synotoken", "encryption_key"].iter().any(|s| k.contains(s))
+                !["password", "passwd", "secret", "token", "private_key", "privatekey", "api_key", "apikey", "credential", "passphrase", "access_key", "synotoken", "encryption_key"].iter().any(|s| k.contains(s))
             });
             o.values_mut().for_each(without_secrets);
         }

@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { CodeBlock, Empty, Field, Loaded, Notice, PageHeader, PasswordInput, Row, SearchInput, StateBadge, useConfirm } from "@/components/common";
+import { NativeServices } from "@/components/native/library-cards";
 import { type Started, useLogin, useSignedIn } from "@/components/login-dialog";
 import { ServiceIcon } from "@/components/service-icon";
 import { Badge } from "@/components/ui/badge";
@@ -510,6 +511,7 @@ export function Library() {
                 {chip("", t("All categories"), found.length)}
                 {sections.map((c) => chip(c.id, t(categories[c.id]!), c.all.length))}
               </div>
+              {!category && !show && <NativeServices find={q} />}
               {shown.map((c) => (
                 <section key={c.id} className="mb-8" aria-labelledby={`category-${c.id}`}>
                   <h2 id={`category-${c.id}`} className="mb-3 text-base font-semibold">

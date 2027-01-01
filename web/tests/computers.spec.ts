@@ -101,11 +101,11 @@ test("add a computer, watch it, take over, and set its limits", async ({ page, h
     await tab(page, "Activity History");
     await expect(page.getByText("computer_live_view")).toBeVisible();
     await tab(page, "Settings");
-    await page.getByRole("switch", { name: "Advanced Mode" }).click();
-    await page.getByRole("button", { name: "Save and apply" }).click();
-    await expect.poll(async () => (await call(page, "GET", "/settings")).settings.computer.advanced_tools).toBe(true);
-    await page.getByRole("switch", { name: "Advanced Mode" }).click();
-    await page.getByRole("button", { name: "Save and apply" }).click();
+    await page.getByRole("radio", { name: /^Full Mode/ }).click();
+    await page.getByRole("button", { name: "Save and apply" }).first().click();
+    await expect.poll(async () => (await call(page, "GET", "/settings")).settings.tools.computer.mode).toBe("full");
+    await page.getByRole("radio", { name: /^As set for all services/ }).click();
+    await page.getByRole("button", { name: "Save and apply" }).first().click();
     await tab(page, "Agent Downloads");
     await expect(page.getByText("Install it in six steps")).toBeVisible();
 

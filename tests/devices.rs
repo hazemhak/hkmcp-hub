@@ -310,6 +310,9 @@ async fn containers_reverse_proxy_and_pictures() {
     assert_eq!(v["state"], "done", "{v}");
     let v = run(&hub, "synology_project_status", json!({"device_id": id, "project": "shop", "with_file": true})).await;
     assert!(v["containers"][0]["running"] == true && v["compose"].as_str().unwrap().contains("nginx") && !v.to_string().contains("hunter2"), "{v}");
+    // What was read with a secret taken out must not be saved over the real one.
+    let hidden = json!({"device_id": id, "project": "shop", "compose": "services: {web: {image: 'nginx:1.30', environment: {DB_PASSWORD: '[redacted]'}}}"});
+    assert_eq!(fails(&hub, "synology_update_compose", hidden).await, "invalid_request");
     let v = done(&hub, run(&hub, "synology_update_compose", json!({"device_id": id, "project": "shop", "compose": "services: {web: {image: 'nginx:1.30'}, db: {image: 'redis:7'}}"})).await).await;
     assert_eq!((v["state"].as_str(), v["report"]["containers"].as_array().map(Vec::len)), (Some("done"), Some(2)), "{v}");
     run(&hub, "synology_stop_project", json!({"device_id": id, "project": "shop"})).await;

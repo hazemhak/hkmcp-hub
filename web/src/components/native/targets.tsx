@@ -1,6 +1,6 @@
 import { Copy, Ellipsis, Import, KeyRound, Pencil, Plug, Plus, Power, RefreshCw, Trash2, Unplug, Zap } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Field, Notice, SearchInput, Time, useConfirm } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,8 +24,8 @@ import { TerminalCount } from "./terminals";
 export const worst = (s: Sample | null | undefined) => (s?.values.disks?.length ? Math.max(...s.values.disks.map((d) => d.percent)) : null);
 
 /** Current load of the servers. Asked only while a page shows it. */
-export function useStatus(m: Manager, every: number) {
-  return useApi<Record<string, Link>>(`/native/status?manager=${m}`, { every, keep: true }).data ?? {};
+export function useStatus(m: Manager | null, every: number) {
+  return useApi<Record<string, Link>>(m && `/native/status?manager=${m}`, { every, keep: true }).data ?? {};
 }
 
 export function useTargetActions(m: Manager) {
@@ -159,9 +159,14 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
   const [state, setState] = useState("");
   const [access, setAccess] = useState("");
   const w = words(manager);
-  const [editing, setEditing] = useState<Target | "new" | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [editing, setEditing] = useState<Target | "new" | null>(params.get("add") && can("admin") ? "new" : null);
   const [rights, setRights] = useState<Target | null>(null);
   const [importing, setImporting] = useState(false);
+  const closeEditor = () => {
+    setEditing(null);
+    if (params.has("add")) setParams((old) => (old.delete("add"), old), { replace: true });
+  };
   const rows = useMemo(() => (q.data ?? []).map((x) => ({ ...x, connection: live[x.id] ?? x.connection, sample: live[x.id]?.sample ?? x.sample })), [q.data, live]);
   const groups = [...new Set(rows.map((x) => x.group).filter((g): g is string => !!g))].sort();
   const find = text.trim().toLowerCase();
@@ -203,7 +208,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
         ] as Column<Target>[])
       : web(manager)
         ? ([
-            { key: "model", label: t("Model"), sort: (x) => x.facts?.model, cell: (x) => <span className="whitespace-nowrap">{x.facts?.model ?? "–"}</span> },
+            { key: "model", label: t("Model"), sort: (x) => x.facts?.model, cell: (x) => <span className="ltr whitespace-nowrap">{x.facts?.model ?? "–"}</span> },
             { key: "os", label: t("Product"), sort: (x) => x.facts?.os, cell: (x) => <span className="whitespace-nowrap">{x.facts?.os ?? "–"}</span> },
           ] as Column<Target>[])
       : ([
@@ -275,7 +280,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
           )
         }
       </FromServer>
-      {editing && <TargetEditor manager={manager} target={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && <TargetEditor manager={manager} target={editing === "new" ? undefined : editing} onClose={closeEditor} />}
       {rights && <PermissionsDialog target={rights} onClose={() => setRights(null)} />}
       {importing && (
         <ImportDialog

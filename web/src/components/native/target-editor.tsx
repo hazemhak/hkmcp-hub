@@ -300,7 +300,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
                           </Field>
                         </>
                       )}
-                      <Row label={t("Offer it for other servers too")} hint={t("It can then be chosen when you add another one. It is stored encrypted and never shown again.")}>
+                      <Row label={t("Offer it for other devices too")} hint={t("It can then be chosen when you add another one. It is stored encrypted and never shown again.")}>
                         {(id) => <Switch id={id} checked={f.share} onCheckedChange={(share) => set({ share })} />}
                       </Row>
                     </>

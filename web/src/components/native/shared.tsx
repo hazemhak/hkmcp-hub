@@ -70,6 +70,13 @@ export function Problem({ error, children }: { error: ApiError | { code: string;
 /** Data from a server, its error, or the way it is loading. */
 export function FromServer<T>({ query, children, rows }: { query: { data?: T; error: ApiError | null; refetch: () => unknown; isFetching: boolean }; children: (d: T) => ReactNode; rows?: number }) {
   const { t } = useI18n();
+  // A part that this device does not have is no fault.
+  if (query.error?.code === "unsupported" && query.data === undefined)
+    return (
+      <p className="px-4 pt-1 pb-4 text-sm text-muted-foreground">
+        {t("Not available on this device.")} <bdi className="text-[13px]">{query.error.message}</bdi>
+      </p>
+    );
   if (query.error && query.data === undefined)
     return (
       <div className="p-4">

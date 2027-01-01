@@ -1,5 +1,5 @@
 import { Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { Field, Row, Time, useConfirm } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
@@ -27,8 +27,10 @@ function UploadDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   const [name, setName] = useState("");
   const [sum, setSum] = useState("");
   const [part, setPart] = useState<number | null>(null);
-  const [x] = useState(() => new XMLHttpRequest());
+  const sending = useRef<XMLHttpRequest>(null);
   const go = () => {
+    const x = new XMLHttpRequest();
+    sending.current = x;
     x.open("POST", `/api/v1/native/images?${new URLSearchParams({ name: name.trim(), sha256: sum.trim() })}`);
     x.setRequestHeader("x-csrf-token", csrfToken());
     x.setRequestHeader("content-type", "application/octet-stream");
@@ -49,7 +51,7 @@ function UploadDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     x.send(file);
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && (x.abort(), onClose())}>
+    <Dialog open onOpenChange={(o) => !o && (sending.current?.abort(), onClose())}>
       <DialogContent title={t("Add an image of your own")} description={t("An .iso file of an operating system. It is stored in the hub's data folder.")} onInteractOutside={(e) => e.preventDefault()} footer={<Button busy={part !== null} disabled={!file || !name.trim()} onClick={go}>{t("Upload")}</Button>}>
         <div className="space-y-4">
           <Field label={t("File")} required>{(id) => <Input id={id} type="file" accept=".iso" className="py-1.5" onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); if (f && !name) setName(f.name.replace(/\.iso$/i, "")); }} />}</Field>
@@ -93,7 +95,7 @@ export function ImageLibrary() {
         </FromServer>
       </Card>
       <Card>
-        <CardHeader title={t("Systems that install themselves")} hint={t("For Windows you add an image from Microsoft yourself, and you need a licence for it.")} className="pb-3" />
+        <CardHeader title={t("Systems that install themselves")} hint={t("For Windows you add an image from Microsoft yourself, and you need a license for it.")} className="pb-3" />
         <FromServer query={q}>
           {(d) => (
             <DataTable rows={d.systems} id={(x) => x.id} columns={[

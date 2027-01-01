@@ -24,4 +24,6 @@ export const one: Record<string, string> = {
   "{n} logical processors": "1 logical processor",
   "{n} devices": "1 device",
   "Can you still reach the hub and your devices? Without an answer the change is undone in {n} seconds.": "Can you still reach the hub and your devices? Without an answer the change is undone in 1 second.",
+  "Let AI apps use {n} devices?": "Let AI apps use 1 device?",
+  "Hide {n} devices from AI apps?": "Hide 1 device from AI apps?",
 };

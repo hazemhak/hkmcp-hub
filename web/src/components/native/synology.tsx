@@ -295,7 +295,7 @@ export const SynologyCameras = ({ target }: { target: Target }) => {
         acts={target.config.media ? [{ label: mark("What it sees now"), icon: Camera, look: { op: "synology_camera_snapshot", params: (r) => ({ camera: String(r.id) }) } }] : []} />
       <OpTable op="synology_list_recordings" target={target.id} list="recordings" id="recording_id" name="camera" title={mark("Recordings")} cols={rec} />
       <OpTable op="synology_camera_events" target={target.id} list="events" id="_" name="text" title={mark("Events")} search cols={[{ at: "text", label: mark("Event"), wide: true }, { at: "time", label: mark("Time"), as: "time" }, { at: "who", label: mark("Who"), as: "ltr" }]} />
-      <OpFacts op="synology_surveillance_storage" target={target.id} title="Surveillance Station" cols={[{ at: "cameras", label: mark("Cameras"), as: "number" }, { at: "licenses", label: mark("Licences"), as: "number" }, { at: "camera_limit", label: mark("Most cameras possible"), as: "number" }]} />
+      <OpFacts op="synology_surveillance_storage" target={target.id} title="Surveillance Station" cols={[{ at: "cameras", label: mark("Cameras"), as: "number" }, { at: "licenses", label: mark("Licenses"), as: "number" }, { at: "camera_limit", label: mark("Most cameras possible"), as: "number" }]} />
     </div>
   );
 };
