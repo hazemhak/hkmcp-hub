@@ -46,6 +46,16 @@ screen() {
   convert screen.ppm -resize 640x -quality 35 jpg:- | base64 -w 0 || true
   echo
 }
+# The installer of Rocky and AlmaLinux keeps its logs on other pages of the same screen. They say why one takes so long.
+logs() {
+  case "$system" in rocky*|alma*) ;; *) return 0 ;; esac
+  if [ $((SECONDS - start)) -lt 480 ]; then return 0; fi
+  for page in 3 6 1; do
+    printf 'sendkey ctrl-b\nsendkey %s\n' $page | socat - unix:monitor >/dev/null || true
+    sleep 1
+    if [ $page != 1 ]; then screen; fi
+  done
+}
 discs=(-drive if=none,id=dvd,file=image.iso,media=cdrom,readonly=on -device ide-cd,drive=dvd,bus=ide.1,bootindex=2)
 if [ -e answers.iso ]; then discs+=(-drive if=none,id=answers,file=answers.iso,media=cdrom,readonly=on -device ide-cd,drive=answers,bus=ide.2); fi
 machine "${discs[@]}"
@@ -64,19 +74,25 @@ shown=0
 while kill -0 $vm 2>/dev/null; do
   sleep 5
   if [ $((SECONDS - start)) -gt "$limit" ]; then screen; echo "The installation did not end."; exit 1; fi
-  if [ $((SECONDS - start - shown)) -ge 240 ]; then shown=$((SECONDS - start)); screen; fi
+  if [ $((SECONDS - start - shown)) -ge 240 ]; then shown=$((SECONDS - start)); screen; logs; fi
 done
 echo "Installed and turned off after $((SECONDS - start)) s."
 
 # Like the hub: without the discs, and the first start decides.
+# The EFI of Ubuntu's QEMU package cannot read from a PVSCSI disk, unlike that of VMware. The installer could, so only this start uses SATA.
+case "$system" in debian*) drive=(-device ide-hd,drive=disk,bus=ide.0,bootindex=1) ;; esac
 machine
-inside() { ssh -i key -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 anna@127.0.0.1 "$@"; }
+inside() { ssh -i key -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20 anna@127.0.0.1 "$@"; }
 start=$SECONDS
 until inside hostname >/dev/null 2>&1; do
   sleep 5
   if [ $((SECONDS - start)) -gt 600 ]; then screen; echo "The new system does not answer."; exit 1; fi
 done
 echo "Answers after $((SECONDS - start)) s."
+# It answers before everything is up.
+if [[ "$system" != windows* ]]; then
+  echo "State of the system: $(timeout 300 ssh -i key -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=60 anna@127.0.0.1 'systemctl is-system-running --wait; systemctl --failed --no-legend --plain' 2>&1 || true)"
+fi
 bad=0
 check() { # what, expected, answer
   if [[ "$3" == *"$2"* ]]; then echo "ok: $1"; else echo "WRONG: $1: $3"; bad=1; fi
@@ -93,6 +109,7 @@ else
   for _ in $(seq 36); do [[ "$(inside id -nG)" == *docker* ]] && break; sleep 5; done
   check "Docker without sudo" docker "$(inside id -nG)"
   check "Docker runs" Server "$(inside docker version 2>&1)"
+  if [ $bad = 1 ]; then inside_as_root 'journalctl -b -u docker --no-pager -n 30' | tail -30; fi
   check "Docker Compose" ompose "$(inside 'docker compose version || docker-compose --version' 2>&1)"
   check "password and sudo" "uid=0" "$(inside_as_root id)"
   check "time zone" Africa/Cairo "$(inside 'readlink -f /etc/localtime; cat /etc/timezone 2>/dev/null' || true)"

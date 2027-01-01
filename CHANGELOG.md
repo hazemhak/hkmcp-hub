@@ -8,6 +8,7 @@
 - **Synology NAS.** Storage and health, files, containers and Compose projects, backups, users, network, cameras, Drive, Photos and Download Station. See [docs/SYNOLOGY.md](docs/SYNOLOGY.md)
 - **Work over several devices.** An overview and a check of all devices, files from any device to any other, copies of servers and whole virtual machines on a NAS
 - **Compact, Full and Custom Mode** for all services at once or each on its own. Connected apps are told about a change. The switch *Advanced Mode* of the Computer Use Manager became Full Mode; your settings are taken over
+- Computer use agent: a checkbox on a page that has only just appeared is pressed again when the page lost the first click
 - What was tested, and what was not, is in [TASKS.md](TASKS.md). **ESXi and Synology were only tried with a simulator and a stand-in, not with real devices.** Start with the Monitoring permissions
 
 ## 0.14.1
