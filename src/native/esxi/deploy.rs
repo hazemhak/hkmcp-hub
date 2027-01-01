@@ -93,9 +93,19 @@ pub fn valid_profile(p: &Profile) -> Result<(), Fail> {
     s.check(None)
 }
 
-async fn profiles(n: &Native) -> Result<Vec<(String, Profile)>, Fail> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT name,config FROM esxi_profiles ORDER BY name").fetch_all(&n.db).await.map_err(Fail::internal)?;
-    Ok(rows.into_iter().filter_map(|(name, c)| Some((name, serde_json::from_str(&c).ok()?))).collect())
+pub struct Saved {
+    pub id: String,
+    pub name: String,
+    pub profile: Profile,
+}
+pub async fn profiles(n: &Native) -> Result<Vec<Saved>, Fail> {
+    let rows: Vec<(String, String, Vec<u8>)> = sqlx::query_as("SELECT id,name,config FROM esxi_profiles ORDER BY name").fetch_all(&n.db).await.map_err(Fail::internal)?;
+    let mut out = vec![];
+    for (id, name, sealed) in rows {
+        let plain = n.key.open(&format!("profile:{id}"), &sealed).map_err(Fail::internal)?;
+        out.push(Saved { id, name, profile: serde_json::from_slice(&plain).map_err(Fail::internal)? });
+    }
+    Ok(out)
 }
 
 /// Operations without a host, for ESXi and, where the work is shared, for the other services.
@@ -113,7 +123,7 @@ pub async fn shared(n: &Arc<Native>, who: &Caller, m: Manager, op: &str, a: &Map
             let all: Vec<Value> = profiles(n)
                 .await?
                 .into_iter()
-                .map(|(name, p)| {
+                .map(|Saved { name, profile: p, .. }| {
                     let (script, key) = (!p.script.is_empty(), !p.product_key.is_empty());
                     let mut v = json!(p);
                     v["name"] = json!(name);
@@ -207,7 +217,7 @@ pub async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, asked: &Map<String, Value>) -
     let (mut a, mut script, mut product_key) = (Map::new(), String::new(), String::new());
     let pname = text(asked, "profile");
     if !pname.is_empty() {
-        let (_, p) = profiles(n).await?.into_iter().find(|p| p.0.eq_ignore_ascii_case(pname)).ok_or_else(|| Fail::new("not_found", format!("There is no deployment profile {pname}.")))?;
+        let Saved { profile: p, .. } = profiles(n).await?.into_iter().find(|p| p.name.eq_ignore_ascii_case(pname)).ok_or_else(|| Fail::new("not_found", format!("There is no deployment profile {pname}.")))?;
         (script, product_key) = (p.script.clone(), p.product_key.clone());
         a = json!(p).as_object().cloned().unwrap_or_default();
     }

@@ -127,6 +127,7 @@ impl Hub {
         });
         hub.prepare_setup().await?;
         gateway.reload().await?;
+        gateway.shared.native.recover_tasks().await?;
         tokio::spawn(gateway.run(discover, stop));
         Ok(hub)
     }

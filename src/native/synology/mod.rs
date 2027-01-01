@@ -517,7 +517,7 @@ mod tests {
     fn the_list_of_a_real_nas_is_read() {
         let a = fixture();
         assert_eq!(a.len(), 1180);
-        assert_eq!(a["SYNO.FileStation.List"], Api { path: ENTRY.into(), min: 1, max: 2, json: true });
+        assert_eq!(a["SYNO.FileStation.List"], Api { path: "entry.cgi".into(), min: 1, max: 2, json: true });
         assert!(!a["SYNO.API.Auth"].json && a["SYNO.API.Auth"].max == 7);
         assert_eq!(a["SYNO.DownloadStation.Task"].path, "DownloadStation/task.cgi");
         let f = features(&a);

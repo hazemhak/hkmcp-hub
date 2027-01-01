@@ -5,6 +5,7 @@
 mod access;
 mod account;
 mod computer;
+mod devices;
 mod groups;
 pub(crate) mod library;
 mod market;
@@ -249,6 +250,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     library::routes(&mut a);
     native::routes(&mut a);
     computer::routes(&mut a);
+    devices::routes(&mut a);
     terminal::routes(&mut a);
     access::routes(&mut a);
     system::routes(&mut a);

@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 use xml::{Node, W};
 
 pub(crate) use deploy::credential;
-pub use deploy::{Profile, recover, shared, start as provision, valid_profile};
+pub use deploy::{Profile, profiles, recover, shared, start as provision, valid_profile};
 pub use disks::{read_file, write_file};
 pub use host::{detect, limits, status};
 

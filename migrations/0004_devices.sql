@@ -120,7 +120,8 @@ CREATE INDEX idx_native_tasks ON native_tasks(created_at);
 CREATE TABLE esxi_profiles (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  config TEXT NOT NULL,
+  -- Encrypted, because the script and the product key may be private.
+  config BLOB NOT NULL,
   created_by TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL
 );

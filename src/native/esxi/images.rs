@@ -200,6 +200,7 @@ impl Native {
         let mut e = self.add_image(&id, &file, &format!("{base}{file}"), Some(&sum), src).await?;
         if e.system.is_none() {
             e.system = Some(s.id.into());
+            tokio::fs::write(self.image_file(&id, "json")?, serde_json::to_vec_pretty(&e).map_err(Fail::internal)?).await.map_err(Fail::internal)?;
         }
         Ok(e)
     }

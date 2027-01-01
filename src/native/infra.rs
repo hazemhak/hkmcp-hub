@@ -1,7 +1,7 @@
 //! Work that several devices take part in. Every part goes through the same rules as a call on that device alone, so a
 //! device that is closed for AI apps stays out of everything here.
 use super::{
-    Caller, Fail, From, JsonObject, Manager, Native, Seat, esxi, files,
+    Caller, Ctx, Fail, From, JsonObject, Manager, Native, Seat, esxi, files,
     ops::{self, Op, Param, Ty, opt, req},
     synology,
     tasks::{Plan, Progress},
@@ -251,15 +251,14 @@ async fn backups(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct: &
 
 // ---- files ----
 
-fn base(p: &str) -> &str {
+pub fn base(p: &str) -> &str {
     p.rsplit(['/', '\\', ']']).next().unwrap_or("").trim()
 }
 /// Opens a file on any device. The reader checks the folders that are allowed there.
-async fn open(s: &Seat, path: &str) -> Result<Source, Fail> {
-    let ctx = s.ctx();
-    match s.h.target.load().manager {
-        Manager::Esxi => esxi::read_file(&ctx, &*esxi::client(&ctx).await?, path).await,
-        Manager::Synology => synology::files::open(&ctx, &*synology::client(&ctx).await?, path).await,
+pub async fn open(ctx: &Ctx<'_>, path: &str) -> Result<Source, Fail> {
+    match ctx.h.target.load().manager {
+        Manager::Esxi => esxi::read_file(ctx, &*esxi::client(ctx).await?, path).await,
+        Manager::Synology => synology::files::open(ctx, &*synology::client(ctx).await?, path).await,
         _ => {
             let (_, size, r) = ctx.files().reader(path, 0).await?;
             Ok(Source { size, stream: tokio_util::io::ReaderStream::with_capacity(r, 256 << 10).boxed() })
@@ -267,34 +266,32 @@ async fn open(s: &Seat, path: &str) -> Result<Source, Fail> {
     }
 }
 /// Free bytes where a file is about to go. Nothing when the device does not say.
-async fn room(s: &Seat, path: &str) -> Option<i64> {
-    let ctx = s.ctx();
-    match s.h.target.load().manager {
+async fn room(ctx: &Ctx<'_>, path: &str) -> Option<i64> {
+    match ctx.h.target.load().manager {
         Manager::Ssh => {
             const FREE: &str = "d=$(dirname -- \"$P\")\nwhile [ ! -e \"$d\" ] && [ \"$d\" != / ]; do d=$(dirname -- \"$d\"); done\ndf -Pk -- \"$d\" | awk 'NR==2{print $4}'";
             let o = ctx.n.sh(ctx.h, FREE, &[("P", path)], Duration::from_secs(20), ctx.ct).await.ok()?;
             String::from_utf8_lossy(&o.stdout).trim().parse::<i64>().ok().map(|k| k * 1024)
         }
         Manager::Windows => {
-            let v = super::windows::run(&ctx, "disk_usage", &Map::new()).await.ok()?;
+            let v = super::windows::run(ctx, "disk_usage", &Map::new()).await.ok()?;
             let drive = path.get(..2)?.to_uppercase();
             v["disks"].as_array()?.iter().find(|d| d["mount"].as_str().is_some_and(|m| m.to_uppercase().starts_with(&drive)))?["available"].as_i64()
         }
-        Manager::Synology => synology::free(&*synology::client(&ctx).await.ok()?, path).await,
+        Manager::Synology => synology::free(&*synology::client(ctx).await.ok()?, path).await,
         // The ESXi part checks it itself.
         _ => None,
     }
 }
-async fn store(s: &Seat, path: &str, overwrite: bool, data: Source) -> Result<Value, Fail> {
-    let ctx = s.ctx();
-    if let Some(free) = room(s, path).await
+pub async fn store(ctx: &Ctx<'_>, path: &str, overwrite: bool, data: Source) -> Result<Value, Fail> {
+    if let Some(free) = room(ctx, path).await
         && data.size as i64 > free
     {
-        return Err(Fail::new("no_space", format!("{} has only {} MB free there, and the file has {} MB.", s.h.target.load().name, free >> 20, data.size >> 20)));
+        return Err(Fail::new("no_space", format!("{} has only {} MB free there, and the file has {} MB.", ctx.h.target.load().name, free >> 20, data.size >> 20)));
     }
-    match s.h.target.load().manager {
-        Manager::Esxi => esxi::write_file(&ctx, &*esxi::client(&ctx).await?, path, overwrite, data).await,
-        Manager::Synology => synology::files::store(&ctx, &*synology::client(&ctx).await?, path, overwrite, data).await,
+    match ctx.h.target.load().manager {
+        Manager::Esxi => esxi::write_file(ctx, &*esxi::client(ctx).await?, path, overwrite, data).await,
+        Manager::Synology => synology::files::store(ctx, &*synology::client(ctx).await?, path, overwrite, data).await,
         _ => {
             let size = data.size;
             ctx.files().write(path, overwrite, false, Box::new(tokio_util::io::StreamReader::new(data.stream)), size).await
@@ -303,7 +300,7 @@ async fn store(s: &Seat, path: &str, overwrite: bool, data: Source) -> Result<Va
 }
 /// Reads a file from the device again and returns its checksum.
 async fn sum_of(s: &Seat, path: &str, p: &Progress, from: i64, to: i64) -> Result<String, Fail> {
-    let data = open(s, path).await?;
+    let data = open(&s.ctx(), path).await?;
     let size = data.size;
     if size == 0 {
         return Ok(crypto::sha256_hex(""));
@@ -322,7 +319,7 @@ async fn copy(p: &Progress, data: Source, to: &Seat, path: &str, overwrite: bool
     let (data, m) = data.watched(p.task.ct.clone());
     let done = {
         let _follow = p.follow(m.clone(), size, a, middle);
-        store(to, path, overwrite, data).await
+        store(&to.ctx(), path, overwrite, data).await
     };
     if let Err(f) = done {
         // A cancelled transfer shows as a broken connection on some devices.
@@ -368,12 +365,12 @@ async fn transfer(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct: 
     let src = n.seat(caller, &read_op(from.manager), &from.id, &fp, ct).await?;
     let dst = n.seat_for(caller, &write_op(to.manager), &to.id, json!({"path": tp, "overwrite": overwrite}), ct).await?;
     // Mistakes in the path show at once and not in the background.
-    drop(open(&src, &fp).await?);
+    drop(open(&src.ctx(), &fp).await?);
     let plan = Plan { kind: "infra_transfer", title: format!("Copy {name} from {} to {}", from.name, to.name), hosts: &[src.h.clone(), dst.h.clone()], input: json!({"from_path": fp, "to_path": tp}) };
     n.begin(caller, plan, move |p| async move {
         let (src, dst) = (src.with(&p.task.ct), dst.with(&p.task.ct));
         p.step("Copying", 1).await?;
-        copy(&p, open(&src, &fp).await?, &dst, &tp, overwrite, verify, (1, 99)).await
+        copy(&p, open(&src.ctx(), &fp).await?, &dst, &tp, overwrite, verify, (1, 99)).await
     })
     .await
 }
@@ -486,7 +483,7 @@ async fn backup_server(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>,
             let data = Source { size, stream: tokio_util::io::ReaderStream::with_capacity(f, 256 << 10).boxed() };
             let mut v = copy(&p, data, &dst, &target, false, true, (30, 98)).await?;
             let sum = format!("{}  {}\n", v["sha256"].as_str().unwrap_or(""), base(&target));
-            store(&dst, &format!("{target}.sha256"), false, Source::bytes(sum)).await?;
+            store(&dst.ctx(), &format!("{target}.sha256"), false, Source::bytes(sum)).await?;
             v["entries"] = json!(entries.trim().parse::<u64>().ok());
             v["paths"] = json!(list);
             if said.trim() == "1" {
