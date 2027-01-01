@@ -45,7 +45,14 @@ struct Pin {
     provider: Arc<rustls::crypto::CryptoProvider>,
 }
 impl ServerCertVerifier for Pin {
-    fn verify_server_cert(&self, cert: &CertificateDer<'_>, chain: &[CertificateDer<'_>], name: &ServerName<'_>, ocsp: &[u8], now: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+    fn verify_server_cert(
+        &self,
+        cert: &CertificateDer<'_>,
+        chain: &[CertificateDer<'_>],
+        name: &ServerName<'_>,
+        ocsp: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
         let f = fingerprint(cert);
         let same = self.expected.as_ref().map(|e| *e == f);
         *self.seen.lock().unwrap() = Some(f);
@@ -133,7 +140,9 @@ impl Http {
             Some(K::ConnectionRefused) => Fail::new("refused", format!("{host} refused the connection on port {port}. Check the port.")),
             Some(K::HostUnreachable | K::NetworkUnreachable) => Fail::new("unreachable", format!("{host} cannot be reached from the hub's network.")),
             Some(K::ConnectionReset | K::UnexpectedEof | K::BrokenPipe) => Fail::new("closed", format!("{host} closed the connection.")),
-            _ if low.contains("dns") || low.contains("lookup") || low.contains("name or service") => Fail::new("dns", format!("The name {host} cannot be found.")),
+            _ if low.contains("dns") || low.contains("lookup") || low.contains("name or service") => {
+                Fail::new("dns", format!("The name {host} cannot be found."))
+            }
             _ => Fail::new("network", format!("Cannot talk to {host}: {text}")),
         }
     }

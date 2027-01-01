@@ -1,6 +1,9 @@
 //! The host itself: version, health, load, logs, networks and power.
-use super::{Client, Ctx, Fail, Mor, Obj, client, xml::{Node, W}};
 use super::super::{page, text};
+use super::{
+    Client, Ctx, Fail, Mor, Obj, client,
+    xml::{Node, W},
+};
 use serde_json::{Map, Value, json};
 use std::{sync::Arc, time::Duration};
 
@@ -54,7 +57,8 @@ async fn licence(c: &Client) -> Result<Value, Fail> {
     let all: Vec<&Node> = o.at("licenses").kids.iter().collect();
     let l = all.iter().find(|l| !l.str("editionKey").eq_ignore_ascii_case("eval")).or(all.first());
     Ok(l.map_or(Value::Null, |l| {
-        let features: Vec<&str> = l.all("properties").filter(|p| p.str("key") == "feature").map(|p| p.at("value").str("value")).filter(|v| !v.is_empty()).collect();
+        let features: Vec<&str> =
+            l.all("properties").filter(|p| p.str("key") == "feature").map(|p| p.at("value").str("value")).filter(|v| !v.is_empty()).collect();
         json!({"name": l.str("name"), "edition": l.str("editionKey"), "features": features})
     }))
 }
@@ -62,7 +66,9 @@ async fn rights(c: &Client) -> Result<Value, Fail> {
     let s = c.get(&c.manager("sessionManager")?, &["currentSession"]).await?;
     let body = W::new(|w| {
         w.mor("entity", &c.place.host).t("sessionId", s.at("currentSession").str("key"));
-        RIGHTS.iter().for_each(|r| { w.t("privId", r.0); });
+        RIGHTS.iter().for_each(|r| {
+            w.t("privId", r.0);
+        });
     });
     let r = c.call("HasPrivilegeOnEntity", &c.manager("authorizationManager")?, &body).await?;
     let has: Vec<bool> = r.all("returnval").map(|v| v.text == "true").collect();
@@ -135,7 +141,11 @@ async fn sensors(c: &Client) -> Result<(Vec<Value>, Vec<Value>), Fail> {
         .map(|s| json!({"name": s.str("name"), "state": state(s, "healthState"), "says": s.str("healthState.summary")}))
         .collect();
     for k in ["memoryStatusInfo", "cpuStatusInfo", "storageStatusInfo"] {
-        bad.extend(hw.all(k).filter(|s| matches!(state(s, "status").as_str(), "red" | "yellow")).map(|s| json!({"name": s.str("name"), "state": state(s, "status"), "says": s.str("status.summary")})));
+        bad.extend(
+            hw.all(k)
+                .filter(|s| matches!(state(s, "status").as_str(), "red" | "yellow"))
+                .map(|s| json!({"name": s.str("name"), "state": state(s, "status"), "says": s.str("status.summary")})),
+        );
     }
     let temps = all
         .iter()
@@ -173,7 +183,20 @@ async fn info(c: &Client) -> Result<Value, Fail> {
 }
 
 async fn health(c: &Client) -> Result<Value, Fail> {
-    let h = c.get(&c.place.host, &["overallStatus", "runtime.connectionState", "runtime.powerState", "runtime.inMaintenanceMode", "runtime.bootTime", "summary.rebootRequired", "configIssue"]).await?;
+    let h = c
+        .get(
+            &c.place.host,
+            &[
+                "overallStatus",
+                "runtime.connectionState",
+                "runtime.powerState",
+                "runtime.inMaintenanceMode",
+                "runtime.bootTime",
+                "summary.rebootRequired",
+                "configIssue",
+            ],
+        )
+        .await?;
     let sensors = sensors(c).await;
     let full: Vec<Value> = stores(c).await?.into_iter().filter(|s| s["percent"].as_f64().is_some_and(|p| p >= 85.0) || s["accessible"] == false).collect();
     let issues: Vec<&str> = h.at("configIssue").kids.iter().filter_map(|i| i.opt("fullFormattedMessage")).collect();
@@ -199,20 +222,41 @@ async fn usage_with_machines(c: &Client) -> Result<Value, Fail> {
         l.sort_by(|a, b| b[k].as_f64().unwrap_or(0.0).total_cmp(&a[k].as_f64().unwrap_or(0.0)));
         l.iter().take(5).map(|m| json!({"name": m["name"], k: m[k]})).collect::<Vec<_>>()
     };
-    v["machines"] = json!({"total": all.len(), "on": all.iter().filter(|m| m["state"] == "on").count(), "most_cpu": top("cpu_mhz"), "most_memory": top("memory_used_mb")});
+    v["machines"] =
+        json!({"total": all.len(), "on": all.iter().filter(|m| m["state"] == "on").count(), "most_cpu": top("cpu_mhz"), "most_memory": top("memory_used_mb")});
     Ok(v)
 }
 
 async fn hardware(c: &Client) -> Result<Value, Fail> {
-    let h = c.get(&c.place.host, &["hardware.systemInfo", "hardware.cpuInfo", "hardware.cpuPkg", "hardware.memorySize", "hardware.biosInfo", "config.network.pnic", "config.storageDevice.hostBusAdapter", "config.storageDevice.scsiLun"]).await?;
-    let pkg: Vec<Value> = h.at("hardware.cpuPkg").kids.iter().map(|p| json!({"model": p.str("description").trim(), "threads": p.all("threadId").count()})).collect();
+    let h = c
+        .get(
+            &c.place.host,
+            &[
+                "hardware.systemInfo",
+                "hardware.cpuInfo",
+                "hardware.cpuPkg",
+                "hardware.memorySize",
+                "hardware.biosInfo",
+                "config.network.pnic",
+                "config.storageDevice.hostBusAdapter",
+                "config.storageDevice.scsiLun",
+            ],
+        )
+        .await?;
+    let pkg: Vec<Value> =
+        h.at("hardware.cpuPkg").kids.iter().map(|p| json!({"model": p.str("description").trim(), "threads": p.all("threadId").count()})).collect();
     let nics: Vec<Value> = h
         .at("config.network.pnic")
         .kids
         .iter()
         .map(|n| json!({"name": n.str("device"), "mac": n.str("mac"), "driver": n.str("driver"), "mbit": n.int("linkSpeed.speedMb"), "up": !n.at("linkSpeed").is_none()}))
         .collect();
-    let hba: Vec<Value> = h.at("config.storageDevice.hostBusAdapter").kids.iter().map(|n| json!({"name": n.str("device"), "model": n.str("model").trim(), "driver": n.str("driver"), "state": n.str("status")})).collect();
+    let hba: Vec<Value> = h
+        .at("config.storageDevice.hostBusAdapter")
+        .kids
+        .iter()
+        .map(|n| json!({"name": n.str("device"), "model": n.str("model").trim(), "driver": n.str("driver"), "state": n.str("status")}))
+        .collect();
     let disks: Vec<Value> = h
         .at("config.storageDevice.scsiLun")
         .kids
@@ -236,17 +280,30 @@ async fn logs(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let dm = c.manager("diagnosticManager")?;
     let log = text(a, "log");
     if log.is_empty() {
-        let r = c.call("QueryDescriptions", &dm, &W::new(|w| { w.mor("host", &c.place.host); })).await?;
+        let r = c
+            .call(
+                "QueryDescriptions",
+                &dm,
+                &W::new(|w| {
+                    w.mor("host", &c.place.host);
+                }),
+            )
+            .await?;
         return Ok(json!({"logs": r.all("returnval").map(|l| json!({"log": l.str("key"), "file": l.str("fileName")})).collect::<Vec<_>>()}));
     }
     let want = a.get("limit").and_then(Value::as_u64).unwrap_or(100) as i64;
     let find = text(a, "filter").to_lowercase();
-    let read = |start: i64, lines: i64| W::new(|w| { w.mor("host", &c.place.host).t("key", log).t("start", start).t("lines", lines); });
+    let read = |start: i64, lines: i64| {
+        W::new(|w| {
+            w.mor("host", &c.place.host).t("key", log).t("start", start).t("lines", lines);
+        })
+    };
     // A start behind the end answers with the number of lines and no text.
     let end = c.call("BrowseDiagnosticLog", &dm, &read(i32::MAX.into(), 1)).await?.at("returnval").int("lineEnd").unwrap_or(0);
     let span = if find.is_empty() { want } else { (want * 20).min(5000) };
     let r = c.call("BrowseDiagnosticLog", &dm, &read((end - span + 1).max(1), span)).await?;
-    let mut lines: Vec<String> = r.at("returnval").all("lineText").map(|l| crate::logs::redact(&l.text)).filter(|l| find.is_empty() || l.to_lowercase().contains(&find)).collect();
+    let mut lines: Vec<String> =
+        r.at("returnval").all("lineText").map(|l| crate::logs::redact(&l.text)).filter(|l| find.is_empty() || l.to_lowercase().contains(&find)).collect();
     let skip = lines.len().saturating_sub(want as usize);
     lines.drain(..skip);
     Ok(json!({"log": log, "lines": lines, "searched_last": span, "total_lines": end}))
@@ -259,13 +316,24 @@ async fn maintenance(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Resul
         return Ok(json!({"maintenance": enter, "changed": false}));
     }
     if enter {
-        let on: Vec<String> = super::machines::rows(c).await?.iter().filter(|m| m["state"] == "on").filter_map(|m| m["name"].as_str().map(String::from)).collect();
+        let on: Vec<String> =
+            super::machines::rows(c).await?.iter().filter(|m| m["state"] == "on").filter_map(|m| m["name"].as_str().map(String::from)).collect();
         if !on.is_empty() {
             return Err(Fail::new("wrong_state", format!("These machines still run: {}. Stop them first.", on.join(", "))));
         }
     }
     let name = if enter { "EnterMaintenanceMode_Task" } else { "ExitMaintenanceMode_Task" };
-    c.task(name, &c.place.host, &W::new(|w| { w.t("timeout", 120); }), ctx.ct, Duration::from_secs(150), |_| {}).await?;
+    c.task(
+        name,
+        &c.place.host,
+        &W::new(|w| {
+            w.t("timeout", 120);
+        }),
+        ctx.ct,
+        Duration::from_secs(150),
+        |_| {},
+    )
+    .await?;
     Ok(json!({"maintenance": enter, "changed": true}))
 }
 
@@ -276,14 +344,18 @@ async fn host_power(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>)
         return Err(Fail::new("wrong_state", "The host is not in maintenance mode. Stop its machines and enter maintenance mode first, or use force."));
     }
     let name = if op == "host_reboot" { "RebootHost_Task" } else { "ShutdownHost_Task" };
-    let body = W::new(|w| { w.t("force", force); });
+    let body = W::new(|w| {
+        w.t("force", force);
+    });
     match c.task(name, &c.place.host, &body, ctx.ct, Duration::from_secs(20), |_| {}).await {
         // The host goes away before it can say that it is done.
         Ok(_) => {}
         Err(f) if matches!(f.code, "still_running" | "closed" | "timeout" | "refused" | "network" | "unreachable") => {}
         Err(f) => return Err(f),
     }
-    Ok(json!({"accepted": true, "note": if op == "host_reboot" { "The host restarts. It can take several minutes until it answers again." } else { "The host turns itself off." }}))
+    Ok(
+        json!({"accepted": true, "note": if op == "host_reboot" { "The host restarts. It can take several minutes until it answers again." } else { "The host turns itself off." }}),
+    )
 }
 
 pub(super) async fn networks(c: &Client) -> Result<Vec<Value>, Fail> {
@@ -331,7 +403,11 @@ async fn network_system(c: &Client) -> Result<Mor, Fail> {
 /// Adds a port group for machines. The switch keeps its own rules.
 pub(super) async fn add_portgroup(c: &Client, name: &str, switch: &str, vlan: i64) -> Result<(), Fail> {
     let ns = network_system(c).await?;
-    let body = W::new(|w| { w.el("portgrp", |w| { w.t("name", name).t("vlanId", vlan).t("vswitchName", switch).el("policy", |_| {}); }); });
+    let body = W::new(|w| {
+        w.el("portgrp", |w| {
+            w.t("name", name).t("vlanId", vlan).t("vswitchName", switch).el("policy", |_| {});
+        });
+    });
     c.call("AddPortGroup", &ns, &body).await?;
     Ok(())
 }
@@ -354,11 +430,21 @@ async fn portgroup(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let old = old.ok_or_else(|| Fail::new("not_found", format!("There is no port group {name}.")))?;
     // Losing the host's own network would end this connection for good.
     if h.at("config.network.vnic").kids.iter().any(|v| v.str("portgroup") == name) {
-        return Err(Fail::new("refused_critical", format!("{name} carries the host's own network. Changing it could cut the host off, so the hub does not do it.")));
+        return Err(Fail::new(
+            "refused_critical",
+            format!("{name} carries the host's own network. Changing it could cut the host off, so the hub does not do it."),
+        ));
     }
     let ns = network_system(c).await?;
     if action == "remove" {
-        c.call("RemovePortGroup", &ns, &W::new(|w| { w.t("pgName", name); })).await?;
+        c.call(
+            "RemovePortGroup",
+            &ns,
+            &W::new(|w| {
+                w.t("pgName", name);
+            }),
+        )
+        .await?;
         return Ok(json!({"name": name, "removed": true}));
     }
     let vlan = a.get("vlan").and_then(Value::as_i64).or(old.int("spec.vlanId")).unwrap_or(0);

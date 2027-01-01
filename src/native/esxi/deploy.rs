@@ -1,4 +1,11 @@
 //! Machines that install themselves. Runs in the background, and goes on after the hub was restarted.
+use super::super::{
+    Caller, From, Manager, Native, Reach, Seat, synology,
+    target::Secret,
+    tasks::{Plan, Progress},
+    text, texts,
+    transfer::Source,
+};
 use super::{
     Client, Ctx, DsPath, Fail, Mor, allowed,
     answers::{self, Setup},
@@ -6,13 +13,6 @@ use super::{
     images::{self, Family, System},
     machines::{self, New, free_name, int, on, pick_network, pick_store, valid_name},
     nfc, power,
-};
-use super::super::{
-    Caller, From, Manager, Native, Reach, Seat, synology,
-    target::Secret,
-    tasks::{Plan, Progress},
-    text, texts,
-    transfer::Source,
 };
 use crate::{crypto, settings::now_ms};
 use futures::StreamExt;
@@ -74,7 +74,9 @@ pub fn valid_profile(p: &Profile) -> Result<(), Fail> {
     if p.script.len() > 64 << 10 {
         return Err(Fail::invalid("The script may have up to 64 KB"));
     }
-    for (v, lo, hi, what) in [(p.cpus, 1, 128, "Processors"), (p.memory_mb, 128, 6_291_456, "Memory"), (p.disk_gb, 1, 63_488, "Disk"), (p.edition, 1, 20, "Edition")] {
+    for (v, lo, hi, what) in
+        [(p.cpus, 1, 128, "Processors"), (p.memory_mb, 128, 6_291_456, "Memory"), (p.disk_gb, 1, 63_488, "Disk"), (p.edition, 1, 20, "Edition")]
+    {
         if v.is_some_and(|v| v < lo || v > hi) {
             return Err(Fail::invalid(format!("{what} must be between {lo} and {hi}")));
         }
@@ -99,7 +101,8 @@ pub struct Saved {
     pub profile: Profile,
 }
 pub async fn profiles(n: &Native) -> Result<Vec<Saved>, Fail> {
-    let rows: Vec<(String, String, Vec<u8>)> = sqlx::query_as("SELECT id,name,config FROM esxi_profiles ORDER BY name").fetch_all(&n.db).await.map_err(Fail::internal)?;
+    let rows: Vec<(String, String, Vec<u8>)> =
+        sqlx::query_as("SELECT id,name,config FROM esxi_profiles ORDER BY name").fetch_all(&n.db).await.map_err(Fail::internal)?;
     let mut out = vec![];
     for (id, name, sealed) in rows {
         let plain = n.key.open(&format!("profile:{id}"), &sealed).map_err(Fail::internal)?;
@@ -217,7 +220,11 @@ pub async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, asked: &Map<String, Value>) -
     let (mut a, mut script, mut product_key) = (Map::new(), String::new(), String::new());
     let pname = text(asked, "profile");
     if !pname.is_empty() {
-        let Saved { profile: p, .. } = profiles(n).await?.into_iter().find(|p| p.name.eq_ignore_ascii_case(pname)).ok_or_else(|| Fail::new("not_found", format!("There is no deployment profile {pname}.")))?;
+        let Saved { profile: p, .. } = profiles(n)
+            .await?
+            .into_iter()
+            .find(|p| p.name.eq_ignore_ascii_case(pname))
+            .ok_or_else(|| Fail::new("not_found", format!("There is no deployment profile {pname}.")))?;
         (script, product_key) = (p.script.clone(), p.product_key.clone());
         a = json!(p).as_object().cloned().unwrap_or_default();
     }
@@ -231,7 +238,9 @@ pub async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, asked: &Map<String, Value>) -
     let (raw, nas, disk) = (text(a, "image"), text(a, "nas"), text(a, "path"));
     let mut system = match text(a, "os") {
         "" => None,
-        s => Some(images::system(s).ok_or_else(|| Fail::new("not_found", format!("The hub cannot install {s}. Ask for the library list to see what it can.")))?),
+        s => {
+            Some(images::system(s).ok_or_else(|| Fail::new("not_found", format!("The hub cannot install {s}. Ask for the library list to see what it can.")))?)
+        }
     };
     let image = if !disk.is_empty() {
         let p = allowed(ctx, disk)?;
@@ -259,7 +268,8 @@ pub async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, asked: &Map<String, Value>) -
                 Image::Library(e.id)
             }
             None => {
-                let s = images::system(raw).ok_or_else(|| Fail::new("not_found", format!("There is no image or system \"{raw}\". Ask for the library list first.")))?;
+                let s = images::system(raw)
+                    .ok_or_else(|| Fail::new("not_found", format!("There is no image or system \"{raw}\". Ask for the library list first.")))?;
                 system = Some(s);
                 Image::Library(s.id.into())
             }
@@ -282,7 +292,10 @@ pub async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, asked: &Map<String, Value>) -
     };
     let mut warnings = vec![];
     if near {
-        warnings.push(format!("This version of ESXi does not know {}. It runs as {guest}, which VMware does not promise to support.", system.map_or("", |s| s.name)));
+        warnings.push(format!(
+            "This version of ESXi does not know {}. It runs as {guest}, which VMware does not promise to support.",
+            system.map_or("", |s| s.name)
+        ));
     }
     if family == Some(Family::Windows) {
         warnings.push("Installing Windows needs a licence of your own. Without a key in the profile it starts as an evaluation or asks for one later.".into());
@@ -316,7 +329,9 @@ pub async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, asked: &Map<String, Value>) -
     };
     let efi = match (text(a, "firmware"), family) {
         ("bios", Some(Family::Debian)) => return Err(Fail::new("unsupported", "Debian is only installed with EFI firmware from here.")),
-        ("efi", Some(Family::Windows)) => return Err(Fail::new("unsupported", "With EFI firmware Windows waits for a key press before it installs. Use BIOS.")),
+        ("efi", Some(Family::Windows)) => {
+            return Err(Fail::new("unsupported", "With EFI firmware Windows waits for a key press before it installs. Use BIOS."));
+        }
         (_, Some(Family::Debian)) | ("efi", _) => true,
         _ => false,
     };
@@ -371,14 +386,20 @@ fn hostname(name: &str, windows: bool) -> String {
 pub(crate) async fn credential(n: &Native, asked: &str, machine: &str) -> Result<(String, String, String), Fail> {
     if !asked.is_empty() {
         let row: Option<(String, String, Vec<u8>)> =
-            sqlx::query_as("SELECT id,name,secret FROM native_credentials WHERE name=? COLLATE NOCASE AND kind='password' AND shared=1").bind(asked).fetch_optional(&n.db).await.map_err(Fail::internal)?;
-        let (id, name, sealed) = row.ok_or_else(|| Fail::new("not_found", format!("There is no stored password \"{asked}\" that may be used for other machines.")))?;
+            sqlx::query_as("SELECT id,name,secret FROM native_credentials WHERE name=? COLLATE NOCASE AND kind='password' AND shared=1")
+                .bind(asked)
+                .fetch_optional(&n.db)
+                .await
+                .map_err(Fail::internal)?;
+        let (id, name, sealed) =
+            row.ok_or_else(|| Fail::new("not_found", format!("There is no stored password \"{asked}\" that may be used for other machines.")))?;
         let s = Secret::open(&n.key, &id, &sealed).map_err(Fail::internal)?;
         return Ok((id, name, s.password.unwrap_or_default()));
     }
     // Letters that nobody mixes up, because people may have to type it into a console.
     let r: [u8; 20] = crypto::random_bytes();
-    let password: String = r.iter().map(|b| b"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789-_+=%.,@"[(b & 63) as usize] as char).chain("a7-K".chars()).collect();
+    let password: String =
+        r.iter().map(|b| b"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789-_+=%.,@"[(b & 63) as usize] as char).chain("a7-K".chars()).collect();
     let (id, name) = (crypto::new_id(), format!("{machine} (made by the hub)"));
     let s = Secret { password: Some(password.clone()), ..Default::default() };
     sqlx::query("INSERT INTO native_credentials(id,name,kind,secret,shared,created_at,updated_at) VALUES(?,?,'password',?,1,?,?)")
@@ -433,10 +454,14 @@ async fn prepare(p: &Progress, ctx: &Ctx<'_>, c: &Arc<Client>, s: &mut Spec, fol
             let e = import(p, &format!("{}:{path}", seat.h.target.load().name), &name, synology::files::open(&seat.ctx(), &sc, path).await?).await?;
             if s.system.is_none() {
                 s.system = e.system.as_deref().and_then(images::system);
-                let sys = s.system.ok_or_else(|| Fail::invalid("The hub cannot tell which system is in this image. Say it with os, such as windows-server-2022."))?;
+                let sys =
+                    s.system.ok_or_else(|| Fail::invalid("The hub cannot tell which system is in this image. Say it with os, such as windows-server-2022."))?;
                 s.run.setup.check(Some(sys.family))?;
                 s.run.windows = sys.family == Family::Windows;
-                s.guest = sys.guest(&guests(c).await.unwrap_or_default()).ok_or_else(|| Fail::new("unsupported", format!("This version of ESXi does not support {}.", sys.name)))?.0;
+                s.guest = sys
+                    .guest(&guests(c).await.unwrap_or_default())
+                    .ok_or_else(|| Fail::new("unsupported", format!("This version of ESXi does not support {}.", sys.name)))?
+                    .0;
                 s.efi = s.efi || sys.family == Family::Debian;
             }
             Some(e)
@@ -464,7 +489,11 @@ async fn prepare(p: &Progress, ctx: &Ctx<'_>, c: &Arc<Client>, s: &mut Spec, fol
             let own = preseed.is_some();
             let patches = tokio::task::spawn_blocking(move || images::start_alone(&file, family, preseed.as_deref())).await.map_err(Fail::internal)??;
             // Images without secrets in them stay on the datastore for the next time.
-            let to = if own { folder.join("install.iso") } else { DsPath { store: folder.store.clone(), path: format!("hkmcp-hub/images/{}{}.iso", e.id, if patches.is_empty() { "" } else { "-auto" }) } };
+            let to = if own {
+                folder.join("install.iso")
+            } else {
+                DsPath { store: folder.store.clone(), path: format!("hkmcp-hub/images/{}{}.iso", e.id, if patches.is_empty() { "" } else { "-auto" }) }
+            };
             if own || !there(c, &to, e.size, ctx.ct).await? {
                 p.step("Copying the image to the host", 30).await?;
                 disks::make_folder(c, &to.parent()).await?;
@@ -587,7 +616,10 @@ async fn finish(p: Progress, ctx: &Ctx<'_>, mut r: Running) -> Result<Value, Fai
             }
             let mins = (now_ms() - r.since) / 60_000;
             if mins > 180 {
-                return Err(Fail::new("timeout", "The installation did not end within three hours. Look at the machine's console in the host's own interface. The machine was kept."));
+                return Err(Fail::new(
+                    "timeout",
+                    "The installation did not end within three hours. Look at the machine's console in the host's own interface. The machine was kept.",
+                ));
             }
             p.percent(72 + mins.min(15));
             tokio::select! {
@@ -673,11 +705,15 @@ async fn finish(p: Progress, ctx: &Ctx<'_>, mut r: Running) -> Result<Value, Fai
 /// The new machine as a device of the hub, closed to AI apps.
 async fn register(n: &Arc<Native>, r: &Running, ip: &str) -> Result<Value, Fail> {
     let m = if r.windows { Manager::Windows } else { Manager::Ssh };
-    let used: Vec<(String, String)> = sqlx::query_as("SELECT name,host FROM native_targets WHERE manager=?").bind(m.as_str()).fetch_all(&n.db).await.map_err(Fail::internal)?;
+    let used: Vec<(String, String)> =
+        sqlx::query_as("SELECT name,host FROM native_targets WHERE manager=?").bind(m.as_str()).fetch_all(&n.db).await.map_err(Fail::internal)?;
     if let Some(u) = used.iter().find(|u| u.1 == ip) {
         return Ok(json!({"name": u.0, "note": format!("The hub has a device with the address {ip} already: {}. It was left as it is.", u.0)}));
     }
-    let name = (1..).map(|i| if i == 1 { r.name.clone() } else { format!("{} {i}", r.name) }).find(|x| !used.iter().any(|u| u.0.eq_ignore_ascii_case(x))).unwrap_or_default();
+    let name = (1..)
+        .map(|i| if i == 1 { r.name.clone() } else { format!("{} {i}", r.name) })
+        .find(|x| !used.iter().any(|u| u.0.eq_ignore_ascii_case(x)))
+        .unwrap_or_default();
     let now = now_ms();
     sqlx::query("INSERT INTO native_targets(id,manager,name,description,connection,host,port,username,auth,credential_id,enabled,created_at,updated_at,mcp_enabled) VALUES(?,?,?,?,'ssh',?,22,?,'password',?,1,?,?,0)")
         .bind(crypto::new_id())
@@ -693,7 +729,9 @@ async fn register(n: &Arc<Native>, r: &Running, ip: &str) -> Result<Value, Fail>
         .await
         .map_err(Fail::internal)?;
     n.reload().await.map_err(Fail::internal)?;
-    Ok(json!({"name": name, "note": format!("{name} was added to the {} Manager. An administrator has to confirm its host key, and to allow AI access if that is wanted.", if r.windows { "Windows" } else { "SSH" })}))
+    Ok(
+        json!({"name": name, "note": format!("{name} was added to the {} Manager. An administrator has to confirm its host key, and to allow AI access if that is wanted.", if r.windows { "Windows" } else { "SSH" })}),
+    )
 }
 
 /// Copies an image of the library to a datastore.
@@ -707,7 +745,12 @@ async fn upload_iso(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>) -> R
         return Err(Fail::new("exists", format!("{to} exists already.")));
     }
     pick_store(c, &to.store, (e.size >> 30) as i64 + 1).await?;
-    let plan = Plan { kind: "esxi_upload", title: format!("Copy {} to {to}", e.name), hosts: std::slice::from_ref(ctx.h), input: json!({"image": e.id, "path": to.to_string()}) };
+    let plan = Plan {
+        kind: "esxi_upload",
+        title: format!("Copy {} to {to}", e.name),
+        hosts: std::slice::from_ref(ctx.h),
+        input: json!({"image": e.id, "path": to.to_string()}),
+    };
     let c = c.clone();
     ctx.n
         .begin(ctx.caller, plan, move |p| async move {

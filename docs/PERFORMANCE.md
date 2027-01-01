@@ -32,6 +32,44 @@ Measure it yourself:
 cargo test --release --features test-tools --test bench -- --ignored --nocapture
 ```
 
+## Devices, ESXi and Synology
+
+Measured on 2027-01-01 with a release build of 0.15.0 on a Linux virtual machine with 4 cores. The devices were a simulator of ESXi and a stand-in for a NAS on the
+same machine, so these numbers show what the hub adds. **A real host or NAS, and your network, take longer.**
+
+**What the list of tools costs an AI app.** With all services on and every permission, in characters of JSON. Four characters are very roughly one token.
+
+| Service | Compact | Full | Compact saves |
+|---|---|---|---|
+| SSH | 9 tools, 11,765 | 41 tools, 21,243 | 45 % |
+| Windows | 11 tools, 15,624 | 57 tools, 29,982 | 48 % |
+| Computer Use | 7 tools, 6,276 | 17 tools, 11,096 | 43 % |
+| VMware ESXi | 12 tools, 22,341 | 65 tools, 43,568 | 49 % |
+| Synology NAS | 14 tools, 26,553 | 118 tools, 63,763 | 58 % |
+| Infrastructure | 2 tools, 6,423 | 8 tools, 7,463 | 14 % |
+| **All** | **55 tools, 88,977** | **306 tools, 177,110** | **50 %** |
+
+Less is shown when a device allows less. Custom Mode can go lower still.
+
+**Requests through MCP**, 50 each
+
+| | Median | 95% |
+|---|---|---|
+| ESXi: host, machines, datastores | 2 to 3 ms | 4 to 5 ms |
+| ESXi: load of the host | 4.2 ms | 5.1 ms |
+| Synology: load, disks, containers, a folder | 1 to 2 ms | 2 to 3 ms |
+| First request, with sign-in | 15 ms ESXi, 66 ms Synology | |
+
+**The hub itself**
+
+| | |
+|---|---|
+| Memory when idle, all these services off | 47 MB (0.14.0: 52 MB) |
+| Memory after these measurements, one host and one NAS connected | 69 MB |
+| Memory while a 4 GB image goes into the library, and from there to the host | 77 MB, 11 MB more than before |
+| Time for each of the two | 6 to 7 s, on one machine without a network |
+| Processor with both connected and nobody looking | 0.45 % of one core |
+
 ## SSH Manager and Windows Manager
 
 Measured on 2026-12-29 with a release build. Hub and server ran on the same machine, so add the delay of your network to each number (a wired

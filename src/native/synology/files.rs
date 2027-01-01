@@ -1,6 +1,9 @@
 //! Files through File Station. Paths start with the shared folder: `/video/film.mkv`.
 use super::{
-    super::{Ctx, Fail, text, texts, transfer::{self, Source}},
+    super::{
+        Ctx, Fail, text, texts,
+        transfer::{self, Source},
+    },
     Client, list, num, pick,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -39,9 +42,7 @@ pub(super) fn within(root: &str, p: &str) -> bool {
 }
 /// `/volume1/docker/app` as `/docker/app`. Nothing for what is in no shared folder.
 pub(super) fn of_real(p: &str) -> Option<String> {
-    let mut parts = p.trim_start_matches('/').splitn(2, '/');
-    let volume = parts.next()?;
-    let rest = parts.next()?;
+    let (volume, rest) = p.trim_start_matches('/').split_once('/')?;
     let number = volume.strip_prefix("volumeUSB").or_else(|| volume.strip_prefix("volumeSATA")).or_else(|| volume.strip_prefix("volume"))?;
     (!number.is_empty() && number.as_bytes()[0].is_ascii_digit() && !rest.starts_with('@')).then(|| format!("/{rest}"))
 }
@@ -138,7 +139,9 @@ async fn work_state(c: &Client, w: &Work, id: &str) -> Result<Value, Fail> {
         return Err(super::fault(w.api, "status", &json!({"code": code})));
     }
     let percent = v["progress"].as_f64().filter(|p| (0.0..=1.0).contains(p)).map(|p| (p * 100.0).round());
-    Ok(json!({"task_id": format!("{}:{id}", w.short), "finished": v["finished"] == true, "percent": percent, "done": num(&v["processed_size"]).or_else(|| num(&v["processed_num"])), "total": num(&v["total"]), "path": v["processing_path"].as_str().or(v["path"].as_str())}))
+    Ok(
+        json!({"task_id": format!("{}:{id}", w.short), "finished": v["finished"] == true, "percent": percent, "done": num(&v["processed_size"]).or_else(|| num(&v["processed_num"])), "total": num(&v["total"]), "path": v["processing_path"].as_str().or(v["path"].as_str())}),
+    )
 }
 async fn work(ctx: &Ctx<'_>, c: &Client, short: &'static str, params: &[(&str, Value)]) -> Result<Value, Fail> {
     let w = WORK.iter().find(|w| w.short == short).expect("in the table");
@@ -200,14 +203,18 @@ pub async fn store(ctx: &Ctx<'_>, c: &Client, path: &str, overwrite: bool, data:
     let sid = form.iter().find(|f| f.0 == "_sid").map(|f| f.1.clone()).unwrap_or_default();
     let version = form.iter().find(|f| f.0 == "version").map(|f| f.1.clone()).unwrap_or_default();
     // The file has to be the last part.
-    let part = reqwest::multipart::Part::stream_with_length(reqwest::Body::wrap_stream(data.stream), size).file_name(name.to_string()).mime_str("application/octet-stream").map_err(Fail::internal)?;
+    let part = reqwest::multipart::Part::stream_with_length(reqwest::Body::wrap_stream(data.stream), size)
+        .file_name(name.to_string())
+        .mime_str("application/octet-stream")
+        .map_err(Fail::internal)?;
     let body = reqwest::multipart::Form::new()
         .percent_encode_noop()
         .text("path", dir.to_string())
         .text("create_parents", "false")
         .text("overwrite", if overwrite { "true" } else { "false" })
         .part("file", part);
-    let send = c.request(&path).query(&[("api", "SYNO.FileStation.Upload"), ("version", &version), ("method", "upload"), ("_sid", &sid)]).multipart(body).send();
+    let send =
+        c.request(&path).query(&[("api", "SYNO.FileStation.Upload"), ("version", &version), ("method", "upload"), ("_sid", &sid)]).multipart(body).send();
     let r = tokio::select! {
         r = send => r.map_err(|e| c.http.fail(e))?,
         () = ctx.ct.cancelled() => return Err(Fail::new("cancelled", "The transfer was cancelled.")),
@@ -237,12 +244,18 @@ pub async fn make_folder(ctx: &Ctx<'_>, c: &Client, path: &str) -> Result<Value,
     if one(c, &p).await?.is_some() {
         return Err(Fail::new("exists", format!("{p} exists already.")));
     }
-    c.call("SYNO.FileStation.CreateFolder", "create", 2, &[("folder_path", json!([dir])), ("name", json!([file_name(name)?])), ("force_parent", json!(false))]).await?;
+    c.call("SYNO.FileStation.CreateFolder", "create", 2, &[("folder_path", json!([dir])), ("name", json!([file_name(name)?])), ("force_parent", json!(false))])
+        .await?;
     Ok(json!({"path": p, "created": true}))
 }
 /// Names and sizes of the files in a folder.
 pub async fn sizes(ctx: &Ctx<'_>, c: &Client, path: &str) -> Result<HashMap<String, u64>, Fail> {
-    Ok(all(ctx, c, path).await?.iter().filter(|f| f["isdir"] != true).filter_map(|f| Some((f["name"].as_str()?.to_string(), num(&f["additional"]["size"])? as u64))).collect())
+    Ok(all(ctx, c, path)
+        .await?
+        .iter()
+        .filter(|f| f["isdir"] != true)
+        .filter_map(|f| Some((f["name"].as_str()?.to_string(), num(&f["additional"]["size"])? as u64)))
+        .collect())
 }
 /// Names of the folders in a folder.
 pub async fn folders(ctx: &Ctx<'_>, c: &Client, path: &str) -> Result<Vec<String>, Fail> {
@@ -252,7 +265,9 @@ async fn all(ctx: &Ctx<'_>, c: &Client, path: &str) -> Result<Vec<Value>, Fail> 
     let p = allowed(ctx, c, path).await?;
     let mut out = vec![];
     loop {
-        let v = c.call(LIST_API, "list", 2, &[("folder_path", json!(p)), ("offset", json!(out.len())), ("limit", json!(1000)), ("additional", json!(["size"]))]).await?;
+        let v = c
+            .call(LIST_API, "list", 2, &[("folder_path", json!(p)), ("offset", json!(out.len())), ("limit", json!(1000)), ("additional", json!(["size"]))])
+            .await?;
         let l = list(&v, "files");
         out.extend(l.iter().cloned());
         if l.is_empty() || out.len() as i64 >= num(&v["total"]).unwrap_or(0) {
@@ -266,7 +281,13 @@ async fn listing(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Va
     let (offset, limit) = (n("offset", 0), n("limit", 100));
     let p = parse(text(a, "path"))?;
     let sort = if text(a, "sort").is_empty() { "name" } else { text(a, "sort") };
-    let mut q = vec![("offset", json!(offset)), ("limit", json!(limit)), ("additional", json!(MORE)), ("sort_by", json!(sort)), ("sort_direction", json!(if sort == "name" { "asc" } else { "desc" }))];
+    let mut q = vec![
+        ("offset", json!(offset)),
+        ("limit", json!(limit)),
+        ("additional", json!(MORE)),
+        ("sort_by", json!(sort)),
+        ("sort_direction", json!(if sort == "name" { "asc" } else { "desc" })),
+    ];
     if p == "/" {
         let limit_to = roots(ctx);
         q.retain(|x| x.0 != "sort_by");
@@ -310,7 +331,14 @@ async fn search(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Val
         loop {
             tokio::time::sleep(Duration::from_millis(pause)).await;
             pause = (pause * 3 / 2).min(1000);
-            let v = c.call(API, "list", 2, &[("taskid", json!(id)), ("offset", json!(n("offset", 0))), ("limit", json!(n("limit", 100))), ("additional", json!(MORE))]).await?;
+            let v = c
+                .call(
+                    API,
+                    "list",
+                    2,
+                    &[("taskid", json!(id)), ("offset", json!(n("offset", 0))), ("limit", json!(n("limit", 100))), ("additional", json!(MORE))],
+                )
+                .await?;
             if v["finished"] == true || tokio::time::Instant::now() > until {
                 return Ok(v);
             }
@@ -377,7 +405,13 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
         "read_file" | "download_file" => {
             let s = open(ctx, c, text(a, "path")).await?;
             if s.size > cap as u64 {
-                return Err(Fail::new("too_large", format!("The file has {} KB, more than an answer may hold. Copy it to another device with infrastructure_transfer_file instead.", s.size >> 10)));
+                return Err(Fail::new(
+                    "too_large",
+                    format!(
+                        "The file has {} KB, more than an answer may hold. Copy it to another device with infrastructure_transfer_file instead.",
+                        s.size >> 10
+                    ),
+                ));
             }
             let data = s.collect(cap).await?;
             if op == "download_file" {
@@ -402,7 +436,19 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
             if !over && one(c, &end).await?.is_some() {
                 return Err(Fail::new("exists", format!("{end} exists already.")));
             }
-            let mut v = work(ctx, c, "copy", &[("path", json!([p])), ("dest_folder_path", json!(to)), ("overwrite", if over { json!(true) } else { Value::Null }), ("remove_src", json!(op == "move_file")), ("accurate_progress", json!(true))]).await?;
+            let mut v = work(
+                ctx,
+                c,
+                "copy",
+                &[
+                    ("path", json!([p])),
+                    ("dest_folder_path", json!(to)),
+                    ("overwrite", if over { json!(true) } else { Value::Null }),
+                    ("remove_src", json!(op == "move_file")),
+                    ("accurate_progress", json!(true)),
+                ],
+            )
+            .await?;
             if v["finished"] == true && one(c, &end).await?.is_none() {
                 return Err(Fail::new("synology", format!("The NAS answered, but {end} is not there.")));
             }
@@ -457,7 +503,13 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
             if !over && one(c, &to).await?.is_some() {
                 return Err(Fail::new("exists", format!("{to} exists already.")));
             }
-            let mut v = work(ctx, c, "compress", &[("path", json!(from)), ("dest_file_path", json!(to)), ("level", json!("moderate")), ("mode", json!("add")), ("format", json!(format))]).await?;
+            let mut v = work(
+                ctx,
+                c,
+                "compress",
+                &[("path", json!(from)), ("dest_file_path", json!(to)), ("level", json!("moderate")), ("mode", json!("add")), ("format", json!(format))],
+            )
+            .await?;
             v["path"] = json!(to);
             v
         }
@@ -465,7 +517,19 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
             let (p, to) = target(ctx, c, a).await?;
             must_be_folder(ctx, c, &to).await?;
             // Without `overwrite` File Station skips what exists. Its names cannot lead out of the folder.
-            let mut v = work(ctx, c, "extract", &[("file_path", json!(p)), ("dest_folder_path", json!(to)), ("overwrite", json!(over)), ("keep_dir", json!(true)), ("create_subfolder", json!(false))]).await?;
+            let mut v = work(
+                ctx,
+                c,
+                "extract",
+                &[
+                    ("file_path", json!(p)),
+                    ("dest_folder_path", json!(to)),
+                    ("overwrite", json!(over)),
+                    ("keep_dir", json!(true)),
+                    ("create_subfolder", json!(false)),
+                ],
+            )
+            .await?;
             v["path"] = json!(to);
             v
         }
@@ -525,8 +589,25 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
 pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Value>) -> Option<Result<Value, Fail>> {
     let mine = matches!(
         op,
-        "list_files" | "search_files" | "file_info" | "read_file" | "download_file" | "write_file" | "upload_file" | "create_folder" | "copy_file" | "move_file" | "rename_file" | "delete_file" | "compress" | "extract"
-            | "transfer_status" | "create_share_link" | "list_share_links" | "revoke_share_link" | "folder_size"
+        "list_files"
+            | "search_files"
+            | "file_info"
+            | "read_file"
+            | "download_file"
+            | "write_file"
+            | "upload_file"
+            | "create_folder"
+            | "copy_file"
+            | "move_file"
+            | "rename_file"
+            | "delete_file"
+            | "compress"
+            | "extract"
+            | "transfer_status"
+            | "create_share_link"
+            | "list_share_links"
+            | "revoke_share_link"
+            | "folder_size"
     );
     if !mine {
         return None;
@@ -546,7 +627,13 @@ mod tests {
         for bad in ["docker", "/a/../b", "/..", "/a/./b", "/a\\b", "/a\nb", "volume1/x"] {
             assert!(parse(bad).is_err(), "{bad}");
         }
-        assert!(within("/docker", "/docker/a") && within("/docker", "/docker") && !within("/docker", "/docker2") && !within("/docker/a", "/docker") && within("/", "/x"));
+        assert!(
+            within("/docker", "/docker/a")
+                && within("/docker", "/docker")
+                && !within("/docker", "/docker2")
+                && !within("/docker/a", "/docker")
+                && within("/", "/x")
+        );
         assert_eq!((split("/a/b"), split("/a")), (("/a", "b"), ("/", "a")));
         assert_eq!(of_real("/volume1/docker/app").as_deref(), Some("/docker/app"));
         for no in ["/etc/passwd", "/volume1", "/volume1/@docker/x", "/volume/x", "/var/run/docker.sock"] {

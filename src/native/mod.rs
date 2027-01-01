@@ -529,7 +529,13 @@ impl Native {
     }
 
     /// A call that is a part of another one.
-    fn call_within<'a>(self: &'a Arc<Self>, caller: &'a Caller, op: &'static Op, args: JsonObject, ct: &'a CancellationToken) -> BoxFuture<'a, Result<Value, Fail>> {
+    fn call_within<'a>(
+        self: &'a Arc<Self>,
+        caller: &'a Caller,
+        op: &'static Op,
+        args: JsonObject,
+        ct: &'a CancellationToken,
+    ) -> BoxFuture<'a, Result<Value, Fail>> {
         Box::pin(self.call(caller, op, args, ct))
     }
 
@@ -725,7 +731,15 @@ impl Native {
     }
 
     /// Several commands on one server, one after another. Stops at the first that could not run.
-    fn commands<'a>(self: &'a Arc<Self>, caller: &'a Caller, h: &'a Arc<Host>, reach: Reach, m: Manager, args: &'a JsonObject, ct: &'a CancellationToken) -> BoxFuture<'a, Value> {
+    fn commands<'a>(
+        self: &'a Arc<Self>,
+        caller: &'a Caller,
+        h: &'a Arc<Host>,
+        reach: Reach,
+        m: Manager,
+        args: &'a JsonObject,
+        ct: &'a CancellationToken,
+    ) -> BoxFuture<'a, Value> {
         Box::pin(self.commands_inner(caller, h, reach, m, args, ct))
     }
     async fn commands_inner(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, reach: Reach, m: Manager, args: &JsonObject, ct: &CancellationToken) -> Value {

@@ -14,8 +14,10 @@ use serde_json::{Map, Value, json};
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
-pub const GROUPS: &[(&str, &str)] =
-    &[("infrastructure_status", "All servers, hosts and NAS devices at once: load, problems, backups and background work."), ("infrastructure_work", "Work between devices: copy files, build servers, back up servers. Runs in the background.")];
+pub const GROUPS: &[(&str, &str)] = &[
+    ("infrastructure_status", "All servers, hosts and NAS devices at once: load, problems, backups and background work."),
+    ("infrastructure_work", "Work between devices: copy files, build servers, back up servers. Runs in the background."),
+];
 
 const KINDS: &[&str] = &["ssh", "windows", "esxi", "synology"];
 const SERVICE: Param = opt("service", Ty::One(KINDS), "Only devices of this service");
@@ -71,7 +73,10 @@ impl Native {
         match fit.len() {
             0 => Err(Fail::new("not_found", format!("There is no device \"{asked}\", or it is turned off. Ask for the overview first."))),
             1 => Ok(fit.remove(0)),
-            _ => Err(Fail::invalid(format!("Several devices are called {asked}. Use the id: {}.", fit.iter().map(|d| format!("{} ({})", d.id, d.manager.as_str())).collect::<Vec<_>>().join(", ")))),
+            _ => Err(Fail::invalid(format!(
+                "Several devices are called {asked}. Use the id: {}.",
+                fit.iter().map(|d| format!("{} ({})", d.id, d.manager.as_str())).collect::<Vec<_>>().join(", ")
+            ))),
         }
     }
     fn chosen(&self, caller: &Caller, a: &Map<String, Value>) -> Result<Vec<Device>, Fail> {
@@ -81,7 +86,9 @@ impl Native {
             self.device(caller, n)?;
         }
         let service = text(a, "service");
-        all.retain(|d| (service.is_empty() || d.manager.as_str() == service) && (names.is_empty() || names.iter().any(|n| d.id == *n || d.name.eq_ignore_ascii_case(n))));
+        all.retain(|d| {
+            (service.is_empty() || d.manager.as_str() == service) && (names.is_empty() || names.iter().any(|n| d.id == *n || d.name.eq_ignore_ascii_case(n)))
+        });
         Ok(all)
     }
     /// One reading operation on a device, by the device's own rules.
@@ -117,7 +124,14 @@ async fn overview(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct: 
                 v["state"] = json!("online");
                 v["cpu_percent"] = s["cpu"]["percent"].clone();
                 v["memory"] = json!({"total": s["memory"]["total"], "percent": s["memory"]["percent"]});
-                v["storage"] = json!(s["disks"].as_array().into_iter().flatten().map(|x| json!({"name": x["mount"], "total": x["total"], "free": x["available"], "percent": x["percent"]})).collect::<Vec<_>>());
+                v["storage"] = json!(
+                    s["disks"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|x| json!({"name": x["mount"], "total": x["total"], "free": x["available"], "percent": x["percent"]}))
+                        .collect::<Vec<_>>()
+                );
                 v["uptime_seconds"] = s["uptime"]["seconds"].clone();
                 if let Some(m) = s["machines"].as_object() {
                     v["machines"] = json!({"total": m.get("total"), "on": m.get("on")});
@@ -134,7 +148,9 @@ async fn overview(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct: 
     .collect()
     .await;
     let sum = |k: &str| rows.iter().flat_map(|r| r["storage"].as_array().into_iter().flatten()).filter_map(|s| s[k].as_i64()).sum::<i64>();
-    Ok(json!({"total": rows.len(), "online": rows.iter().filter(|r| r["state"] == "online").count(), "storage": {"total": sum("total"), "free": sum("free")}, "devices": rows}))
+    Ok(
+        json!({"total": rows.len(), "online": rows.iter().filter(|r| r["state"] == "online").count(), "storage": {"total": sum("total"), "free": sum("free")}, "devices": rows}),
+    )
 }
 
 /// What is wrong in the load of a device, in words.
@@ -199,18 +215,38 @@ async fn check_up(n: &Arc<Native>, caller: &Caller, d: Device, ct: &Cancellation
         }),
         Manager::Synology => {
             let (b, c) = tokio::join!(n.look(caller, "synology_list_backup_tasks", d, ct), n.look(caller, "synology_certificate_expiry", d, ct));
-            more("Backups", b, &|s, bad| bad.extend(s["tasks"].as_array().into_iter().flatten().filter(|t| failed_backup(t)).map(|t| (true, format!("The backup {} failed the last time", t["name"].as_str().unwrap_or("?"))))));
+            more("Backups", b, &|s, bad| {
+                bad.extend(
+                    s["tasks"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|t| failed_backup(t))
+                        .map(|t| (true, format!("The backup {} failed the last time", t["name"].as_str().unwrap_or("?")))),
+                )
+            });
             more("Certificates", c, &|s, bad| {
                 for x in s["certificates"].as_array().into_iter().flatten() {
                     let days = x["days_left"].as_i64().unwrap_or(0);
                     let name = x["name"].as_str().or(x["common_name"].as_str()).unwrap_or("?");
-                    bad.push((days < 7, if days < 0 { format!("The certificate {name} has run out") } else { format!("The certificate {name} runs out in {days} days") }));
+                    bad.push((
+                        days < 7,
+                        if days < 0 { format!("The certificate {name} has run out") } else { format!("The certificate {name} runs out in {days} days") },
+                    ));
                 }
             });
         }
         _ => {}
     }
-    v["status"] = json!(if bad.iter().any(|b| b.0) { "critical" } else if !bad.is_empty() { "warning" } else if unknown.is_empty() { "ok" } else { "partly checked" });
+    v["status"] = json!(if bad.iter().any(|b| b.0) {
+        "critical"
+    } else if !bad.is_empty() {
+        "warning"
+    } else if unknown.is_empty() {
+        "ok"
+    } else {
+        "partly checked"
+    });
     v["problems"] = json!(bad.into_iter().map(|b| b.1).collect::<Vec<_>>());
     if !unknown.is_empty() {
         v["not_checked"] = json!(unknown);
@@ -242,7 +278,14 @@ async fn backups(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct: &
     let mut made = vec![];
     for kind in ["esxi_backup", "infra_backup"] {
         let v = n.show_tasks(caller, kind, "", "").await?;
-        made.extend(v["jobs"].as_array().into_iter().flatten().filter(|j| a.get("devices").is_none() || all.iter().any(|d| j["devices"].as_array().is_some_and(|l| l.iter().any(|x| *x == json!(d.name))))).cloned());
+        made.extend(
+            v["jobs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|j| a.get("devices").is_none() || all.iter().any(|d| j["devices"].as_array().is_some_and(|l| l.iter().any(|x| *x == json!(d.name)))))
+                .cloned(),
+        );
     }
     made.sort_by_key(|j| -j["started_at"].as_i64().unwrap_or(0));
     made.truncate(20);
@@ -269,7 +312,8 @@ pub async fn open(ctx: &Ctx<'_>, path: &str) -> Result<Source, Fail> {
 async fn room(ctx: &Ctx<'_>, path: &str) -> Option<i64> {
     match ctx.h.target.load().manager {
         Manager::Ssh => {
-            const FREE: &str = "d=$(dirname -- \"$P\")\nwhile [ ! -e \"$d\" ] && [ \"$d\" != / ]; do d=$(dirname -- \"$d\"); done\ndf -Pk -- \"$d\" | awk 'NR==2{print $4}'";
+            const FREE: &str =
+                "d=$(dirname -- \"$P\")\nwhile [ ! -e \"$d\" ] && [ \"$d\" != / ]; do d=$(dirname -- \"$d\"); done\ndf -Pk -- \"$d\" | awk 'NR==2{print $4}'";
             let o = ctx.n.sh(ctx.h, FREE, &[("P", path)], Duration::from_secs(20), ctx.ct).await.ok()?;
             String::from_utf8_lossy(&o.stdout).trim().parse::<i64>().ok().map(|k| k * 1024)
         }
@@ -287,7 +331,10 @@ pub async fn store(ctx: &Ctx<'_>, path: &str, overwrite: bool, data: Source) -> 
     if let Some(free) = room(ctx, path).await
         && data.size as i64 > free
     {
-        return Err(Fail::new("no_space", format!("{} has only {} MB free there, and the file has {} MB.", ctx.h.target.load().name, free >> 20, data.size >> 20)));
+        return Err(Fail::new(
+            "no_space",
+            format!("{} has only {} MB free there, and the file has {} MB.", ctx.h.target.load().name, free >> 20, data.size >> 20),
+        ));
     }
     match ctx.h.target.load().manager {
         Manager::Esxi => esxi::write_file(ctx, &*esxi::client(ctx).await?, path, overwrite, data).await,
@@ -366,7 +413,12 @@ async fn transfer(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct: 
     let dst = n.seat_for(caller, &write_op(to.manager), &to.id, json!({"path": tp, "overwrite": overwrite}), ct).await?;
     // Mistakes in the path show at once and not in the background.
     drop(open(&src.ctx(), &fp).await?);
-    let plan = Plan { kind: "infra_transfer", title: format!("Copy {name} from {} to {}", from.name, to.name), hosts: &[src.h.clone(), dst.h.clone()], input: json!({"from_path": fp, "to_path": tp}) };
+    let plan = Plan {
+        kind: "infra_transfer",
+        title: format!("Copy {name} from {} to {}", from.name, to.name),
+        hosts: &[src.h.clone(), dst.h.clone()],
+        input: json!({"from_path": fp, "to_path": tp}),
+    };
     n.begin(caller, plan, move |p| async move {
         let (src, dst) = (src.with(&p.task.ct), dst.with(&p.task.ct));
         p.step("Copying", 1).await?;
@@ -426,7 +478,9 @@ fn compose_files(out: &str) -> BTreeSet<String> {
 async fn backup_server(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct: &CancellationToken) -> Result<Value, Fail> {
     let (d, nas) = (n.device(caller, text(a, "server"))?, n.device(caller, text(a, "nas"))?);
     if d.manager != Manager::Ssh {
-        return Err(Fail::invalid("Only servers of the SSH Manager can be packed. Machines of ESXi have their own backup, and single files of Windows can be copied with transfer_file."));
+        return Err(Fail::invalid(
+            "Only servers of the SSH Manager can be packed. Machines of ESXi have their own backup, and single files of Windows can be copied with transfer_file.",
+        ));
     }
     if nas.manager != Manager::Synology {
         return Err(Fail::invalid(format!("{} is not a Synology NAS", nas.name)));
@@ -459,7 +513,14 @@ async fn backup_server(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>,
         }
     }
     if list.is_empty() {
-        return Err(Fail::new("not_found", if left_out.is_empty() { "There are no Compose projects on this server.".into() } else { format!("None of the Compose files may be read. {}", left_out.join(" ")) }));
+        return Err(Fail::new(
+            "not_found",
+            if left_out.is_empty() {
+                "There are no Compose projects on this server.".into()
+            } else {
+                format!("None of the Compose files may be read. {}", left_out.join(" "))
+            },
+        ));
     }
     if list.iter().any(|p| p.contains('\n') || p == "/") {
         return Err(Fail::invalid("Name the folders to keep, not the whole server"));
@@ -469,7 +530,12 @@ async fn backup_server(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>,
     let target = format!("{folder}/{safe}-{}.tar.gz", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
     let dst = n.seat(caller, &write_op(Manager::Synology), &nas.id, &target, ct).await?;
     synology::files::must_be_folder(&dst.ctx(), &*synology::client(&dst.ctx()).await?, &folder).await?;
-    let plan = Plan { kind: "infra_backup", title: format!("Back up {} to {}", d.name, nas.name), hosts: &[src.h.clone(), dst.h.clone()], input: json!({"paths": list, "file": target}) };
+    let plan = Plan {
+        kind: "infra_backup",
+        title: format!("Back up {} to {}", d.name, nas.name),
+        hosts: &[src.h.clone(), dst.h.clone()],
+        input: json!({"paths": list, "file": target}),
+    };
     n.begin(caller, plan, move |p| async move {
         let (src, dst) = (src.with(&p.task.ct), dst.with(&p.task.ct));
         p.step("Packing", 2).await?;
@@ -479,7 +545,12 @@ async fn backup_server(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>,
         let work = async {
             let size: u64 = size.trim().parse().map_err(Fail::internal)?;
             p.step("Copying to the NAS", 30).await?;
-            let f = p.n.sftp(&src.h).await?.open(format!("{dir}/data.tar.gz")).await.map_err(|e| Fail::new("closed", format!("The packed file could not be read: {e}")))?;
+            let f =
+                p.n.sftp(&src.h)
+                    .await?
+                    .open(format!("{dir}/data.tar.gz"))
+                    .await
+                    .map_err(|e| Fail::new("closed", format!("The packed file could not be read: {e}")))?;
             let data = Source { size, stream: tokio_util::io::ReaderStream::with_capacity(f, 256 << 10).boxed() };
             let mut v = copy(&p, data, &dst, &target, false, true, (30, 98)).await?;
             let sum = format!("{}  {}\n", v["sha256"].as_str().unwrap_or(""), base(&target));
@@ -528,7 +599,13 @@ async fn provision(n: &Arc<Native>, caller: &Caller, a: &Map<String, Value>, ct:
 }
 
 /// Boxed, because a part of this work is a call of its own.
-pub fn run<'a>(n: &'a Arc<Native>, caller: &'a Caller, op: &'a str, a: &'a Map<String, Value>, ct: &'a CancellationToken) -> BoxFuture<'a, Result<Value, Fail>> {
+pub fn run<'a>(
+    n: &'a Arc<Native>,
+    caller: &'a Caller,
+    op: &'a str,
+    a: &'a Map<String, Value>,
+    ct: &'a CancellationToken,
+) -> BoxFuture<'a, Result<Value, Fail>> {
     Box::pin(run_inner(n, caller, op, a, ct))
 }
 async fn run_inner(n: &Arc<Native>, caller: &Caller, op: &str, a: &Map<String, Value>, ct: &CancellationToken) -> Result<Value, Fail> {
@@ -538,7 +615,9 @@ async fn run_inner(n: &Arc<Native>, caller: &Caller, op: &str, a: &Map<String, V
             let all = n.chosen(caller, a)?;
             let rows: Vec<Value> = stream::iter(all.into_iter().map(|d| check_up(n, caller, d, ct))).buffered(8).collect().await;
             let count = |s: &str| rows.iter().filter(|r| r["status"] == s).count();
-            Ok(json!({"checked": rows.len(), "ok": count("ok"), "warning": count("warning"), "critical": count("critical"), "partly_checked": count("partly checked"), "devices": rows}))
+            Ok(
+                json!({"checked": rows.len(), "ok": count("ok"), "warning": count("warning"), "critical": count("critical"), "partly_checked": count("partly checked"), "devices": rows}),
+            )
         }
         "backup_status" => backups(n, caller, a, ct).await,
         "job_status" => n.show_tasks(caller, "", text(a, "job_id"), "").await,
@@ -566,8 +645,13 @@ mod tests {
 
     #[test]
     fn names_and_compose() {
-        assert_eq!((base("/a/b.iso"), base("[store] x/b.iso"), base("[store] b.iso"), base("C:\\x\\b.iso"), base("/a/")), ("b.iso", "b.iso", "b.iso", "b.iso", ""));
-        let f = compose_files(r#"[{"Name":"a","Status":"running(1)","ConfigFiles":"/srv/a/compose.yml,/srv/a/more.yml"},{"Name":"b","ConfigFiles":"relative.yml"}]"#);
+        assert_eq!(
+            (base("/a/b.iso"), base("[store] x/b.iso"), base("[store] b.iso"), base("C:\\x\\b.iso"), base("/a/")),
+            ("b.iso", "b.iso", "b.iso", "b.iso", "")
+        );
+        let f = compose_files(
+            r#"[{"Name":"a","Status":"running(1)","ConfigFiles":"/srv/a/compose.yml,/srv/a/more.yml"},{"Name":"b","ConfigFiles":"relative.yml"}]"#,
+        );
         assert_eq!(f.into_iter().collect::<Vec<_>>(), ["/srv/a/.env", "/srv/a/compose.yml", "/srv/a/more.yml"]);
     }
 }

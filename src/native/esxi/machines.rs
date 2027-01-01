@@ -1,4 +1,5 @@
 //! Virtual machines: list, details, changes, power and snapshots.
+use super::super::{page, text};
 use super::{
     Client, Ctx, DsPath, Fail, Mor, Obj, allowed,
     disks::{self, Disk},
@@ -6,7 +7,6 @@ use super::{
     power,
     xml::{Node, W},
 };
-use super::super::{page, text};
 use serde_json::{Map, Value, json};
 use std::{sync::Arc, time::Duration};
 
@@ -21,7 +21,16 @@ pub(super) fn int(a: &Map<String, Value>, k: &str) -> Option<i64> {
 
 /// Every machine with what the lists show.
 pub(super) async fn rows(c: &Client) -> Result<Vec<Value>, Fail> {
-    let paths = ["name", "summary.config", "summary.quickStats", "summary.runtime.powerState", "summary.runtime.question", "summary.guest", "summary.storage", "summary.overallStatus"];
+    let paths = [
+        "name",
+        "summary.config",
+        "summary.quickStats",
+        "summary.runtime.powerState",
+        "summary.runtime.question",
+        "summary.guest",
+        "summary.storage",
+        "summary.overallStatus",
+    ];
     let all = c.every("VirtualMachine", &paths).await?;
     let mut v: Vec<Value> = all
         .iter()
@@ -69,12 +78,43 @@ pub(super) fn label(d: &Node) -> &str {
 }
 /// Whether a device is a network card, whatever its kind.
 pub(super) fn is_nic(d: &Node) -> bool {
-    matches!(d.ty.as_str(), "VirtualE1000" | "VirtualE1000e" | "VirtualVmxnet3" | "VirtualVmxnet2" | "VirtualVmxnet" | "VirtualPCNet32" | "VirtualSriovEthernetCard" | "VirtualVmxnet3Vrdma")
+    matches!(
+        d.ty.as_str(),
+        "VirtualE1000"
+            | "VirtualE1000e"
+            | "VirtualVmxnet3"
+            | "VirtualVmxnet2"
+            | "VirtualVmxnet"
+            | "VirtualPCNet32"
+            | "VirtualSriovEthernetCard"
+            | "VirtualVmxnet3Vrdma"
+    )
 }
 
 async fn info(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let o = c
-        .vm(text(a, "vm"), &["config.guestFullName", "config.guestId", "config.version", "config.firmware", "config.annotation", "config.files.vmPathName", "config.hardware", "config.bootOptions", "config.uuid", "runtime.powerState", "runtime.bootTime", "runtime.question", "guest", "summary.quickStats", "summary.storage", "snapshot", "runtime.consolidationNeeded"])
+        .vm(
+            text(a, "vm"),
+            &[
+                "config.guestFullName",
+                "config.guestId",
+                "config.version",
+                "config.firmware",
+                "config.annotation",
+                "config.files.vmPathName",
+                "config.hardware",
+                "config.bootOptions",
+                "config.uuid",
+                "runtime.powerState",
+                "runtime.bootTime",
+                "runtime.question",
+                "guest",
+                "summary.quickStats",
+                "summary.storage",
+                "snapshot",
+                "runtime.consolidationNeeded",
+            ],
+        )
         .await?;
     let dev = devices(&o);
     let nics: Vec<Value> = dev
@@ -82,7 +122,11 @@ async fn info(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
         .filter(|d| is_nic(d))
         .map(|d| json!({"label": label(d), "kind": d.ty.trim_start_matches("Virtual").to_lowercase(), "mac": d.str("macAddress"), "network": d.opt("backing.deviceName").or(d.opt("deviceInfo.summary")), "connected": d.flag("connectable.connected"), "at_start": d.flag("connectable.startConnected")}))
         .collect();
-    let cds: Vec<Value> = dev.iter().filter(|d| d.ty == "VirtualCdrom").map(|d| json!({"label": label(d), "image": d.opt("backing.fileName"), "connected": d.flag("connectable.connected")})).collect();
+    let cds: Vec<Value> = dev
+        .iter()
+        .filter(|d| d.ty == "VirtualCdrom")
+        .map(|d| json!({"label": label(d), "image": d.opt("backing.fileName"), "connected": d.flag("connectable.connected")}))
+        .collect();
     let mut v = json!({
         "id": o.mor.id, "name": o.str("name"), "state": power(o.str("runtime.powerState")), "guest": o.str("config.guestFullName"), "guest_id": o.str("config.guestId"),
         "cpus": o.int("config.hardware.numCPU"), "cores_per_socket": o.int("config.hardware.numCoresPerSocket"), "memory_mb": o.int("config.hardware.memoryMB"),
@@ -102,7 +146,8 @@ async fn guest(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let o = c.vm(text(a, "vm"), &["guest", "runtime.powerState"]).await?;
     let g = o.at("guest");
     let nets: Vec<Value> = g.all("net").map(|n| json!({"network": n.str("network"), "mac": n.str("macAddress"), "connected": n.flag("connected"), "addresses": n.all("ipAddress").map(|i| i.text.as_str()).collect::<Vec<_>>()})).collect();
-    let disks: Vec<Value> = g.all("disk").map(|d| json!({"path": d.str("diskPath"), "size_gb": d.int("capacity").map(gb), "free_gb": d.int("freeSpace").map(gb)})).collect();
+    let disks: Vec<Value> =
+        g.all("disk").map(|d| json!({"path": d.str("diskPath"), "size_gb": d.int("capacity").map(gb), "free_gb": d.int("freeSpace").map(gb)})).collect();
     let mut v = json!({"name": o.str("name"), "state": power(o.str("runtime.powerState")), "hostname": g.opt("hostName"), "system": g.opt("guestFullName"), "ip": g.opt("ipAddress"), "networks": nets, "disks": disks, "tools": g.opt("toolsRunningStatus").map(|t| t == "guestToolsRunning")});
     if v["tools"] != true {
         v["note"] = json!("VMware Tools do not run in this machine, so this may be old or empty.");
@@ -111,7 +156,9 @@ async fn guest(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
 }
 async fn tools(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let o = c.vm(text(a, "vm"), &["guest", "config.tools"]).await?;
-    Ok(json!({"name": o.str("name"), "running": o.str("guest.toolsRunningStatus") == "guestToolsRunning", "version": o.opt("guest.toolsVersion"), "version_state": o.opt("guest.toolsVersionStatus2").map(|s| s.trim_start_matches("guestTools")), "kind": o.opt("guest.toolsInstallType").or(o.opt("config.tools.toolsInstallType"))}))
+    Ok(
+        json!({"name": o.str("name"), "running": o.str("guest.toolsRunningStatus") == "guestToolsRunning", "version": o.opt("guest.toolsVersion"), "version_state": o.opt("guest.toolsVersionStatus2").map(|s| s.trim_start_matches("guestTools")), "kind": o.opt("guest.toolsInstallType").or(o.opt("config.tools.toolsInstallType"))}),
+    )
 }
 
 const COUNTERS: &[(&str, &str, f64)] = &[
@@ -131,7 +178,13 @@ async fn stats(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
         .counters
         .get_or_try_init(|| async {
             let all = c.get(&pm, &["perfCounter"]).await?;
-            Ok::<_, Fail>(all.at("perfCounter").kids.iter().filter_map(|k| Some((format!("{}.{}.{}", k.str("groupInfo.key"), k.str("nameInfo.key"), k.str("rollupType")), k.int("key")?))).collect())
+            Ok::<_, Fail>(
+                all.at("perfCounter")
+                    .kids
+                    .iter()
+                    .filter_map(|k| Some((format!("{}.{}.{}", k.str("groupInfo.key"), k.str("nameInfo.key"), k.str("rollupType")), k.int("key")?)))
+                    .collect(),
+            )
         })
         .await?;
     let want: Vec<(&str, f64, i64)> = COUNTERS.iter().filter_map(|k| Some((k.1, k.2, *ids.get(k.0)?))).collect();
@@ -139,7 +192,11 @@ async fn stats(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let body = W::new(|w| {
         w.el("querySpec", |w| {
             w.mor("entity", &o.mor).t("maxSample", 15);
-            want.iter().for_each(|k| { w.el("metricId", |w| { w.t("counterId", k.2).t("instance", ""); }); });
+            want.iter().for_each(|k| {
+                w.el("metricId", |w| {
+                    w.t("counterId", k.2).t("instance", "");
+                });
+            });
             w.t("intervalId", 20).t("format", "normal");
         });
     });
@@ -148,7 +205,8 @@ async fn stats(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let mut v = json!({"name": o.str("name"), "state": "on", "cpu_mhz": o.int("summary.quickStats.overallCpuUsage"), "memory_used_mb": o.int("summary.quickStats.hostMemoryUsage"), "memory_active_mb": o.int("summary.quickStats.guestMemoryUsage"), "uptime_secs": o.int("summary.quickStats.uptimeSeconds"), "seconds_between": 20});
     for (name, scale, id) in want {
         if let Some(s) = series.all("value").find(|s| s.int("id.counterId") == Some(id) && s.str("id.instance").is_empty()) {
-            let n: Vec<f64> = s.all("value").filter_map(|x| x.text.parse::<f64>().ok()).filter(|x| *x >= 0.0).map(|x| (x * scale * 10.0).round() / 10.0).collect();
+            let n: Vec<f64> =
+                s.all("value").filter_map(|x| x.text.parse::<f64>().ok()).filter(|x| *x >= 0.0).map(|x| (x * scale * 10.0).round() / 10.0).collect();
             let avg = if n.is_empty() { None } else { Some((n.iter().sum::<f64>() / n.len() as f64 * 10.0).round() / 10.0) };
             v[name] = json!({"now": n.last(), "average": avg, "highest": n.iter().copied().reduce(f64::max), "samples": n});
         }
@@ -185,8 +243,12 @@ pub(super) fn create_spec(n: &New<'_>) -> String {
         if !n.notes.is_empty() {
             w.t("annotation", n.notes);
         }
-        w.el("files", |w| { w.t("vmPathName", format!("[{}]", n.store)); });
-        w.el("tools", |w| { w.t("syncTimeWithHost", false); });
+        w.el("files", |w| {
+            w.t("vmPathName", format!("[{}]", n.store));
+        });
+        w.el("tools", |w| {
+            w.t("syncTimeWithHost", false);
+        });
         w.t("numCPUs", n.cpus).t("numCoresPerSocket", if n.cpus <= 64 { n.cpus } else { 1 }).t("memoryMB", n.memory_mb);
         let mut add = |file: bool, ty: &str, f: &dyn Fn(&mut W)| {
             w.el("deviceChange", |w| {
@@ -197,12 +259,18 @@ pub(super) fn create_spec(n: &New<'_>) -> String {
                 w.typed("device", ty, f);
             });
         };
-        add(false, scsi, &|w| { w.t("key", 1000).t("busNumber", 0).t("sharedBus", "noSharing"); });
+        add(false, scsi, &|w| {
+            w.t("key", 1000).t("busNumber", 0).t("sharedBus", "noSharing");
+        });
         if n.disk_file.is_some() || n.disk_gb > 0 {
-            add(n.disk_file.is_none(), "VirtualDisk", &|w| disks::write_disk(w, -101, 1000, 0, n.disk_file.map_or_else(|| format!("[{}]", n.store), ToString::to_string), n.provisioning, n.disk_gb));
+            add(n.disk_file.is_none(), "VirtualDisk", &|w| {
+                disks::write_disk(w, -101, 1000, 0, n.disk_file.map_or_else(|| format!("[{}]", n.store), ToString::to_string), n.provisioning, n.disk_gb)
+            });
         }
         // SATA for the CD drives: every system and both kinds of firmware start from it.
-        add(false, "VirtualAHCIController", &|w| { w.t("key", 15000).t("busNumber", 0); });
+        add(false, "VirtualAHCIController", &|w| {
+            w.t("key", 15000).t("busNumber", 0);
+        });
         for (i, image) in n.images.iter().enumerate() {
             add(false, "VirtualCdrom", &|w| disks::write_cd(w, -200 - i as i64, 15000, i as i64, Some(image)));
         }
@@ -217,15 +285,21 @@ pub(super) fn create_spec(n: &New<'_>) -> String {
             });
         }
         if n.efi {
-            w.el("bootOptions", |w| { w.t("efiSecureBootEnabled", false); });
+            w.el("bootOptions", |w| {
+                w.t("efiSecureBootEnabled", false);
+            });
         }
         w.t("firmware", if n.efi { "efi" } else { "bios" });
     })
 }
 fn write_nic(w: &mut W, (net, name): (&Mor, &str)) {
     w.t("key", -300);
-    w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| { w.t("deviceName", name).mor("network", net); });
-    w.el("connectable", |w| { w.t("startConnected", true).t("allowGuestControl", true).t("connected", true); });
+    w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| {
+        w.t("deviceName", name).mor("network", net);
+    });
+    w.el("connectable", |w| {
+        w.t("startConnected", true).t("allowGuestControl", true).t("connected", true);
+    });
     w.t("addressType", "generated");
 }
 
@@ -247,7 +321,9 @@ pub(super) async fn pick_store(c: &Client, asked: &str, need_gb: i64) -> Result<
         "" => usable.max_by_key(|s| s["free"].as_i64()),
         n => usable.into_iter().find(|s| s["name"] == n),
     };
-    let s = fit.ok_or_else(|| Fail::new("not_found", format!("Choose one of these datastores: {}", all.iter().filter_map(|s| s["name"].as_str()).collect::<Vec<_>>().join(", "))))?;
+    let s = fit.ok_or_else(|| {
+        Fail::new("not_found", format!("Choose one of these datastores: {}", all.iter().filter_map(|s| s["name"].as_str()).collect::<Vec<_>>().join(", ")))
+    })?;
     let free = s["free"].as_i64().unwrap_or(0) >> 30;
     if need_gb > 0 && free < need_gb {
         return Err(Fail::new("no_space", format!("{} has {free} GB free, and this needs about {need_gb} GB.", s["name"].as_str().unwrap_or(""))));
@@ -257,7 +333,11 @@ pub(super) async fn pick_store(c: &Client, asked: &str, need_gb: i64) -> Result<
 
 pub(super) fn valid_name(n: &str) -> Result<&str, Fail> {
     let n = n.trim();
-    if n.is_empty() || n.chars().count() > 80 || n.starts_with('.') || n.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | '[' | ']' | '%' | ':' | '*' | '?' | '"' | '<' | '>' | '|')) {
+    if n.is_empty()
+        || n.chars().count() > 80
+        || n.starts_with('.')
+        || n.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | '[' | ']' | '%' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+    {
         return Err(Fail::invalid("A machine's name has 1 to 80 characters and none of / \\ [ ] % : * ? \" < > |"));
     }
     Ok(n)
@@ -312,7 +392,9 @@ async fn create_empty(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Resu
 
 /// Changes a machine's settings. `body` holds the changed parts in the order of `VirtualMachineConfigSpec`.
 pub(super) async fn reconfigure(ctx: &Ctx<'_>, c: &Client, vm: &Mor, body: &str) -> Result<(), Fail> {
-    let b = W::new(|w| { w.el("spec", |w| w.0.push_str(body)); });
+    let b = W::new(|w| {
+        w.el("spec", |w| w.0.push_str(body));
+    });
     c.task("ReconfigVM_Task", vm, &b, ctx.ct, MINUTES, |_| {}).await?;
     Ok(())
 }
@@ -354,7 +436,9 @@ async fn change_power(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value
             () = ctx.ct.cancelled() => break,
         }
     }
-    Ok(json!({"name": o.str("name"), "state": "on", "accepted": true, "note": "Its system was asked to shut down and is still working on it. Look again in a minute."}))
+    Ok(
+        json!({"name": o.str("name"), "state": "on", "accepted": true, "note": "Its system was asked to shut down and is still working on it. Look again in a minute."}),
+    )
 }
 
 /// Starts a machine with the host, or stops doing that.
@@ -365,7 +449,9 @@ pub(super) async fn autostart(c: &Client, vm: &Mor, enabled: bool, delay: i64) -
         w.el("spec", |w| {
             if enabled {
                 // Without the host's own switch nothing starts, whatever the machines say.
-                w.el("defaults", |w| { w.t("enabled", true); });
+                w.el("defaults", |w| {
+                    w.t("enabled", true);
+                });
             }
             w.el("powerInfo", |w| {
                 w.mor("key", vm).t("startOrder", -1).t("startDelay", if delay > 0 { delay } else { -1 }).t("waitForHeartbeat", "systemDefault");
@@ -413,7 +499,10 @@ fn find_snapshot(o: &Obj, asked: &str) -> Result<Mor, Fail> {
     match fit[..] {
         [one] => Ok(Mor::new("VirtualMachineSnapshot", one.str("snapshot"))),
         [] => Err(Fail::new("not_found", format!("{} has no snapshot \"{asked}\".", o.str("name")))),
-        _ => Err(Fail::new("ambiguous", format!("Several snapshots are called \"{asked}\". Use an id: {}", fit.iter().map(|s| s.str("snapshot")).collect::<Vec<_>>().join(", ")))),
+        _ => Err(Fail::new(
+            "ambiguous",
+            format!("Several snapshots are called \"{asked}\". Use an id: {}", fit.iter().map(|s| s.str("snapshot")).collect::<Vec<_>>().join(", ")),
+        )),
     }
 }
 async fn snapshots(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
@@ -430,7 +519,9 @@ async fn snapshots(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) 
     let name = o.str("name");
     let long = Duration::from_secs(1800).min(ctx.timeout.max(MINUTES));
     match op {
-        "list_snapshots" => Ok(json!({"name": name, "count": count(o.at("snapshot")), "snapshots": tree(o.at("snapshot"), "rootSnapshotList", o.str("snapshot.currentSnapshot"))})),
+        "list_snapshots" => Ok(
+            json!({"name": name, "count": count(o.at("snapshot")), "snapshots": tree(o.at("snapshot"), "rootSnapshotList", o.str("snapshot.currentSnapshot"))}),
+        ),
         "create_snapshot" => {
             let id = snapshot(c, &o.mor, text(a, "name"), text(a, "notes"), on(a, "memory"), on(a, "quiesce"), ctx.ct).await?;
             Ok(json!({"name": name, "snapshot_id": id.id, "created": true}))
@@ -452,13 +543,25 @@ async fn snapshots(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) 
         }
     }
 }
-pub(super) async fn snapshot(c: &Client, vm: &Mor, name: &str, notes: &str, memory: bool, quiesce: bool, ct: &tokio_util::sync::CancellationToken) -> Result<Mor, Fail> {
-    let body = W::new(|w| { w.t("name", name).t("description", notes).t("memory", memory).t("quiesce", quiesce); });
+pub(super) async fn snapshot(
+    c: &Client,
+    vm: &Mor,
+    name: &str,
+    notes: &str,
+    memory: bool,
+    quiesce: bool,
+    ct: &tokio_util::sync::CancellationToken,
+) -> Result<Mor, Fail> {
+    let body = W::new(|w| {
+        w.t("name", name).t("description", notes).t("memory", memory).t("quiesce", quiesce);
+    });
     let r = c.task("CreateSnapshot_Task", vm, &body, ct, Duration::from_secs(1800), |_| {}).await?;
     Mor::of(&r).ok_or_else(|| Fail::new("vmware", "The host did not say which snapshot it made."))
 }
 pub(super) async fn remove_snapshot(c: &Client, s: &Mor, children: bool, ct: &tokio_util::sync::CancellationToken) -> Result<(), Fail> {
-    let body = W::new(|w| { w.t("removeChildren", children).t("consolidate", true); });
+    let body = W::new(|w| {
+        w.t("removeChildren", children).t("consolidate", true);
+    });
     c.task("RemoveSnapshot_Task", s, &body, ct, Duration::from_secs(4 * 3600), |_| {}).await?;
     Ok(())
 }
@@ -480,7 +583,9 @@ async fn nic(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Value,
     let asked = text(a, "nic");
     let card = match (asked, &all[..]) {
         ("", [one]) => *one,
-        (l, _) => *all.iter().find(|d| label(d).eq_ignore_ascii_case(l)).ok_or_else(|| Fail::new("not_found", format!("Choose a network card of {name}: {}", all.iter().map(|d| label(d)).collect::<Vec<_>>().join(", "))))?,
+        (l, _) => *all.iter().find(|d| label(d).eq_ignore_ascii_case(l)).ok_or_else(|| {
+            Fail::new("not_found", format!("Choose a network card of {name}: {}", all.iter().map(|d| label(d)).collect::<Vec<_>>().join(", ")))
+        })?,
     };
     let mut d = card.clone();
     d.name = "device".into();
@@ -492,7 +597,12 @@ async fn nic(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Value,
             }
             let (net, net_name) = pick_network(c, text(a, "network")).await?;
             let t = |name: &str, ty: &str, text: &str| Node { name: name.into(), ty: ty.into(), text: text.into(), kids: vec![] };
-            let b = Node { name: "backing".into(), ty: "VirtualEthernetCardNetworkBackingInfo".into(), text: String::new(), kids: vec![t("deviceName", "", &net_name), t("network", &net.ty, &net.id)] };
+            let b = Node {
+                name: "backing".into(),
+                ty: "VirtualEthernetCardNetworkBackingInfo".into(),
+                text: String::new(),
+                kids: vec![t("deviceName", "", &net_name), t("network", &net.ty, &net.id)],
+            };
             if let Some(old) = d.kids.iter_mut().find(|k| k.name == "backing") {
                 *old = b;
             }
@@ -540,70 +650,110 @@ pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String
         "start_vm" | "stop_vm" | "restart_vm" | "suspend_vm" | "resume_vm" => change_power(ctx, c, op, a).await,
         "list_snapshots" | "create_snapshot" | "restore_snapshot" | "delete_snapshot" | "consolidate_disks" => snapshots(ctx, c, op, a).await,
         "manage_nic" => nic(ctx, c, a).await,
-        "set_autostart" => async {
-            let o = c.vm(vm, &[]).await?;
-            autostart(c, &o.mor, on(a, "enabled"), int(a, "delay_secs").unwrap_or(0)).await?;
-            Ok(json!({"name": o.str("name"), "starts_with_host": on(a, "enabled")}))
-        }
-        .await,
-        "set_cpu" => async {
-            let o = c.vm(vm, &[]).await?;
-            let n = int(a, "cpus").unwrap_or(1);
-            let per = int(a, "cores_per_socket");
-            if per.is_some_and(|p| n % p != 0) {
-                return Err(Fail::invalid("cpus must be a multiple of cores_per_socket"));
+        "set_autostart" => {
+            async {
+                let o = c.vm(vm, &[]).await?;
+                autostart(c, &o.mor, on(a, "enabled"), int(a, "delay_secs").unwrap_or(0)).await?;
+                Ok(json!({"name": o.str("name"), "starts_with_host": on(a, "enabled")}))
             }
-            reconfigure(ctx, c, &o.mor, &W::new(|w| { w.t("numCPUs", n).maybe("numCoresPerSocket", per); })).await?;
-            Ok(json!({"name": o.str("name"), "cpus": n}))
+            .await
         }
-        .await,
-        "set_ram" => async {
-            let o = c.vm(vm, &[]).await?;
-            let n = int(a, "memory_mb").unwrap_or(0) / 4 * 4;
-            reconfigure(ctx, c, &o.mor, &W::new(|w| { w.t("memoryMB", n); })).await?;
-            Ok(json!({"name": o.str("name"), "memory_mb": n}))
-        }
-        .await,
-        "update_vm" => async {
-            let o = c.vm(vm, &[]).await?;
-            let new = match text(a, "new_name") {
-                "" => None,
-                n => Some(valid_name(n)?),
-            };
-            let notes = a.get("notes").and_then(Value::as_str);
-            if new.is_none() && notes.is_none() {
-                return Err(Fail::invalid("new_name or notes is missing"));
+        "set_cpu" => {
+            async {
+                let o = c.vm(vm, &[]).await?;
+                let n = int(a, "cpus").unwrap_or(1);
+                let per = int(a, "cores_per_socket");
+                if per.is_some_and(|p| n % p != 0) {
+                    return Err(Fail::invalid("cpus must be a multiple of cores_per_socket"));
+                }
+                reconfigure(
+                    ctx,
+                    c,
+                    &o.mor,
+                    &W::new(|w| {
+                        w.t("numCPUs", n).maybe("numCoresPerSocket", per);
+                    }),
+                )
+                .await?;
+                Ok(json!({"name": o.str("name"), "cpus": n}))
             }
-            if let Some(n) = new.filter(|n| !n.eq_ignore_ascii_case(o.str("name"))) {
-                free_name(c, n).await?;
+            .await
+        }
+        "set_ram" => {
+            async {
+                let o = c.vm(vm, &[]).await?;
+                let n = int(a, "memory_mb").unwrap_or(0) / 4 * 4;
+                reconfigure(
+                    ctx,
+                    c,
+                    &o.mor,
+                    &W::new(|w| {
+                        w.t("memoryMB", n);
+                    }),
+                )
+                .await?;
+                Ok(json!({"name": o.str("name"), "memory_mb": n}))
             }
-            reconfigure(ctx, c, &o.mor, &W::new(|w| { w.maybe("name", new).maybe("annotation", notes); })).await?;
-            Ok(json!({"id": o.mor.id, "name": new.unwrap_or(o.str("name")), "changed": true}))
+            .await
         }
-        .await,
-        "register_vm" => async {
-            let p = allowed(ctx, text(a, "path"))?;
-            if !p.path.to_lowercase().ends_with(".vmx") {
-                return Err(Fail::invalid("path must be a .vmx file"));
+        "update_vm" => {
+            async {
+                let o = c.vm(vm, &[]).await?;
+                let new = match text(a, "new_name") {
+                    "" => None,
+                    n => Some(valid_name(n)?),
+                };
+                let notes = a.get("notes").and_then(Value::as_str);
+                if new.is_none() && notes.is_none() {
+                    return Err(Fail::invalid("new_name or notes is missing"));
+                }
+                if let Some(n) = new.filter(|n| !n.eq_ignore_ascii_case(o.str("name"))) {
+                    free_name(c, n).await?;
+                }
+                reconfigure(
+                    ctx,
+                    c,
+                    &o.mor,
+                    &W::new(|w| {
+                        w.maybe("name", new).maybe("annotation", notes);
+                    }),
+                )
+                .await?;
+                Ok(json!({"id": o.mor.id, "name": new.unwrap_or(o.str("name")), "changed": true}))
             }
-            let name = Some(text(a, "new_name")).filter(|n| !n.is_empty()).map(valid_name).transpose()?;
-            let body = W::new(|w| { w.t("path", &p).maybe("name", name).t("asTemplate", false).mor("pool", &c.place.pool).mor("host", &c.place.host); });
-            let r = c.task("RegisterVM_Task", &c.place.vm_folder, &body, ctx.ct, MINUTES, |_| {}).await?;
-            Ok(json!({"id": r.text, "path": p.to_string(), "registered": true}))
+            .await
         }
-        .await,
-        "unregister_vm" => async {
-            let o = must_be_off(c, vm, &["config.files.vmPathName"]).await?;
-            c.call("UnregisterVM", &o.mor, "").await?;
-            Ok(json!({"name": o.str("name"), "unregistered": true, "files_stay_at": o.str("config.files.vmPathName")}))
+        "register_vm" => {
+            async {
+                let p = allowed(ctx, text(a, "path"))?;
+                if !p.path.to_lowercase().ends_with(".vmx") {
+                    return Err(Fail::invalid("path must be a .vmx file"));
+                }
+                let name = Some(text(a, "new_name")).filter(|n| !n.is_empty()).map(valid_name).transpose()?;
+                let body = W::new(|w| {
+                    w.t("path", &p).maybe("name", name).t("asTemplate", false).mor("pool", &c.place.pool).mor("host", &c.place.host);
+                });
+                let r = c.task("RegisterVM_Task", &c.place.vm_folder, &body, ctx.ct, MINUTES, |_| {}).await?;
+                Ok(json!({"id": r.text, "path": p.to_string(), "registered": true}))
+            }
+            .await
         }
-        .await,
-        "delete_vm" => async {
-            let o = must_be_off(c, vm, &[]).await?;
-            c.task("Destroy_Task", &o.mor, "", ctx.ct, MINUTES, |_| {}).await?;
-            Ok(json!({"name": o.str("name"), "deleted": true}))
+        "unregister_vm" => {
+            async {
+                let o = must_be_off(c, vm, &["config.files.vmPathName"]).await?;
+                c.call("UnregisterVM", &o.mor, "").await?;
+                Ok(json!({"name": o.str("name"), "unregistered": true, "files_stay_at": o.str("config.files.vmPathName")}))
+            }
+            .await
         }
-        .await,
+        "delete_vm" => {
+            async {
+                let o = must_be_off(c, vm, &[]).await?;
+                c.task("Destroy_Task", &o.mor, "", ctx.ct, MINUTES, |_| {}).await?;
+                Ok(json!({"name": o.str("name"), "deleted": true}))
+            }
+            .await
+        }
         _ => return None,
     })
 }

@@ -500,7 +500,13 @@ async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<SaveTarget>) -> Re
     if old.mcp && !t.mcp {
         native(&c).gate.close(&id);
     }
-    let access = if old.mcp == t.mcp { "" } else if t.mcp { ", AI access on" } else { ", AI access off" };
+    let access = if old.mcp == t.mcp {
+        ""
+    } else if t.mcp {
+        ", AI access on"
+    } else {
+        ", AI access off"
+    };
     t.credential_id = b.credential_id.clone().or(old.credential_id.filter(|_| old.auth == b.auth));
     // Has its own request with its own warning. Another machine or account is not the one that was given away.
     t.config.full_control = old.config.full_control && (&old.host, old.port, &old.username) == (&t.host, t.port, &t.username);
@@ -556,8 +562,16 @@ async fn duplicate(c: Ctx, Path(id): Path<String>) -> Reply {
     let old = find(&c, &id).await?;
     // Off until someone enters a credential. A local or agent sign-in has none to enter, but the copy still needs a look.
     let config = TargetConfig { full_control: false, ..old.config.clone() };
-    let t =
-        Target { id: crypto::new_id(), name: free_name(&c, old.manager, &old.name).await?, credential_id: None, enabled: false, mcp: false, host_key: None, config, ..old };
+    let t = Target {
+        id: crypto::new_id(),
+        name: free_name(&c, old.manager, &old.name).await?,
+        credential_id: None,
+        enabled: false,
+        mcp: false,
+        host_key: None,
+        config,
+        ..old
+    };
     store_copy(&c, &t).await?;
     c.hub.gateway.reload().await?;
     Ok(audited(t.name.clone(), shown(&c, &t.id).await?))

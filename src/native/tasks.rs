@@ -75,7 +75,12 @@ impl Progress {
     }
     /// Keeps something for the time after a restart, such as the machine that was made.
     pub async fn remember(&self, k: &str, v: Value) {
-        let r = sqlx::query("UPDATE native_tasks SET input=json_set(input,'$.'||?,json(?)) WHERE id=?").bind(k).bind(v.to_string()).bind(&self.task.id).execute(&self.n.db).await;
+        let r = sqlx::query("UPDATE native_tasks SET input=json_set(input,'$.'||?,json(?)) WHERE id=?")
+            .bind(k)
+            .bind(v.to_string())
+            .bind(&self.task.id)
+            .execute(&self.n.db)
+            .await;
         if let Err(e) = r {
             tracing::error!(target: "native", "task: {e}");
         }
@@ -85,7 +90,13 @@ impl Progress {
             let l = self.task.live.lock().unwrap();
             (l.step.clone(), l.percent, json!(l.steps).to_string())
         };
-        let r = sqlx::query("UPDATE native_tasks SET step=?,percent=?,steps=? WHERE id=? AND state='running'").bind(step).bind(percent).bind(steps).bind(&self.task.id).execute(&self.n.db).await;
+        let r = sqlx::query("UPDATE native_tasks SET step=?,percent=?,steps=? WHERE id=? AND state='running'")
+            .bind(step)
+            .bind(percent)
+            .bind(steps)
+            .bind(&self.task.id)
+            .execute(&self.n.db)
+            .await;
         if let Err(e) = r {
             tracing::error!(target: "native", "task: {e}");
         }
@@ -205,15 +216,16 @@ impl Native {
             };
             if !stopping {
                 p.save().await;
-                let r = sqlx::query("UPDATE native_tasks SET state=?,percent=CASE WHEN ?='done' THEN 100 ELSE percent END,result=?,error=?,ended_at=? WHERE id=?")
-                    .bind(state)
-                    .bind(state)
-                    .bind(result)
-                    .bind(&error)
-                    .bind(now_ms())
-                    .bind(&task.id)
-                    .execute(&n.db)
-                    .await;
+                let r =
+                    sqlx::query("UPDATE native_tasks SET state=?,percent=CASE WHEN ?='done' THEN 100 ELSE percent END,result=?,error=?,ended_at=? WHERE id=?")
+                        .bind(state)
+                        .bind(state)
+                        .bind(result)
+                        .bind(&error)
+                        .bind(now_ms())
+                        .bind(&task.id)
+                        .execute(&n.db)
+                        .await;
                 if let Err(e) = r {
                     tracing::error!(target: "native", "task: {e}");
                 }
@@ -242,14 +254,19 @@ impl Native {
                 self.carry_on(task, move |p| super::esxi::recover(p, input));
                 continue;
             }
-            sqlx::query("UPDATE native_tasks SET state='interrupted',error='The hub was stopped while this ran.',ended_at=? WHERE id=?").bind(now_ms()).bind(&id).execute(&self.db).await?;
+            sqlx::query("UPDATE native_tasks SET state='interrupted',error='The hub was stopped while this ran.',ended_at=? WHERE id=?")
+                .bind(now_ms())
+                .bind(&id)
+                .execute(&self.db)
+                .await?;
         }
         Ok(())
     }
 
     /// One piece of work, or all of some kinds. An app only sees what it started, and only while every device is open to it.
     pub async fn show_tasks(&self, who: &Caller, kinds: &str, id: &str, target: &str) -> Result<Value, Fail> {
-        type Row = (String, String, String, String, String, String, String, bool, String, String, i64, String, Option<String>, Option<String>, i64, Option<i64>);
+        type Row =
+            (String, String, String, String, String, String, String, bool, String, String, i64, String, Option<String>, Option<String>, i64, Option<i64>);
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT id,kind,title,targets,user_id,client_id,client,mcp,state,step,percent,steps,result,error,created_at,ended_at FROM native_tasks
              WHERE kind LIKE ? AND (?='' OR id=?) AND (?='' OR targets LIKE '%\"'||?||'\"%') ORDER BY created_at DESC LIMIT 100",

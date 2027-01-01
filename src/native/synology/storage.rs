@@ -1,6 +1,9 @@
 //! Disks, volumes, pools, shared folders, accounts, backups and snapshots.
-use super::{super::{Caller, text, page, tasks::Plan, conn::Host}, Client, list, num, pick, without_secrets};
 use super::super::{Ctx, Fail};
+use super::{
+    super::{Caller, conn::Host, page, tasks::Plan, text},
+    Client, list, num, pick, without_secrets,
+};
 use futures::{StreamExt, stream};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
@@ -19,7 +22,10 @@ fn disk(d: &Value) -> Value {
     })
 }
 fn good(state: &Value) -> bool {
-    matches!(state.as_str().unwrap_or(""), "normal" | "" | "not_use" | "sys_partition_normal" | "initialized" | "safe" | "healthy" | "background" | "data_scrubbing")
+    matches!(
+        state.as_str().unwrap_or(""),
+        "normal" | "" | "not_use" | "sys_partition_normal" | "initialized" | "safe" | "healthy" | "background" | "data_scrubbing"
+    )
 }
 fn size(v: &Value) -> (i64, i64) {
     (num(&v["size"]["total"]).unwrap_or(0), num(&v["size"]["used"]).unwrap_or(0))
@@ -84,19 +90,39 @@ pub(super) fn alerts(s: &Value) -> Vec<Value> {
 }
 
 pub(super) async fn shares(c: &Client) -> Result<Vec<Value>, Fail> {
-    let v = c.call("SYNO.Core.Share", "list", 1, &[("shareType", json!("all")), ("additional", json!(["hidden", "encryption", "is_aclmode", "recyclebin", "share_quota"])), ("offset", json!(0)), ("limit", json!(-1))]).await?;
+    let v = c
+        .call(
+            "SYNO.Core.Share",
+            "list",
+            1,
+            &[
+                ("shareType", json!("all")),
+                ("additional", json!(["hidden", "encryption", "is_aclmode", "recyclebin", "share_quota"])),
+                ("offset", json!(0)),
+                ("limit", json!(-1)),
+            ],
+        )
+        .await?;
     Ok(list(&v, "shares").iter().map(|s| json!({"name": s["name"], "path": format!("/{}", s["name"].as_str().unwrap_or("")), "description": s["desc"], "volume": s["vol_path"], "hidden": s["hidden"], "encrypted": num(&s["encryption"]).map(|n| n > 0), "recycle_bin": s["enable_recycle_bin"], "usb": s["is_usb_share"]})).collect())
 }
 
 /// An account or group name, which ends up in a list that DSM reads.
 fn named(s: &str) -> Result<&str, Fail> {
-    if s.is_empty() || s.len() > 64 || s.chars().any(|c| c.is_control() || "\"/\\[]:;|=,+*?<>'%@".contains(c)) || s.starts_with(['-', ' ']) || s.ends_with(' ') {
+    if s.is_empty() || s.len() > 64 || s.chars().any(|c| c.is_control() || "\"/\\[]:;|=,+*?<>'%@".contains(c)) || s.starts_with(['-', ' ']) || s.ends_with(' ')
+    {
         return Err(Fail::invalid(format!("\"{s}\" is not a name that DSM allows")));
     }
     Ok(s)
 }
 async fn users(c: &Client) -> Result<Vec<Value>, Fail> {
-    let v = c.call("SYNO.Core.User", "list", 1, &[("type", json!("local")), ("offset", json!(0)), ("limit", json!(-1)), ("additional", json!(["email", "description", "expired", "2fa_status"]))]).await?;
+    let v = c
+        .call(
+            "SYNO.Core.User",
+            "list",
+            1,
+            &[("type", json!("local")), ("offset", json!(0)), ("limit", json!(-1)), ("additional", json!(["email", "description", "expired", "2fa_status"]))],
+        )
+        .await?;
     Ok(list(&v, "users").iter().map(|u| json!({"name": u["name"], "uid": u["uid"], "description": u["description"], "email": u["email"], "enabled": u["expired"] != "now", "two_factor": u["2fa_status"]})).collect())
 }
 async fn groups(c: &Client) -> Result<Vec<Value>, Fail> {
@@ -162,10 +188,19 @@ async fn manage_user(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> 
     let name = named(text(a, "user"))?;
     guarded(c, name)?;
     let all = users(c).await?;
-    let u = all.iter().find(|u| u["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))).ok_or_else(|| Fail::new("not_found", format!("There is no account {name}.")))?;
+    let u = all
+        .iter()
+        .find(|u| u["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name)))
+        .ok_or_else(|| Fail::new("not_found", format!("There is no account {name}.")))?;
     let name = u["name"].as_str().unwrap_or(name);
     let set = |enabled: bool, description: Value, email: Value| {
-        vec![("name", json!(name)), ("new_name", json!(name)), ("description", description), ("email", email), ("expired", json!(if enabled { "normal" } else { "now" }))]
+        vec![
+            ("name", json!(name)),
+            ("new_name", json!(name)),
+            ("description", description),
+            ("email", email),
+            ("expired", json!(if enabled { "normal" } else { "now" })),
+        ]
     };
     let on = u["enabled"] == true;
     let action = text(a, "action");
@@ -215,14 +250,22 @@ fn backup_view(t: &Value, s: Option<&Value>) -> Value {
 }
 
 async fn snapshots(c: &Client, share: &str, offset: i64, limit: i64) -> Result<Value, Fail> {
-    c.call("SYNO.Core.Share.Snapshot", "list", 2, &[("name", json!(share)), ("additional", json!(["desc", "lock", "schedule_snapshot"])), ("offset", json!(offset)), ("limit", json!(limit))]).await
+    c.call(
+        "SYNO.Core.Share.Snapshot",
+        "list",
+        2,
+        &[("name", json!(share)), ("additional", json!(["desc", "lock", "schedule_snapshot"])), ("offset", json!(offset)), ("limit", json!(limit))],
+    )
+    .await
 }
 
 async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
     let n = |k: &str, d: i64| a.get(k).and_then(Value::as_i64).unwrap_or(d);
     Ok(match op {
         "list_disks" => json!({"disks": list(&load(c).await?, "disks").iter().map(disk).collect::<Vec<_>>()}),
-        "disk_temperature" => json!({"disks": list(&load(c).await?, "disks").iter().map(|d| json!({"name": disk(d)["name"], "celsius": num(&d["temp"]).filter(|t| *t > 0)})).collect::<Vec<_>>(), "warning_from": HOT}),
+        "disk_temperature" => {
+            json!({"disks": list(&load(c).await?, "disks").iter().map(|d| json!({"name": disk(d)["name"], "celsius": num(&d["temp"]).filter(|t| *t > 0)})).collect::<Vec<_>>(), "warning_from": HOT})
+        }
         "disk_health" => {
             let s = load(c).await?;
             let bad: Vec<Value> = alerts(&s).into_iter().filter(|x| x["what"] == "disk").collect();
@@ -231,15 +274,22 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
         "smart_status" => {
             let s = load(c).await?;
             let asked = text(a, "disk");
-            let d = list(&s, "disks").iter().find(|d| [&d["id"], &d["name"], &d["longName"], &d["device"]].iter().any(|v| v.as_str().is_some_and(|v| v.eq_ignore_ascii_case(asked)))).ok_or_else(|| Fail::new("not_found", format!("There is no disk \"{asked}\".")))?;
+            let d = list(&s, "disks")
+                .iter()
+                .find(|d| [&d["id"], &d["name"], &d["longName"], &d["device"]].iter().any(|v| v.as_str().is_some_and(|v| v.eq_ignore_ascii_case(asked))))
+                .ok_or_else(|| Fail::new("not_found", format!("There is no disk \"{asked}\".")))?;
             let mut v = c.call("SYNO.Core.Storage.Disk", "get_smart_info", 1, &[("device", d["device"].clone())]).await?;
             without_secrets(&mut v);
             json!({"disk": disk(d), "values": v})
         }
         "list_volumes" => json!({"volumes": volumes(&load(c).await?)}),
         "storage_pools" => json!({"pools": pools(&load(c).await?)}),
-        "raid_status" => json!({"pools": pools(&load(c).await?).iter().map(|p| { let mut v = pick(p, &["id", "raid", "state", "progress", "disks"]); v["healthy"] = json!(good(&p["state"])); v }).collect::<Vec<_>>()}),
-        "storage_usage" => json!({"volumes": volumes(&load(c).await?).iter().map(|v| pick(v, &["name", "total", "used", "available", "percent", "state"])).collect::<Vec<_>>()}),
+        "raid_status" => {
+            json!({"pools": pools(&load(c).await?).iter().map(|p| { let mut v = pick(p, &["id", "raid", "state", "progress", "disks"]); v["healthy"] = json!(good(&p["state"])); v }).collect::<Vec<_>>()})
+        }
+        "storage_usage" => {
+            json!({"volumes": volumes(&load(c).await?).iter().map(|v| pick(v, &["name", "total", "used", "available", "percent", "state"])).collect::<Vec<_>>()})
+        }
         "storage_alerts" => {
             let l = alerts(&load(c).await?);
             json!({"ok": l.is_empty(), "alerts": l})
@@ -257,8 +307,35 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
         "folder_permissions" => {
             let share = share_of(c, text(a, "share")).await?;
             let kind = if text(a, "kind") == "groups" { "local_group" } else { "local_user" };
-            let v = c.call("SYNO.Core.Share.Permission", "list", 1, &[("name", json!(share)), ("offset", json!(n("offset", 0))), ("limit", json!(n("limit", 200))), ("action", json!("enum")), ("is_unite_permission", json!(false)), ("with_inherit", json!(true)), ("user_group_type", json!(kind))]).await?;
-            let access = |p: &Value| if p["is_deny"] == true { "deny" } else if p["is_writable"] == true { "write" } else if p["is_readonly"] == true { "read" } else if p["is_custom"] == true { "custom" } else { "none" };
+            let v = c
+                .call(
+                    "SYNO.Core.Share.Permission",
+                    "list",
+                    1,
+                    &[
+                        ("name", json!(share)),
+                        ("offset", json!(n("offset", 0))),
+                        ("limit", json!(n("limit", 200))),
+                        ("action", json!("enum")),
+                        ("is_unite_permission", json!(false)),
+                        ("with_inherit", json!(true)),
+                        ("user_group_type", json!(kind)),
+                    ],
+                )
+                .await?;
+            let access = |p: &Value| {
+                if p["is_deny"] == true {
+                    "deny"
+                } else if p["is_writable"] == true {
+                    "write"
+                } else if p["is_readonly"] == true {
+                    "read"
+                } else if p["is_custom"] == true {
+                    "custom"
+                } else {
+                    "none"
+                }
+            };
             let l: Vec<Value> = list(&v, "items").iter().map(|p| json!({"name": p["name"], "access": access(p), "from_groups": p["inherit"].as_str().filter(|i| *i != "-"), "administrator": p["is_admin"]})).collect();
             json!({"share": share, "kind": if kind == "local_group" { "groups" } else { "users" }, "total": v["total"], "permissions": l})
         }
@@ -273,7 +350,13 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
                 return Err(Fail::new("not_found", format!("There is no {} {name}.", if group { "group" } else { "account" })));
             }
             let p = json!([{"name": name, "is_readonly": access == "read", "is_writable": access == "write", "is_deny": access == "deny", "is_custom": false}]);
-            c.call("SYNO.Core.Share.Permission", "set", 1, &[("name", json!(share)), ("user_group_type", json!(if group { "local_group" } else { "local_user" })), ("permissions", p)]).await?;
+            c.call(
+                "SYNO.Core.Share.Permission",
+                "set",
+                1,
+                &[("name", json!(share)), ("user_group_type", json!(if group { "local_group" } else { "local_user" })), ("permissions", p)],
+            )
+            .await?;
             json!({"share": share, "name": name, "access": access, "done": true})
         }
         "list_backup_tasks" => {
@@ -301,7 +384,9 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
         }
         "backup_history" => {
             let (id, t) = backup(c, text(a, "task")).await?;
-            let v = c.call("SYNO.Backup.Version", "list", 2, &[("task_id", json!(id)), ("offset", json!(n("offset", 0))), ("limit", json!(n("limit", 50)))]).await?;
+            let v = c
+                .call("SYNO.Backup.Version", "list", 2, &[("task_id", json!(id)), ("offset", json!(n("offset", 0))), ("limit", json!(n("limit", 50)))])
+                .await?;
             let l = [list(&v, "version_info_list"), list(&v, "version_list"), list(&v, "versions")].into_iter().find(|l| !l.is_empty()).unwrap_or(&[]);
             json!({"task": t["name"], "total": v["total"], "versions": l})
         }
@@ -340,7 +425,13 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
 /// The shared folder with its exact name.
 async fn share_of(c: &Client, asked: &str) -> Result<String, Fail> {
     let asked = asked.trim_matches('/');
-    shares(c).await?.iter().filter_map(|s| s["name"].as_str()).find(|s| s.eq_ignore_ascii_case(asked)).map(str::to_string).ok_or_else(|| Fail::new("not_found", format!("There is no shared folder \"{asked}\".")))
+    shares(c)
+        .await?
+        .iter()
+        .filter_map(|s| s["name"].as_str())
+        .find(|s| s.eq_ignore_ascii_case(asked))
+        .map(str::to_string)
+        .ok_or_else(|| Fail::new("not_found", format!("There is no shared folder \"{asked}\".")))
 }
 
 /// Updates from Synology's own list only, and looks at the version afterwards instead of believing the answer.
@@ -348,17 +439,44 @@ async fn update_package(n: &Arc<super::super::Native>, who: &Caller, h: &Arc<Hos
     let p = super::system::package(c, asked).await?;
     let id = p["id"].as_str().unwrap_or("").to_string();
     let offers = super::system::offers(c).await?;
-    let new = offers.get(&id).cloned().ok_or_else(|| Fail::new("unsupported", "Synology's Package Center has no such package. Packages of others are updated in DSM."))?;
+    let new = offers
+        .get(&id)
+        .cloned()
+        .ok_or_else(|| Fail::new("unsupported", "Synology's Package Center has no such package. Packages of others are updated in DSM."))?;
     let old = p["version"].as_str().unwrap_or("").to_string();
     if new == old {
         return Ok(json!({"package": id, "version": old, "note": "It is up to date."}));
     }
-    let volume = c.call("SYNO.Core.Package.Setting.Volume", "get", 1, &[]).await.ok().and_then(|v| v["default_vol"].as_str().map(str::to_string)).unwrap_or_else(|| "/volume1".into());
-    let plan = Plan { kind: "synology_update", title: format!("Update {id} on {}", c.http.name), hosts: std::slice::from_ref(h), input: json!({"package": id, "from": old, "to": new}) };
+    let volume = c
+        .call("SYNO.Core.Package.Setting.Volume", "get", 1, &[])
+        .await
+        .ok()
+        .and_then(|v| v["default_vol"].as_str().map(str::to_string))
+        .unwrap_or_else(|| "/volume1".into());
+    let plan = Plan {
+        kind: "synology_update",
+        title: format!("Update {id} on {}", c.http.name),
+        hosts: std::slice::from_ref(h),
+        input: json!({"package": id, "from": old, "to": new}),
+    };
     let c = c.clone();
     n.begin(who, plan, move |p| async move {
         p.step("Downloading and installing", 5).await?;
-        let r = c.call("SYNO.Core.Package.Installation", "upgrade", 1, &[("name", json!(id)), ("blqinst", json!(true)), ("volume_path", json!(volume)), ("is_syno", json!(true)), ("beta", json!(false)), ("installrunpackage", json!(true))]).await?;
+        let r = c
+            .call(
+                "SYNO.Core.Package.Installation",
+                "upgrade",
+                1,
+                &[
+                    ("name", json!(id)),
+                    ("blqinst", json!(true)),
+                    ("volume_path", json!(volume)),
+                    ("is_syno", json!(true)),
+                    ("beta", json!(false)),
+                    ("installrunpackage", json!(true)),
+                ],
+            )
+            .await?;
         let task = r["taskid"].as_str().or(r["task_id"].as_str()).unwrap_or("").to_string();
         let until = tokio::time::Instant::now() + std::time::Duration::from_secs(1800);
         loop {
@@ -386,8 +504,30 @@ async fn update_package(n: &Arc<super::super::Native>, who: &Caller, h: &Arc<Hos
 pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Value>) -> Option<Result<Value, Fail>> {
     let mine = matches!(
         op,
-        "list_disks" | "disk_temperature" | "disk_health" | "smart_status" | "list_volumes" | "storage_pools" | "raid_status" | "storage_usage" | "storage_alerts" | "list_shared_folders" | "list_users" | "list_groups" | "create_user"
-            | "manage_user" | "folder_permissions" | "set_folder_permission" | "list_backup_tasks" | "backup_status" | "start_backup" | "backup_history" | "backup_destination" | "list_snapshots" | "snapshot_status" | "update_package"
+        "list_disks"
+            | "disk_temperature"
+            | "disk_health"
+            | "smart_status"
+            | "list_volumes"
+            | "storage_pools"
+            | "raid_status"
+            | "storage_usage"
+            | "storage_alerts"
+            | "list_shared_folders"
+            | "list_users"
+            | "list_groups"
+            | "create_user"
+            | "manage_user"
+            | "folder_permissions"
+            | "set_folder_permission"
+            | "list_backup_tasks"
+            | "backup_status"
+            | "start_backup"
+            | "backup_history"
+            | "backup_destination"
+            | "list_snapshots"
+            | "snapshot_status"
+            | "update_package"
     );
     if !mine {
         return None;
@@ -409,7 +549,8 @@ mod tests {
             "storagePools": [{"id": "reuse_1", "device_type": "raid_5", "status": "degrade", "size": {"total": "10", "used": "5"}, "disks": ["sata1"]}],
             "volumes": [{"id": "volume_1", "vol_path": "/volume1", "status": "normal", "size": {"total": "1000", "used": "960"}}, {"id": "volume_2", "status": "normal", "size": {"total": "1000", "used": "100"}}],
         });
-        let l: Vec<String> = alerts(&s).iter().map(|x| format!("{} {} {}", x["what"].as_str().unwrap(), x["name"].as_str().unwrap(), x["level"].as_str().unwrap())).collect();
+        let l: Vec<String> =
+            alerts(&s).iter().map(|x| format!("{} {} {}", x["what"].as_str().unwrap(), x["name"].as_str().unwrap(), x["level"].as_str().unwrap())).collect();
         assert_eq!(l, ["disk Drive 2 critical", "disk Drive 2 warning", "pool reuse_1 critical", "volume /volume1 critical"]);
         assert_eq!(disk(&s["disks"][0])["size"], 4_000_787_030_016i64);
         assert_eq!((volumes(&s)[0]["percent"].as_f64(), volumes(&s)[0]["available"].as_i64()), (Some(96.0), Some(40)));

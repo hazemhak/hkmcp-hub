@@ -80,7 +80,12 @@ async fn a_device_is_closed_until_an_administrator_opens_it() {
     }
     // Not through work that spans devices either, in both directions.
     for (from, to) in [("closed-one", "nas"), ("nas", "closed-one")] {
-        let r = say(&c, "infrastructure_work", json!({"action": "transfer_file", "from": from, "from_path": "/docker/app/notes.txt", "to": to, "to_path": "/docker/app/copy.txt"})).await;
+        let r = say(
+            &c,
+            "infrastructure_work",
+            json!({"action": "transfer_file", "from": from, "from_path": "/docker/app/notes.txt", "to": to, "to_path": "/docker/app/copy.txt"}),
+        )
+        .await;
         assert!(r.contains("error"), "{from} {to}: {r}");
     }
     let r = say(&c, "infrastructure_status", json!({"action": "overview", "devices": ["closed-one"]})).await;
@@ -154,7 +159,12 @@ async fn tool_modes_change_while_apps_are_connected() {
     hub.settings(|s| s["tools"]["synology"]["mode"] = json!("full")).await;
     eventually("the full list", async || count().await > 100).await;
     let full = names(&c).await;
-    assert!(full.contains(&"synology_list_files".to_string()) && !full.contains(&"synology_files".to_string()) && full.contains(&"infrastructure_status".to_string()), "only one service changed");
+    assert!(
+        full.contains(&"synology_list_files".to_string())
+            && !full.contains(&"synology_files".to_string())
+            && full.contains(&"infrastructure_status".to_string()),
+        "only one service changed"
+    );
     // The same rules in both.
     let r = say(&c, "synology_delete_file", json!({"device_id": "nas", "path": "/docker/app/notes.txt"})).await;
     assert!(r.contains("approval_required"), "{r}");
@@ -204,7 +214,8 @@ async fn a_nas_is_checked_and_read() {
     // The session ends on the NAS, and the next request signs in again by itself, once.
     let logins = d.nas.lock().unwrap().logins;
     d.nas.lock().unwrap().sessions.clear();
-    let (a, b) = tokio::join!(run(&hub, "synology_cpu_usage", json!({"device_id": id})), run(&hub, "synology_list_files", json!({"device_id": id, "path": "/docker"})));
+    let (a, b) =
+        tokio::join!(run(&hub, "synology_cpu_usage", json!({"device_id": id})), run(&hub, "synology_list_files", json!({"device_id": id, "path": "/docker"})));
     assert!(a["percent"] == 8 && b["total"] == 2, "{a} {b}");
     assert_eq!(d.nas.lock().unwrap().logins, logins + 1);
 
@@ -301,19 +312,31 @@ async fn containers_reverse_proxy_and_pictures() {
     assert_eq!((v["state"].as_str(), v["report"]["changed"].as_bool()), (Some("done"), Some(true)), "{v}");
 
     // A compose file is checked before the NAS gets it.
-    let compose = |extra: &str| json!({"device_id": id, "name": "shop", "path": "/docker/shop", "compose": format!("services:\n  web:\n    image: nginx:1.29\n{extra}")});
+    let compose =
+        |extra: &str| json!({"device_id": id, "name": "shop", "path": "/docker/shop", "compose": format!("services:\n  web:\n    image: nginx:1.29\n{extra}")});
     for bad in ["    privileged: true\n", "    volumes: [\"/var/run/docker.sock:/var/run/docker.sock\"]\n", "    network_mode: host\n"] {
         assert_eq!(fails(&hub, "synology_deploy_compose", compose(bad)).await, "refused_compose", "{bad}");
     }
     assert_eq!(d.asked("SYNO.Docker.Project", "create"), 0);
-    let v = done(&hub, run(&hub, "synology_deploy_compose", compose("    environment: {DB_PASSWORD: hunter2hunter2}\n    volumes: [\"./data:/data\"]\n")).await).await;
+    let v =
+        done(&hub, run(&hub, "synology_deploy_compose", compose("    environment: {DB_PASSWORD: hunter2hunter2}\n    volumes: [\"./data:/data\"]\n")).await)
+            .await;
     assert_eq!(v["state"], "done", "{v}");
     let v = run(&hub, "synology_project_status", json!({"device_id": id, "project": "shop", "with_file": true})).await;
     assert!(v["containers"][0]["running"] == true && v["compose"].as_str().unwrap().contains("nginx") && !v.to_string().contains("hunter2"), "{v}");
     // What was read with a secret taken out must not be saved over the real one.
     let hidden = json!({"device_id": id, "project": "shop", "compose": "services: {web: {image: 'nginx:1.30', environment: {DB_PASSWORD: '[redacted]'}}}"});
     assert_eq!(fails(&hub, "synology_update_compose", hidden).await, "invalid_request");
-    let v = done(&hub, run(&hub, "synology_update_compose", json!({"device_id": id, "project": "shop", "compose": "services: {web: {image: 'nginx:1.30'}, db: {image: 'redis:7'}}"})).await).await;
+    let v = done(
+        &hub,
+        run(
+            &hub,
+            "synology_update_compose",
+            json!({"device_id": id, "project": "shop", "compose": "services: {web: {image: 'nginx:1.30'}, db: {image: 'redis:7'}}"}),
+        )
+        .await,
+    )
+    .await;
     assert_eq!((v["state"].as_str(), v["report"]["containers"].as_array().map(Vec::len)), (Some("done"), Some(2)), "{v}");
     run(&hub, "synology_stop_project", json!({"device_id": id, "project": "shop"})).await;
     // A file that was changed behind the hub's back is checked before the project starts.
@@ -337,8 +360,17 @@ async fn containers_reverse_proxy_and_pictures() {
     assert_eq!(v["report"]["version"], "3.5.2-26110", "{v}");
 
     // Rules keep what the hub does not know.
-    run(&hub, "synology_create_reverse_proxy", json!({"device_id": id, "description": "app", "source_host": "app.example.com", "target_host": "localhost", "target_port": 3000, "websocket": true})).await;
-    assert_eq!(fails(&hub, "synology_create_reverse_proxy", json!({"device_id": id, "source_host": "APP.example.com", "target_host": "localhost", "target_port": 1})).await, "exists");
+    run(
+        &hub,
+        "synology_create_reverse_proxy",
+        json!({"device_id": id, "description": "app", "source_host": "app.example.com", "target_host": "localhost", "target_port": 3000, "websocket": true}),
+    )
+    .await;
+    assert_eq!(
+        fails(&hub, "synology_create_reverse_proxy", json!({"device_id": id, "source_host": "APP.example.com", "target_host": "localhost", "target_port": 1}))
+            .await,
+        "exists"
+    );
     run(&hub, "synology_update_reverse_proxy", json!({"device_id": id, "rule": "old", "target_port": 9000})).await;
     let old = d.nas.lock().unwrap().proxies[0].clone();
     assert_eq!((old["frontend"]["acl"].as_str(), old["backend"]["port"].as_i64()), (Some("keep me"), Some(9000)));
@@ -349,7 +381,9 @@ async fn containers_reverse_proxy_and_pictures() {
     let ask = json!({"action": "snapshot", "device_id": "nas", "camera": "Door"});
     let r = say(&c, "synology_surveillance", ask.clone()).await;
     assert!(r.contains("not_allowed") && d.asked("SYNO.SurveillanceStation.Camera", "GetSnapshot") == 0, "{r}");
-    hub.admin.call(Method::PUT, &format!("/native/targets/{id}"), Some(d.target("nas", json!({"rule": {"profile": "administrator"}, "config": {"media": true}})))).await;
+    hub.admin
+        .call(Method::PUT, &format!("/native/targets/{id}"), Some(d.target("nas", json!({"rule": {"profile": "administrator"}, "config": {"media": true}}))))
+        .await;
     let r = call(&c, "synology_surveillance", ask).await.unwrap();
     assert!(r.content.iter().any(|x| x.as_image().is_some_and(|i| i.mime_type == "image/jpeg")), "{r:?}");
     assert!(!text(&r).contains("_image"));
@@ -374,12 +408,23 @@ async fn work_between_devices() {
         assert_eq!((v["state"].as_str(), v["report"]["verified"].as_bool()), (Some("done"), Some(true)), "{v}");
     }
     assert!(e.file("/backup/big.bin").unwrap() == big && e.file("/backup/empty").unwrap().is_empty());
-    let v = try_run(&hub.admin, "infrastructure_transfer_file", json!({"from": "nas", "from_path": "/docker/big.bin", "to": "other", "to_path": "/backup/big.bin"})).await.1;
+    let v = try_run(
+        &hub.admin,
+        "infrastructure_transfer_file",
+        json!({"from": "nas", "from_path": "/docker/big.bin", "to": "other", "to_path": "/backup/big.bin"}),
+    )
+    .await
+    .1;
     let v = if v["job_id"].is_string() { done(&hub, v).await } else { v };
     assert!(v.to_string().contains("exists"), "{v}");
     // Work of an app ends with the access to one of its devices.
     d.nas.lock().unwrap().slow_ms = 700;
-    let r = say(&c, "infrastructure_work", json!({"action": "transfer_file", "from": "nas", "from_path": "/docker/big.bin", "to": "other", "to_path": "/backup/second.bin"})).await;
+    let r = say(
+        &c,
+        "infrastructure_work",
+        json!({"action": "transfer_file", "from": "nas", "from_path": "/docker/big.bin", "to": "other", "to_path": "/backup/second.bin"}),
+    )
+    .await;
     let job: Value = serde_json::from_str(&r).unwrap_or_else(|_| panic!("{r}"));
     let other = hub.admin.get("/devices").await["devices"].as_array().unwrap().iter().find(|x| x["name"] == "other").unwrap()["id"].clone();
     hub.admin.post("/devices/access", json!({"ids": [other], "enabled": false})).await;

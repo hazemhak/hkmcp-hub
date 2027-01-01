@@ -1,7 +1,7 @@
 //! What AI apps and the dashboard can ask of an ESXi host.
 use super::super::{
     Manager,
-    ops::{LIMIT, OFFSET, Op, Param, Ty, opt, ops, req},
+    ops::{LIMIT, OFFSET, Op, Param, Ty, ops, opt, req},
 };
 
 pub const GROUPS: &[(&str, &str)] = &[
@@ -169,4 +169,3 @@ pub const OPS: &[Op] = ops![
     Esxi "esxi_restore_vm" Backup Administrator false Always High One "Make a new machine from a backup. It starts turned off. Runs in the background."
         &[req("nas", Ty::Text(100), "Id or name of the Synology NAS"), req("folder", Ty::Text(1024), "Folder of the backup"), req("new_name", Ty::Text(80), "Name of the new machine"), STORE, NETWORK], [("esxi_backup", "restore", &[])];
 ];
-

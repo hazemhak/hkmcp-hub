@@ -2,6 +2,12 @@
 //!
 //! A backup is a folder with `machine.json` and the disks in VMware's compressed format, cut into pieces. The pieces keep
 //! the hub's memory small and have a checksum each. `machine.json` is written last, so a folder without it is no backup.
+use super::super::{
+    Seat, synology,
+    tasks::{Plan, Progress},
+    text,
+    transfer::Source,
+};
 use super::{
     Client, Ctx, DsPath, Fail, Mor, Obj, client,
     disks::{self, copied_spec},
@@ -9,12 +15,6 @@ use super::{
     nfc::Lease,
     power,
     xml::W,
-};
-use super::super::{
-    Seat, synology,
-    tasks::{Plan, Progress},
-    text,
-    transfer::Source,
 };
 use bytes::{Bytes, BytesMut};
 use futures::StreamExt;
@@ -55,7 +55,16 @@ struct Piece {
     sha256: String,
 }
 
-const SETTINGS: &[&str] = &["config.hardware", "config.guestId", "config.guestFullName", "config.firmware", "config.annotation", "runtime.powerState", "guest.toolsRunningStatus", "snapshot"];
+const SETTINGS: &[&str] = &[
+    "config.hardware",
+    "config.guestId",
+    "config.guestFullName",
+    "config.firmware",
+    "config.annotation",
+    "runtime.powerState",
+    "guest.toolsRunningStatus",
+    "snapshot",
+];
 
 pub(super) async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>) -> Result<Value, Fail> {
     let o = c.vm(text(a, "vm"), SETTINGS).await?;
@@ -64,7 +73,10 @@ pub(super) async fn start(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>
         return Err(Fail::new("wrong_state", "A suspended machine cannot be copied. Resume it or turn it off first."));
     }
     if state == "on" && o.str("guest.toolsRunningStatus") != "guestToolsRunning" {
-        return Err(Fail::new("no_tools", "The machine runs without VMware Tools, so its files cannot be brought to rest. Install VMware Tools, or turn it off for the backup."));
+        return Err(Fail::new(
+            "no_tools",
+            "The machine runs without VMware Tools, so its files cannot be brought to rest. Install VMware Tools, or turn it off for the backup.",
+        ));
     }
     let root = text(a, "folder").trim_end_matches('/').to_string();
     let nas = ctx.n.seat(ctx.caller, "synology_upload_file", text(a, "nas"), &root, ctx.ct).await?;
@@ -125,7 +137,10 @@ async fn copy_out(p: &Progress, nas: &Ctx<'_>, c: &Client, lease: &Lease, o: &Ob
     let sc = synology::client(nas).await?;
     let info = disks::of(o);
     if info.is_empty() || lease.disks.len() != info.len() {
-        return Err(Fail::new("unsupported", format!("The host offers {} of the machine's {} disks. Independent and raw disks cannot be copied this way.", lease.disks.len(), info.len())));
+        return Err(Fail::new(
+            "unsupported",
+            format!("The host offers {} of the machine's {} disks. Independent and raw disks cannot be copied this way.", lease.disks.len(), info.len()),
+        ));
     }
     synology::files::make_folder(nas, &sc, folder).await?;
     let all: i64 = info.iter().map(|d| d.kb).sum::<i64>().max(1);
@@ -150,7 +165,8 @@ async fn copy_out(p: &Progress, nas: &Ctx<'_>, c: &Client, lease: &Lease, o: &Ob
             };
             while buf.len() >= PIECE || (end && !buf.is_empty()) {
                 let data: Bytes = buf.split_to(buf.len().min(PIECE)).freeze();
-                let piece = Piece { name: format!("disk{i}.vmdk.{:04}", pieces.len()), size: data.len() as u64, sha256: hex::encode(sha2::Sha256::digest(&data)) };
+                let piece =
+                    Piece { name: format!("disk{i}.vmdk.{:04}", pieces.len()), size: data.len() as u64, sha256: hex::encode(sha2::Sha256::digest(&data)) };
                 size += piece.size;
                 synology::files::store(nas, &sc, &format!("{folder}/{}", piece.name), false, Source::bytes(data)).await?;
                 pieces.push(piece);
@@ -191,7 +207,9 @@ async fn copy_out(p: &Progress, nas: &Ctx<'_>, c: &Client, lease: &Lease, o: &Ob
     };
     let data = serde_json::to_vec_pretty(&m).map_err(Fail::internal)?;
     synology::files::store(nas, &sc, &format!("{folder}/machine.json"), false, Source::bytes(data)).await?;
-    Ok(json!({"folder": folder, "machine": m.name, "disks": m.disks.len(), "size_gb": super::host::gb(m.disks.iter().map(|d| d.size as i64).sum()), "taken_from": m.state}))
+    Ok(
+        json!({"folder": folder, "machine": m.name, "disks": m.disks.len(), "size_gb": super::host::gb(m.disks.iter().map(|d| d.size as i64).sum()), "taken_from": m.state}),
+    )
 }
 
 async fn manifest(nas: &Ctx<'_>, sc: &synology::Client, folder: &str) -> Result<Manifest, Fail> {
@@ -284,7 +302,9 @@ async fn bring_back(p: Progress, me: Seat, nas: Seat, m: Manifest, name: String,
             return Err(f);
         }
     }
-    Ok(json!({"id": vm.id, "name": name, "state": "off", "network": net.1, "note": "Start it when the original machine is off, because both have the same addresses inside."}))
+    Ok(
+        json!({"id": vm.id, "name": name, "state": "off", "network": net.1, "note": "Start it when the original machine is off, because both have the same addresses inside."}),
+    )
 }
 /// The pieces of a disk as one stream. Each is checked before it goes on.
 fn joined(nas: &Seat, sc: Arc<synology::Client>, folder: String, pieces: Vec<Piece>) -> futures::stream::BoxStream<'static, std::io::Result<Bytes>> {
@@ -305,15 +325,19 @@ fn joined(nas: &Seat, sc: Arc<synology::Client>, folder: String, pieces: Vec<Pie
 }
 /// The stored settings for a new machine. They come from a file on the NAS, so only known kinds of devices are taken.
 fn restored_spec(m: &Manifest, name: &str, store: &str, net: &(Mor, String)) -> Result<String, Fail> {
-    let n = super::xml::parse(format!("<config xmlns:xsi=\"i\">{}</config>", m.spec).as_bytes()).map_err(|_| Fail::new("bad_backup", "The machine's settings cannot be read."))?;
+    let n = super::xml::parse(format!("<config xmlns:xsi=\"i\">{}</config>", m.spec).as_bytes())
+        .map_err(|_| Fail::new("bad_backup", "The machine's settings cannot be read."))?;
     let mut sizes = m.disks.iter().map(|d| d.capacity_kb);
     Ok(W::new(|w| {
         w.t("name", name).t("guestId", n.str("guestId")).maybe("annotation", n.opt("annotation"));
-        w.el("files", |w| { w.t("vmPathName", format!("[{store}]")); });
+        w.el("files", |w| {
+            w.t("vmPathName", format!("[{store}]"));
+        });
         w.maybe("numCPUs", n.int("numCPUs")).maybe("numCoresPerSocket", n.int("numCoresPerSocket")).maybe("memoryMB", n.int("memoryMB"));
         for d in n.all("deviceChange").map(|d| d.at("device")) {
             let ty = d.ty.as_str();
-            let ctrl = ty.starts_with("VirtualLsiLogic") || matches!(ty, "ParaVirtualSCSIController" | "VirtualBusLogicController" | "VirtualAHCIController" | "VirtualNVMEController");
+            let ctrl = ty.starts_with("VirtualLsiLogic")
+                || matches!(ty, "ParaVirtualSCSIController" | "VirtualBusLogicController" | "VirtualAHCIController" | "VirtualNVMEController");
             let nic = machines::is_nic(d);
             if !(ctrl || nic || ty == "VirtualDisk") {
                 continue;
@@ -329,11 +353,17 @@ fn restored_spec(m: &Manifest, name: &str, store: &str, net: &(Mor, String)) -> 
                     let key = |k: &str| d.int(k).map(|k| if k > 0 && !(200..=201).contains(&k) { -k } else { k });
                     w.maybe("key", key("key"));
                     if ty == "VirtualDisk" {
-                        w.typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| { w.t("fileName", format!("[{store}]")).t("diskMode", "persistent").t("thinProvisioned", true); });
+                        w.typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| {
+                            w.t("fileName", format!("[{store}]")).t("diskMode", "persistent").t("thinProvisioned", true);
+                        });
                         w.maybe("controllerKey", key("controllerKey")).maybe("unitNumber", d.int("unitNumber")).t("capacityInKB", sizes.next().unwrap_or(0));
                     } else if nic {
-                        w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| { w.t("deviceName", &net.1).mor("network", &net.0); });
-                        w.el("connectable", |w| { w.t("startConnected", true).t("allowGuestControl", true).t("connected", true); });
+                        w.typed("backing", "VirtualEthernetCardNetworkBackingInfo", |w| {
+                            w.t("deviceName", &net.1).mor("network", &net.0);
+                        });
+                        w.el("connectable", |w| {
+                            w.t("startConnected", true).t("allowGuestControl", true).t("connected", true);
+                        });
                         w.t("addressType", "generated");
                     } else {
                         w.t("busNumber", d.int("busNumber").unwrap_or(0));

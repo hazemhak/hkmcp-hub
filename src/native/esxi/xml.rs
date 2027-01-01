@@ -57,7 +57,9 @@ impl Node {
         let open = match self.ty.as_str() {
             "" => String::new(),
             // References carry their type without a prefix.
-            t if self.kids.is_empty() && !self.text.is_empty() && !t.starts_with("xsd:") && t.starts_with(|c: char| c.is_uppercase()) && is_ref(t) => format!(" type=\"{}\"", escape(t)),
+            t if self.kids.is_empty() && !self.text.is_empty() && !t.starts_with("xsd:") && t.starts_with(|c: char| c.is_uppercase()) && is_ref(t) => {
+                format!(" type=\"{}\"", escape(t))
+            }
             t => format!(" xsi:type=\"{}\"", escape(t)),
         };
         let _ = write!(w.0, "<{}{open}>", self.name);
@@ -71,7 +73,22 @@ impl Node {
     }
 }
 fn is_ref(t: &str) -> bool {
-    matches!(t, "VirtualMachine" | "HostSystem" | "Network" | "Datastore" | "ResourcePool" | "Folder" | "Datacenter" | "ComputeResource" | "VirtualMachineSnapshot" | "Task" | "DistributedVirtualPortgroup" | "OpaqueNetwork" | "HttpNfcLease")
+    matches!(
+        t,
+        "VirtualMachine"
+            | "HostSystem"
+            | "Network"
+            | "Datastore"
+            | "ResourcePool"
+            | "Folder"
+            | "Datacenter"
+            | "ComputeResource"
+            | "VirtualMachineSnapshot"
+            | "Task"
+            | "DistributedVirtualPortgroup"
+            | "OpaqueNetwork"
+            | "HttpNfcLease"
+    )
 }
 
 fn start(e: &BytesStart<'_>) -> Result<Node, Fail> {
@@ -144,6 +161,7 @@ pub fn parse(data: &[u8]) -> Result<Node, Fail> {
 #[derive(Default)]
 pub struct W(pub String);
 impl W {
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(f: impl FnOnce(&mut W)) -> String {
         let mut w = W::default();
         f(&mut w);
@@ -190,7 +208,12 @@ mod tests {
         assert_eq!(n.all("d").count(), 2);
         assert_eq!(W::new(|w| n.at("d").write(w)), "<d xsi:type=\"VirtualDisk\"><key>2000</key><label>a &amp; b é</label></d>");
         assert_eq!(W::new(|w| n.at("obj").write(w)), "<obj type=\"VirtualMachine\">1</obj>");
-        assert_eq!(W::new(|w| { w.t("name", "<&\"x"); }), "<name>&lt;&amp;&quot;x</name>");
+        assert_eq!(
+            W::new(|w| {
+                w.t("name", "<&\"x");
+            }),
+            "<name>&lt;&amp;&quot;x</name>"
+        );
     }
 
     #[test]

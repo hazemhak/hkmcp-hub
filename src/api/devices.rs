@@ -17,7 +17,11 @@ pub fn routes(a: &mut Api) {
 
 async fn list(c: Ctx) -> ApiResult<Json<Value>> {
     let s = &c.hub.gateway.shared;
-    let last: HashMap<String, i64> = sqlx::query_as("SELECT target_id,max(ts) FROM native_activity WHERE mcp=1 AND target_id IS NOT NULL GROUP BY target_id").fetch_all(&c.hub.db).await?.into_iter().collect();
+    let last: HashMap<String, i64> = sqlx::query_as("SELECT target_id,max(ts) FROM native_activity WHERE mcp=1 AND target_id IS NOT NULL GROUP BY target_id")
+        .fetch_all(&c.hub.db)
+        .await?
+        .into_iter()
+        .collect();
     let groups: HashMap<String, String> = sqlx::query_as("SELECT id,rule FROM native_groups").fetch_all(&c.hub.db).await?.into_iter().collect();
     let mut all = vec![];
     for (t, _) in s.native.load_targets().await? {
@@ -41,7 +45,8 @@ async fn list(c: Ctx) -> ApiResult<Json<Value>> {
         Some(m) => s.native.on(m),
         None => c.hub.gateway.server(computer::SERVER_ID).is_some_and(|s| s.up.def.enabled),
     };
-    let notice: Option<String> = if c.admin() { sqlx::query_scalar("SELECT value FROM settings WHERE key='device_access_notice'").fetch_optional(&c.hub.db).await? } else { None };
+    let notice: Option<String> =
+        if c.admin() { sqlx::query_scalar("SELECT value FROM settings WHERE key='device_access_notice'").fetch_optional(&c.hub.db).await? } else { None };
     Ok(Json(json!({
         "devices": all,
         "services": SOURCES.iter().map(|x| json!({"id": x.service, "label": x.label, "on": on(x.service)})).collect::<Vec<_>>(),

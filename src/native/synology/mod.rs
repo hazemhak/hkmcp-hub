@@ -70,8 +70,16 @@ pub fn parse_apis(data: &Value) -> Apis {
         .filter_map(|(k, v)| {
             let path = v["path"].as_str()?;
             // It becomes part of an address, so nothing but a plain path will do.
-            let plain = !path.is_empty() && !path.contains("..") && path.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-')) && !path.starts_with('/');
-            (plain && k.starts_with("SYNO.")).then(|| (k.clone(), Api { path: path.into(), min: n(&v["minVersion"]).unwrap_or(1), max: n(&v["maxVersion"]).unwrap_or(1), json: v["requestFormat"] == "JSON" }))
+            let plain = !path.is_empty()
+                && !path.contains("..")
+                && path.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-'))
+                && !path.starts_with('/');
+            (plain && k.starts_with("SYNO.")).then(|| {
+                (
+                    k.clone(),
+                    Api { path: path.into(), min: n(&v["minVersion"]).unwrap_or(1), max: n(&v["maxVersion"]).unwrap_or(1), json: v["requestFormat"] == "JSON" },
+                )
+            })
         })
         .collect()
 }
@@ -109,7 +117,9 @@ fn fault(api: &str, method: &str, e: &Value) -> Fail {
             402 => ("auth_failed", "This account may not sign in to DSM."),
             403 | 406 => ("otp_required", "This account uses 2-factor authentication. Enter a current code once; the hub is a trusted device from then on."),
             404 => ("otp_required", "The code for the 2-factor authentication is wrong or too old."),
-            407 | 411 => ("auth_failed", "The NAS blocks the hub's address or the account after too many wrong tries. Check Control Panel > Security > Protection."),
+            407 | 411 => {
+                ("auth_failed", "The NAS blocks the hub's address or the account after too many wrong tries. Check Control Panel > Security > Protection.")
+            }
             408..=410 => ("auth_failed", "The password of this account has expired. Change it in DSM first."),
             _ => ("auth_failed", "The NAS refused the sign-in."),
         },
@@ -182,7 +192,9 @@ impl Client {
         c.read_apis().await?;
         let did = c.login(code).await?;
         c.logout().await;
-        did.ok_or_else(|| Fail::new("unsupported", "The NAS did not make the hub a trusted device. Use an account without 2-factor authentication that only the hub uses."))
+        did.ok_or_else(|| {
+            Fail::new("unsupported", "The NAS did not make the hub a trusted device. Use an account without 2-factor authentication that only the hub uses.")
+        })
     }
 
     async fn read_apis(&self) -> Result<(), Fail> {
@@ -224,13 +236,29 @@ impl Client {
         let a = self.apis().get("SYNO.API.Auth").cloned().ok_or_else(|| Fail::new("not_synology", "The NAS has no sign-in."))?;
         let v = version(&a, 7).unwrap_or(a.max).to_string();
         let password = self.secret.password.as_deref().unwrap_or("");
-        let mut f = vec![("api", "SYNO.API.Auth"), ("version", &v), ("method", "login"), ("account", &self.user), ("passwd", password), ("format", "sid"), ("enable_syno_token", "yes")];
+        let mut f = vec![
+            ("api", "SYNO.API.Auth"),
+            ("version", &v),
+            ("method", "login"),
+            ("account", &self.user),
+            ("passwd", password),
+            ("format", "sid"),
+            ("enable_syno_token", "yes"),
+        ];
         if !code.is_empty() {
             f.extend([("otp_code", code), ("enable_device_token", "yes"), ("device_name", DEVICE)]);
         } else if let Some(d) = &self.secret.device {
             f.extend([("device_id", d.as_str()), ("device_name", DEVICE)]);
         }
-        let r = self.http.client.post(format!("{}/webapi/{}", self.http.base, a.path)).timeout(self.timeout).form(&f).send().await.map_err(|e| self.http.fail(e))?;
+        let r = self
+            .http
+            .client
+            .post(format!("{}/webapi/{}", self.http.base, a.path))
+            .timeout(self.timeout)
+            .form(&f)
+            .send()
+            .await
+            .map_err(|e| self.http.fail(e))?;
         let d = self.answer("SYNO.API.Auth", "login", r).await?;
         let s = Session { sid: d["sid"].as_str().unwrap_or("").into(), token: d["synotoken"].as_str().unwrap_or("").into() };
         if s.sid.is_empty() {
@@ -247,7 +275,9 @@ impl Client {
     /// The form of a request, with the session in the body, where no log of a proxy sees it.
     fn form(&self, api: &str, method: &str, known: u32, params: &[(&str, Value)]) -> Result<(String, Vec<(String, String)>), Fail> {
         let apis = self.apis();
-        let a = apis.get(api).ok_or_else(|| Fail::new("unsupported", format!("{} does not have this function ({api}). The package for it may be missing or turned off.", self.http.name)))?;
+        let a = apis.get(api).ok_or_else(|| {
+            Fail::new("unsupported", format!("{} does not have this function ({api}). The package for it may be missing or turned off.", self.http.name))
+        })?;
         let v = version(a, known).ok_or_else(|| Fail::new("unsupported", format!("{api} on {} is newer than this hub knows.", self.http.name)))?;
         let mut f: Vec<(String, String)> = vec![("api".into(), api.into()), ("version".into(), v.to_string()), ("method".into(), method.into())];
         f.extend(params.iter().filter(|p| !p.1.is_null()).map(|(k, v)| (k.to_string(), encode(a.json, v))));
@@ -294,7 +324,11 @@ impl Client {
         let status = r.status();
         let data = remote::body(&self.http, r, 64 << 20).await?;
         let v: Value = serde_json::from_slice(&data).map_err(|_| {
-            if status.is_success() { Fail::new("synology", format!("The NAS sent an answer that cannot be read ({api} {method}).")) } else { Fail::new("synology", format!("The NAS answered with the error {status} ({api} {method}).")) }
+            if status.is_success() {
+                Fail::new("synology", format!("The NAS sent an answer that cannot be read ({api} {method})."))
+            } else {
+                Fail::new("synology", format!("The NAS answered with the error {status} ({api} {method})."))
+            }
         })?;
         match &v["success"] {
             Value::Bool(false) => Err(fault(api, method, &v["error"])),
@@ -308,7 +342,10 @@ impl Client {
         self.signed(|| async {
             let (path, f) = self.form(api, method, known, params)?;
             let send = self.request(&path).form(&f).send();
-            let r = tokio::time::timeout(self.timeout, send).await.map_err(|_| Fail::new("timeout", format!("{} did not answer in time.", self.http.name)))?.map_err(|e| self.http.fail(e))?;
+            let r = tokio::time::timeout(self.timeout, send)
+                .await
+                .map_err(|_| Fail::new("timeout", format!("{} did not answer in time.", self.http.name)))?
+                .map_err(|e| self.http.fail(e))?;
             let kind = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
             let attached = r.headers().contains_key("content-disposition");
             if !r.status().is_success() {
@@ -326,8 +363,19 @@ impl Client {
     /// A small binary answer with its type.
     pub async fn bytes(&self, api: &str, method: &str, known: u32, params: &[(&str, Value)], max: usize) -> Result<(String, Vec<u8>), Fail> {
         let r = self.open_stream(api, method, known, params).await?;
-        let kind = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").split(';').next().unwrap_or("").trim().to_string();
-        let data = tokio::time::timeout(self.timeout, remote::body(&self.http, r, max)).await.map_err(|_| Fail::new("timeout", "The NAS did not send all of it in time."))??;
+        let kind = r
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("application/octet-stream")
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let data = tokio::time::timeout(self.timeout, remote::body(&self.http, r, max))
+            .await
+            .map_err(|_| Fail::new("timeout", "The NAS did not send all of it in time."))??;
         Ok((kind, data))
     }
 
@@ -402,7 +450,8 @@ async fn facts(c: &Client) -> Result<Value, Fail> {
     let s = s.as_ref().unwrap_or(&none);
     let apis = c.apis();
     let version = d["version_string"].as_str().unwrap_or("DSM").to_string();
-    let model = [&s["cpu_vendor"], &s["cpu_family"], &s["cpu_series"]].iter().filter_map(|v| v.as_str()).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" ");
+    let model =
+        [&s["cpu_vendor"], &s["cpu_family"], &s["cpu_series"]].iter().filter_map(|v| v.as_str()).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" ");
     Ok(json!({
         "os": version, "version": d["version"], "model": d["model"], "serial": d["serial"], "memory": d["ram"].as_i64().map(|m| m << 20),
         "cpu_model": model, "cpu_cores": s["cpu_cores"],
@@ -436,7 +485,18 @@ pub async fn status(ctx: &Ctx<'_>) -> Result<Value, Fail> {
 
 /// Operations that use an API without a public guide.
 pub fn experimental(op: &str) -> bool {
-    const DOCUMENTED: &[&str] = &["info", "test_connection", "discover_capabilities", "system_info", "list_cameras", "camera_status", "camera_snapshot", "list_recordings", "search_recordings", "download_recording"];
+    const DOCUMENTED: &[&str] = &[
+        "info",
+        "test_connection",
+        "discover_capabilities",
+        "system_info",
+        "list_cameras",
+        "camera_status",
+        "camera_snapshot",
+        "list_recordings",
+        "search_recordings",
+        "download_recording",
+    ];
     let Some(o) = ops::find(&format!("synology_{op}")) else { return true };
     use ops::Category as C;
     !(DOCUMENTED.contains(&op) || op.starts_with("job_") || op.starts_with("list_devices") || matches!(o.category, C::Files | C::Downloads))
@@ -449,10 +509,16 @@ pub fn shows_media(op: &str) -> bool {
 pub async fn run(ctx: &Ctx<'_>, op: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
     let t = ctx.h.target.load_full();
     if !t.config.experimental && experimental(op) {
-        return Err(Fail::new("not_allowed", format!("This uses an interface without a public guide from Synology. Experimental functions are turned off for {}.", t.name)));
+        return Err(Fail::new(
+            "not_allowed",
+            format!("This uses an interface without a public guide from Synology. Experimental functions are turned off for {}.", t.name),
+        ));
     }
     if !t.config.media && shows_media(op) && !ctx.admin() {
-        return Err(Fail::new("not_allowed", format!("AI apps may not see camera pictures, recordings and photos of {}. An administrator can allow it in the device's settings.", t.name)));
+        return Err(Fail::new(
+            "not_allowed",
+            format!("AI apps may not see camera pictures, recordings and photos of {}. An administrator can allow it in the device's settings.", t.name),
+        ));
     }
     let c = client(ctx).await?;
     let hours = i64::from(t.config.capability_hours.unwrap_or(24));
@@ -495,7 +561,23 @@ fn without_secrets(v: &mut Value) {
         Value::Object(o) => {
             o.retain(|k, _| {
                 let k = k.to_lowercase();
-                !["password", "passwd", "secret", "token", "private_key", "privatekey", "api_key", "apikey", "credential", "passphrase", "access_key", "synotoken", "encryption_key"].iter().any(|s| k.contains(s))
+                ![
+                    "password",
+                    "passwd",
+                    "secret",
+                    "token",
+                    "private_key",
+                    "privatekey",
+                    "api_key",
+                    "apikey",
+                    "credential",
+                    "passphrase",
+                    "access_key",
+                    "synotoken",
+                    "encryption_key",
+                ]
+                .iter()
+                .any(|s| k.contains(s))
             });
             o.values_mut().for_each(without_secrets);
         }
@@ -535,7 +617,14 @@ mod tests {
         let other = ["SYNO.Virtualization.API.Guest"];
         let re = regex::Regex::new(r#""(SYNO\.[A-Za-z0-9.]+[A-Za-z0-9])""#).unwrap();
         let mut n = 0;
-        for src in [include_str!("mod.rs"), include_str!("system.rs"), include_str!("storage.rs"), include_str!("files.rs"), include_str!("docker.rs"), include_str!("media.rs")] {
+        for src in [
+            include_str!("mod.rs"),
+            include_str!("system.rs"),
+            include_str!("storage.rs"),
+            include_str!("files.rs"),
+            include_str!("docker.rs"),
+            include_str!("media.rs"),
+        ] {
             for c in re.captures_iter(src.split("#[cfg(test)]").next().unwrap()) {
                 let api = &c[1];
                 let family = ["SYNO.FileStation", "SYNO.DownloadStation", "SYNO.SurveillanceStation"].contains(&api);

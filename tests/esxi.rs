@@ -18,7 +18,15 @@ fn vcsim() -> Option<Esx> {
         return None;
     };
     let port = free_port();
-    let p = Proc(Command::new(path).args(["-esx", "-username", "root", "-password", "host secret pass", "-l", &format!("127.0.0.1:{port}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let p = Proc(
+        Command::new(path)
+            .args(["-esx", "-username", "root", "-password", "host secret pass", "-l", &format!("127.0.0.1:{port}")])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
     for _ in 0..200 {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
             return Some(Esx { _proc: p, port });
@@ -74,7 +82,9 @@ async fn with_export(mut esx: Esx, disks: usize) -> Esx {
             out.body(Body::from(a.bytes().await.unwrap())).unwrap()
         }
     });
-    tokio::spawn(async move { axum_server::bind_rustls(std::net::SocketAddr::from(([127, 0, 0, 1], port)), tls).serve(app.into_make_service()).await.unwrap() });
+    tokio::spawn(
+        async move { axum_server::bind_rustls(std::net::SocketAddr::from(([127, 0, 0, 1], port)), tls).serve(app.into_make_service()).await.unwrap() },
+    );
     eventually("the stand-in", async || tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok()).await;
     esx.port = port;
     esx
@@ -137,7 +147,6 @@ impl Lab {
     }
 }
 
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_is_read_and_managed() {
     let Some(l) = Lab::new().await else { return };
@@ -162,7 +171,9 @@ async fn a_host_is_read_and_managed() {
     let v = l.run("esxi_vm_info", json!({"vm": "made"})).await;
     assert_eq!((v["cpus"].as_i64(), v["memory_mb"].as_i64(), v["disks"][1]["size_gb"].as_f64()), (Some(4), Some(2048), Some(3.0)), "{v}");
 
-    for (op, more, state) in [("start", json!({}), "on"), ("restart", json!({"force": true}), "on"), ("suspend", json!({}), "suspended"), ("resume", json!({}), "on")] {
+    for (op, more, state) in
+        [("start", json!({}), "on"), ("restart", json!({"force": true}), "on"), ("suspend", json!({}), "suspended"), ("resume", json!({}), "on")]
+    {
         let mut a = more;
         a["vm"] = json!("made");
         assert_eq!(l.run(&format!("esxi_{op}_vm"), a).await["state"], state);
@@ -207,14 +218,22 @@ async fn a_deployment_goes_on_after_a_restart() {
     let f = tokio::fs::File::open(&iso).await.unwrap();
     let size = f.metadata().await.unwrap().len();
     let u = &l.hub.admin;
-    let r = u.http.post(format!("{}/api/v1/native/images?name=ubuntu-24.04.iso", u.base)).header("x-csrf-token", &u.csrf).header("content-length", size).body(reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::with_capacity(f, 1 << 20))).send().await.unwrap();
+    let r = u
+        .http
+        .post(format!("{}/api/v1/native/images?name=ubuntu-24.04.iso", u.base))
+        .header("x-csrf-token", &u.csrf)
+        .header("content-length", size)
+        .body(reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::with_capacity(f, 1 << 20)))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 200, "{}", r.text().await.unwrap());
     let lib = l.hub.admin.get("/native/images").await;
     let id = lib["images"][0]["id"].clone();
     let started = l.run("esxi_provision_vm", json!({"image": id, "name": "web-01", "cpus": 2, "memory_mb": 2048, "disk_gb": 20, "packages": ["docker"], "username": "anna", "ip": "192.0.2.10/24", "gateway": "192.0.2.1", "dns": ["192.0.2.1"]})).await;
     let v = l.until(&started, "Installing the system").await;
     assert_eq!(v["state"], "running", "{v}");
-    let vm = l.run("esxi_vm_info", json!({"vm": "web-01"})).await;
+    l.run("esxi_vm_info", json!({"vm": "web-01"})).await;
     drop(l.hub.proc.take());
     l.hub.proc = Some(start(&l.hub.dir, l.hub.port));
     wait_healthy(l.hub.base()).await;

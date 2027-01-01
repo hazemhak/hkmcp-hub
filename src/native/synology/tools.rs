@@ -1,7 +1,7 @@
 //! What AI apps and the dashboard can ask of a Synology NAS.
 use super::super::{
     Manager,
-    ops::{FILTER, LIMIT, LIST, OFFSET, Op, Param, Ty, opt, ops, req},
+    ops::{FILTER, LIMIT, LIST, OFFSET, Op, Param, Ty, ops, opt, req},
 };
 
 pub const GROUPS: &[(&str, &str)] = &[

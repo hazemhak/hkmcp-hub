@@ -27,7 +27,11 @@ fn container_view(x: &Value) -> Value {
         "started_at": x["State"]["StartedAt"], "exit_code": if running(x) { Value::Null } else { x["State"]["ExitCode"].clone() }, "project": x["Labels"]["com.docker.compose.project"], "package": x["is_package"]})
 }
 async fn container(c: &Client, asked: &str) -> Result<Value, Fail> {
-    containers(c).await?.into_iter().find(|x| name_of(x) == asked.trim_start_matches('/') || x["id"] == asked).ok_or_else(|| Fail::new("not_found", format!("There is no container \"{asked}\".")))
+    containers(c)
+        .await?
+        .into_iter()
+        .find(|x| name_of(x) == asked.trim_start_matches('/') || x["id"] == asked)
+        .ok_or_else(|| Fail::new("not_found", format!("There is no container \"{asked}\".")))
 }
 fn shown(d: &Value) -> Value {
     let (conf, host) = (&d["Config"], &d["HostConfig"]);
@@ -46,7 +50,10 @@ async fn control(c: &Client, a: &Map<String, Value>, method: &str) -> Result<Val
     c.call_for(CONTAINER, method, 1, &[("name", json!(name))], Duration::from_secs(120)).await?;
     let now = container(c, &name).await?;
     if running(&now) == (method == "stop") {
-        return Err(Fail::new("wrong_state", format!("The NAS answered, but the container is {}. Its log may say why.", now["status"].as_str().unwrap_or("in another state"))));
+        return Err(Fail::new(
+            "wrong_state",
+            format!("The NAS answered, but the container is {}. Its log may say why.", now["status"].as_str().unwrap_or("in another state")),
+        ));
     }
     Ok(container_view(&now))
 }
@@ -54,7 +61,11 @@ async fn control(c: &Client, a: &Map<String, Value>, method: &str) -> Result<Val
 /// `registry/name:tag` in parts: the registry, the repository and the tag.
 fn image_parts(s: &str) -> Result<(String, String, String), Fail> {
     let bad = || Fail::invalid(format!("\"{s}\" is not the name of an image"));
-    if s.is_empty() || s.contains('@') || !s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | ':' | '.' | '-' | '_')) || s.starts_with(['-', '/', '.']) {
+    if s.is_empty()
+        || s.contains('@')
+        || !s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | ':' | '.' | '-' | '_'))
+        || s.starts_with(['-', '/', '.'])
+    {
         return Err(bad());
     }
     let (name, tag) = match s.rsplit_once(':') {
@@ -62,7 +73,9 @@ fn image_parts(s: &str) -> Result<(String, String, String), Fail> {
         _ => (s, "latest"),
     };
     let (registry, repo) = match name.split_once('/') {
-        Some((r, rest)) if r.contains(['.', ':']) || r == "localhost" => (if matches!(r, "docker.io" | "index.docker.io") { HUB.to_string() } else { format!("https://{r}") }, rest),
+        Some((r, rest)) if r.contains(['.', ':']) || r == "localhost" => {
+            (if matches!(r, "docker.io" | "index.docker.io") { HUB.to_string() } else { format!("https://{r}") }, rest)
+        }
         _ => (HUB.to_string(), name),
     };
     if repo.is_empty() || tag.is_empty() {
@@ -72,12 +85,20 @@ fn image_parts(s: &str) -> Result<(String, String, String), Fail> {
 }
 async fn has_image(c: &Client, repo: &str, tag: &str) -> Result<Option<Value>, Fail> {
     let v = c.call(IMAGE, "list", 1, &[("limit", json!(-1)), ("offset", json!(0)), ("show_dsm", json!(false))]).await?;
-    Ok(list(&v, "images").iter().find(|i| i["repository"].as_str().is_some_and(|r| r == repo || r.ends_with(&format!("/{repo}"))) && list(i, "tags").iter().any(|t| t == tag)).cloned())
+    Ok(list(&v, "images")
+        .iter()
+        .find(|i| i["repository"].as_str().is_some_and(|r| r == repo || r.ends_with(&format!("/{repo}"))) && list(i, "tags").iter().any(|t| t == tag))
+        .cloned())
 }
 async fn pull(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>) -> Result<Value, Fail> {
     let (registry, repo, tag) = image_parts(text(a, "image"))?;
     let before = has_image(c, &repo, &tag).await?;
-    let plan = Plan { kind: "synology_pull", title: format!("Download {repo}:{tag} on {}", c.http.name), hosts: std::slice::from_ref(ctx.h), input: json!({"image": text(a, "image")}) };
+    let plan = Plan {
+        kind: "synology_pull",
+        title: format!("Download {repo}:{tag} on {}", c.http.name),
+        hosts: std::slice::from_ref(ctx.h),
+        input: json!({"image": text(a, "image")}),
+    };
     let c = c.clone();
     ctx.n
         .begin(ctx.caller, plan, move |p| async move {
@@ -138,7 +159,11 @@ fn check_compose(src: &str, r: &Rules<'_>) -> Result<Vec<String>, Fail> {
             match files::of_real(p) {
                 Some(s) => s,
                 None if r.privileged => return Ok(()),
-                None => return Err(no(format!("{what}: {p} is a folder of DSM itself. Containers only get folders inside shared folders, such as /volume1/docker/app."))),
+                None => {
+                    return Err(no(format!(
+                        "{what}: {p} is a folder of DSM itself. Containers only get folders inside shared folders, such as /volume1/docker/app."
+                    )));
+                }
             }
         } else {
             return Err(no(format!("{what}: write {p} as a full path such as /volume1/docker/app, or start it with ./")));
@@ -177,16 +202,39 @@ fn check_compose(src: &str, r: &Rules<'_>) -> Result<Vec<String>, Fail> {
             if o.get("privileged").is_some_and(|v| *v != json!(false)) {
                 return Err(no(format!("{name}: privileged gives the container the whole NAS. An administrator can allow it in the device's settings.")));
             }
-            for k in ["cap_add", "devices", "device_cgroup_rules", "security_opt", "cgroup_parent", "userns_mode", "cgroup", "sysctls", "gpus", "runtime", "use_api_socket", "group_add", "volumes_from", "post_start", "pre_stop"] {
-                let harmless = k == "security_opt" && text_list(&o.get(k).cloned().unwrap_or_default()).iter().all(|v| matches!(v.replace('=', ":").as_str(), "no-new-privileges:true" | "no-new-privileges"));
+            for k in [
+                "cap_add",
+                "devices",
+                "device_cgroup_rules",
+                "security_opt",
+                "cgroup_parent",
+                "userns_mode",
+                "cgroup",
+                "sysctls",
+                "gpus",
+                "runtime",
+                "use_api_socket",
+                "group_add",
+                "volumes_from",
+                "post_start",
+                "pre_stop",
+            ] {
+                let harmless = k == "security_opt"
+                    && text_list(&o.get(k).cloned().unwrap_or_default())
+                        .iter()
+                        .all(|v| matches!(v.replace('=', ":").as_str(), "no-new-privileges:true" | "no-new-privileges"));
                 if o.get(k).is_some_and(|v| !v.is_null() && *v != json!([])) && !harmless {
-                    return Err(no(format!("{name}: {k} gives the container rights over the NAS itself. An administrator can allow it in the device's settings.")));
+                    return Err(no(format!(
+                        "{name}: {k} gives the container rights over the NAS itself. An administrator can allow it in the device's settings."
+                    )));
                 }
             }
             for k in ["pid", "ipc", "uts", "network_mode"] {
                 let v = o.get(k).and_then(Value::as_str).unwrap_or("");
                 if v == "host" || v.contains('$') || v.starts_with("container:") {
-                    return Err(no(format!("{name}: {k}: {v} joins the container with the NAS or with others. An administrator can allow it in the device's settings.")));
+                    return Err(no(format!(
+                        "{name}: {k}: {v} joins the container with the NAS or with others. An administrator can allow it in the device's settings."
+                    )));
                 }
             }
         }
@@ -239,7 +287,9 @@ fn check_compose(src: &str, r: &Rules<'_>) -> Result<Vec<String>, Fail> {
         // The network of the NAS itself also goes by its name.
         let name = v["name"].as_str().unwrap_or(k);
         if !r.privileged && (name == "host" || name.contains('$') || v["driver"].as_str().is_some_and(|d| d == "host" || d.contains('$'))) {
-            return Err(no(format!("The network {k} joins containers with the NAS or cannot be checked. An administrator can allow it in the device's settings.")));
+            return Err(no(format!(
+                "The network {k} joins containers with the NAS or cannot be checked. An administrator can allow it in the device's settings."
+            )));
         }
     }
     for kind in ["secrets", "configs"] {
@@ -261,7 +311,11 @@ fn project_view(p: &Value) -> Value {
     json!({"id": p["id"], "name": p["name"], "state": p["status"], "path": p["share_path"].as_str().map(str::to_string).or_else(|| files::of_real(p["path"].as_str().unwrap_or(""))), "containers": list(p, "containerIds").len(), "changed_at": p["updated_at"], "package": p["is_package"]})
 }
 async fn project(c: &Client, asked: &str) -> Result<Value, Fail> {
-    projects(c).await?.into_iter().find(|p| p["id"] == asked || p["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(asked))).ok_or_else(|| Fail::new("not_found", format!("There is no project \"{asked}\".")))
+    projects(c)
+        .await?
+        .into_iter()
+        .find(|p| p["id"] == asked || p["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(asked)))
+        .ok_or_else(|| Fail::new("not_found", format!("There is no project \"{asked}\".")))
 }
 async fn project_control(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>, op: &str) -> Result<Value, Fail> {
     let p = project(c, text(a, "project")).await?;
@@ -273,7 +327,12 @@ async fn project_control(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>, op: 
         // Its file may have been changed since, also with the tools for files.
         let home = p["share_path"].as_str().map(str::to_string).or_else(|| files::of_real(p["path"].as_str().unwrap_or(""))).unwrap_or_default();
         let content = c.call(PROJECT, "get", 1, &[("id", id.clone())]).await?["content"].as_str().map(str::to_string);
-        let content = content.ok_or_else(|| Fail::new("refused_compose", "The compose file of this project could not be read, so it was not checked. An administrator can start the project in the dashboard."))?;
+        let content = content.ok_or_else(|| {
+            Fail::new(
+                "refused_compose",
+                "The compose file of this project could not be read, so it was not checked. An administrator can start the project in the dashboard.",
+            )
+        })?;
         let roots = files::roots(ctx);
         check_compose(&content, &Rules { privileged: ctx.h.target.load().config.privileged_containers, roots: roots.as_deref(), home: &home })?;
     }
@@ -290,19 +349,29 @@ async fn project_control(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>, op: 
 
 /// The state of every container of a project, from Docker itself.
 async fn members(c: &Client, project: &str) -> Result<Vec<Value>, Fail> {
-    Ok(containers(c).await?.iter().filter(|x| x["Labels"]["com.docker.compose.project"].as_str().is_some_and(|p| p.eq_ignore_ascii_case(project))).map(container_view).collect())
+    Ok(containers(c)
+        .await?
+        .iter()
+        .filter(|x| x["Labels"]["com.docker.compose.project"].as_str().is_some_and(|p| p.eq_ignore_ascii_case(project)))
+        .map(container_view)
+        .collect())
 }
 
 async fn deploy(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>, new: bool) -> Result<Value, Fail> {
     let content = text(a, "compose").to_string();
     if content.contains("[redacted]") {
         // The file was read here before, where secrets are taken out. Saving it would destroy them on the NAS.
-        return Err(Fail::invalid("The compose file still has [redacted] in place of a secret. Write the real value, or a variable that the .env file of the project sets"));
+        return Err(Fail::invalid(
+            "The compose file still has [redacted] in place of a secret. Write the real value, or a variable that the .env file of the project sets",
+        ));
     }
     let t = ctx.h.target.load_full();
     let (name, home, id) = if new {
         let name = text(a, "name").to_string();
-        if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_')) || !name.as_bytes()[0].is_ascii_alphanumeric() {
+        if name.is_empty()
+            || !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
+            || !name.as_bytes()[0].is_ascii_alphanumeric()
+        {
             return Err(Fail::invalid("The name of a project has small letters, digits, - and _"));
         }
         if projects(c).await?.iter().any(|p| p["name"] == name.as_str()) {
@@ -345,7 +414,20 @@ async fn deploy(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>, new: boo
                 }
                 None => {
                     p.step("Creating the project", 5).await?;
-                    let v = c.call(PROJECT, "create", 1, &[("name", json!(name)), ("share_path", json!(home)), ("content", json!(content)), ("enable_service_portal", json!(false)), ("service_portal_protocol", json!("http"))]).await?;
+                    let v = c
+                        .call(
+                            PROJECT,
+                            "create",
+                            1,
+                            &[
+                                ("name", json!(name)),
+                                ("share_path", json!(home)),
+                                ("content", json!(content)),
+                                ("enable_service_portal", json!(false)),
+                                ("service_portal_protocol", json!("http")),
+                            ],
+                        )
+                        .await?;
                     let id = match v["id"].as_str() {
                         Some(i) => json!(i),
                         None => project(&c, &name).await?["id"].clone(),
@@ -410,7 +492,16 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
         "container_logs" => {
             let x = container(c, text(a, "container")).await?;
             let n = a.get("limit").and_then(Value::as_i64).unwrap_or(100);
-            let q = [("name", json!(name_of(&x))), ("from", json!("")), ("to", json!("")), ("level", json!("")), ("keyword", json!(text(a, "filter"))), ("sort_dir", json!("DESC")), ("offset", json!(0)), ("limit", json!(n))];
+            let q = [
+                ("name", json!(name_of(&x))),
+                ("from", json!("")),
+                ("to", json!("")),
+                ("level", json!("")),
+                ("keyword", json!(text(a, "filter"))),
+                ("sort_dir", json!("DESC")),
+                ("offset", json!(0)),
+                ("limit", json!(n)),
+            ];
             let v = c.call("SYNO.Docker.Container.Log", "get", 1, &q).await?;
             json!({"container": name_of(&x), "total": v["total"], "lines": list(&v, "logs").iter().map(|l| json!({"time": l["created"], "stream": l["stream"], "text": redact(l["text"].as_str().unwrap_or("").trim_end())})).collect::<Vec<_>>()})
         }
@@ -448,8 +539,23 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
 pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Value>) -> Option<Result<Value, Fail>> {
     let mine = matches!(
         op,
-        "list_containers" | "container_info" | "container_stats" | "container_logs" | "start_container" | "stop_container" | "restart_container" | "list_images" | "pull_image" | "list_networks" | "list_projects" | "project_status"
-            | "start_project" | "stop_project" | "restart_project" | "deploy_compose" | "update_compose"
+        "list_containers"
+            | "container_info"
+            | "container_stats"
+            | "container_logs"
+            | "start_container"
+            | "stop_container"
+            | "restart_container"
+            | "list_images"
+            | "pull_image"
+            | "list_networks"
+            | "list_projects"
+            | "project_status"
+            | "start_project"
+            | "stop_project"
+            | "restart_project"
+            | "deploy_compose"
+            | "update_compose"
     );
     if !mine {
         return None;

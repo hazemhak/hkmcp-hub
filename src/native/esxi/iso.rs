@@ -217,7 +217,7 @@ impl<R: Read + Seek> Image<R> {
             let Some(r) = b.get(i..i + len).filter(|r| len >= 34 && 33 + r[32] as usize <= len) else { return Err(bad()) };
             let id = &r[33..33 + r[32] as usize];
             let name = if joliet {
-                String::from_utf16_lossy(&id.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect::<Vec<_>>())
+                String::from_utf16_lossy(&id.as_chunks().0.iter().map(|c| u16::from_be_bytes(*c)).collect::<Vec<_>>())
             } else {
                 rock_ridge(&r[33 + id.len() + (id.len() + 1) % 2..]).unwrap_or_else(|| String::from_utf8_lossy(id).into_owned())
             };

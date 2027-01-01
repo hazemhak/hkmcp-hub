@@ -453,7 +453,12 @@ impl Gateway {
                 }
                 let own = e.up.def.id == computer::SERVER_ID;
                 let shown = |name: &str| !own || computer::tools::shown(name, s.tools.mode("computer"), s.tools.picked("computer"));
-                raw.extend(e.tools.iter().filter(|t| t.enabled && shown(&t.tool.name) && pick.is_none_or(|p| p.contains(t.tool.name.as_ref()))).map(|t| (e.clone(), t)));
+                raw.extend(
+                    e.tools
+                        .iter()
+                        .filter(|t| t.enabled && shown(&t.tool.name) && pick.is_none_or(|p| p.contains(t.tool.name.as_ref())))
+                        .map(|t| (e.clone(), t)),
+                );
             }
             // Read-only groups list only tools an administrator confirmed as read-only.
             raw.retain(|(_, t)| !g.read_only || t.read_only);

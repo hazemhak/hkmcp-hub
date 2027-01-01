@@ -167,14 +167,15 @@ impl Computers {
     }
     /// By its id or its exact name. One that is closed for AI apps does not exist for them.
     async fn find(&self, who: &Caller, asked: &str) -> Result<Computer, Fail> {
-        let r: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} WHERE enabled=1 AND (mcp_enabled=1 OR ?) AND (id=? OR name=?) ORDER BY id=? DESC LIMIT 1")))
-            .bind(who.from != From::Mcp)
-            .bind(asked)
-            .bind(asked)
-            .bind(asked)
-            .fetch_optional(&self.db)
-            .await
-            .map_err(Fail::internal)?;
+        let r: Option<Row> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUMNS} WHERE enabled=1 AND (mcp_enabled=1 OR ?) AND (id=? OR name=?) ORDER BY id=? DESC LIMIT 1")))
+                .bind(who.from != From::Mcp)
+                .bind(asked)
+                .bind(asked)
+                .bind(asked)
+                .fetch_optional(&self.db)
+                .await
+                .map_err(Fail::internal)?;
         r.map(Computer::from).ok_or_else(|| Fail::new("not_found", format!("There is no computer \"{asked}\", or it is turned off. Use computer_list.")))
     }
     pub fn link(&self, id: &str) -> Option<Arc<Link>> {

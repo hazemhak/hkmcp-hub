@@ -33,16 +33,26 @@ impl Setup {
         let windows = family == Some(Family::Windows);
         let h = &self.hostname;
         let most = if windows { 15 } else { 63 };
-        if h.is_empty() || h.len() > most || h.starts_with('-') || h.ends_with('-') || !h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || h.chars().all(|c| c.is_ascii_digit()) {
+        if h.is_empty()
+            || h.len() > most
+            || h.starts_with('-')
+            || h.ends_with('-')
+            || !h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            || h.chars().all(|c| c.is_ascii_digit())
+        {
             return bad(format!("The host name needs 1 to {most} letters, digits and hyphens: {h}"));
         }
         let u = &self.username;
-        let fine = u.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && u.len() <= 20 && u.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')) && (windows || !u.chars().any(|c| c.is_ascii_uppercase()));
+        let fine = u.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && u.len() <= 20
+            && u.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+            && (windows || !u.chars().any(|c| c.is_ascii_uppercase()));
         if !fine || ["root", "daemon", "bin", "sys", "guest", "nobody", "system", "admin", "administrator"].contains(&u.to_lowercase().as_str()) {
             return bad(format!("The account name needs up to 20 small letters, digits, _ and -, and must not be one the system uses itself: {u}"));
         }
         for k in &self.ssh_keys {
-            russh::keys::parse_public_key_base64(k.split_whitespace().nth(1).unwrap_or("")).map_err(|_| Fail::invalid("An SSH key is not a public key in the form ssh-ed25519 AAAA..."))?;
+            russh::keys::parse_public_key_base64(k.split_whitespace().nth(1).unwrap_or(""))
+                .map_err(|_| Fail::invalid("An SSH key is not a public key in the form ssh-ed25519 AAAA..."))?;
             if k.len() > 2000 || k.chars().any(|c| c.is_control() || matches!(c, '"' | '\'' | '\\' | '$' | '`' | '<' | '>' | '&')) {
                 return bad("An SSH key has characters that do not belong there".into());
             }
@@ -64,13 +74,21 @@ impl Setup {
         if self.dns.iter().any(|d| d.parse::<std::net::IpAddr>().is_err()) {
             return bad("Name servers are written as addresses".into());
         }
-        if self.timezone.is_empty() || self.timezone.len() > 60 || self.timezone.contains("..") || !self.timezone.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '+' | '-')) {
+        if self.timezone.is_empty()
+            || self.timezone.len() > 60
+            || self.timezone.contains("..")
+            || !self.timezone.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '+' | '-'))
+        {
             return bad("The time zone looks like Europe/Berlin".into());
         }
         if self.keyboard.is_empty() || !self.keyboard.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return bad("The keyboard layout looks like us or de".into());
         }
-        let package = |p: &String| p.len() <= 80 && p.starts_with(|c: char| c.is_ascii_alphanumeric()) && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '_'));
+        let package = |p: &String| {
+            p.len() <= 80
+                && p.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '_'))
+        };
         if let Some(p) = self.packages.iter().find(|p| !package(p)) {
             return bad(format!("This is not the name of a package: {p}"));
         }
@@ -119,7 +137,11 @@ impl Setup {
             let _ = writeln!(s, "systemctl enable docker\nid {0} > /dev/null 2>&1 && usermod -aG docker {0}", self.username);
         }
         if !self.script.is_empty() {
-            let _ = writeln!(s, "echo {} | base64 -d > /root/hkmcp-setup.sh\nchmod 700 /root/hkmcp-setup.sh\n/bin/bash /root/hkmcp-setup.sh > /var/log/hkmcp-setup.log 2>&1 || echo failed >> /var/log/hkmcp-setup.log", B64.encode(&self.script));
+            let _ = writeln!(
+                s,
+                "echo {} | base64 -d > /root/hkmcp-setup.sh\nchmod 700 /root/hkmcp-setup.sh\n/bin/bash /root/hkmcp-setup.sh > /var/log/hkmcp-setup.log 2>&1 || echo failed >> /var/log/hkmcp-setup.log",
+                B64.encode(&self.script)
+            );
         }
         s
     }
@@ -206,7 +228,9 @@ pub fn cloud(s: &Setup, hash: &str, instance: &str) -> Vec<(&'static str, Vec<u8
 
 pub fn preseed(s: &Setup, hash: &str) -> Vec<u8> {
     let mut o = String::new();
-    let mut d = |k: &str, t: &str, v: &str| { let _ = writeln!(o, "d-i {k} {t} {v}"); };
+    let mut d = |k: &str, t: &str, v: &str| {
+        let _ = writeln!(o, "d-i {k} {t} {v}");
+    };
     d("debian-installer/locale", "string", "en_US.UTF-8");
     d("keyboard-configuration/xkb-keymap", "select", &s.keyboard);
     d("netcfg/choose_interface", "select", "auto");
@@ -258,16 +282,30 @@ pub fn preseed(s: &Setup, hash: &str) -> Vec<u8> {
     o.push_str("tasksel tasksel/first multiselect standard, ssh-server\npopularity-contest popularity-contest/participate boolean false\n");
     let mut last = s.last_step(Family::Debian);
     if !s.ssh_keys.is_empty() {
-        let _ = writeln!(last, "install -d -m 700 -o {0} -g {0} /home/{0}/.ssh\necho {1} | base64 -d > /home/{0}/.ssh/authorized_keys\nchown {0}:{0} /home/{0}/.ssh/authorized_keys\nchmod 600 /home/{0}/.ssh/authorized_keys", s.username, B64.encode(s.ssh_keys.join("\n") + "\n"));
+        let _ = writeln!(
+            last,
+            "install -d -m 700 -o {0} -g {0} /home/{0}/.ssh\necho {1} | base64 -d > /home/{0}/.ssh/authorized_keys\nchown {0}:{0} /home/{0}/.ssh/authorized_keys\nchmod 600 /home/{0}/.ssh/authorized_keys",
+            s.username,
+            B64.encode(s.ssh_keys.join("\n") + "\n")
+        );
     }
-    let _ = writeln!(o, "d-i preseed/late_command string echo {} | in-target sh -c 'base64 -d > /root/hkmcp-last.sh'; in-target bash /root/hkmcp-last.sh; in-target rm -f /root/hkmcp-last.sh", B64.encode(last));
+    let _ = writeln!(
+        o,
+        "d-i preseed/late_command string echo {} | in-target sh -c 'base64 -d > /root/hkmcp-last.sh'; in-target bash /root/hkmcp-last.sh; in-target rm -f /root/hkmcp-last.sh",
+        B64.encode(last)
+    );
     o.into_bytes()
 }
 
 pub fn kickstart(s: &Setup, hash: &str) -> Vec<u8> {
     let mut o = String::from("text\ncdrom\n");
     let net = match s.address() {
-        Ok((net, a)) => format!("--bootproto=static --ip={a} --netmask={} --gateway={}{}", net.netmask(), s.gateway.as_deref().unwrap_or(""), if s.dns.is_empty() { String::new() } else { format!(" --nameserver={}", s.dns.join(",")) }),
+        Ok((net, a)) => format!(
+            "--bootproto=static --ip={a} --netmask={} --gateway={}{}",
+            net.netmask(),
+            s.gateway.as_deref().unwrap_or(""),
+            if s.dns.is_empty() { String::new() } else { format!(" --nameserver={}", s.dns.join(",")) }
+        ),
         Err(_) => "--bootproto=dhcp".into(),
     };
     let _ = write!(
@@ -282,7 +320,12 @@ pub fn kickstart(s: &Setup, hash: &str) -> Vec<u8> {
     // Only what the disc has. The rest comes over the network in the last step.
     o.push_str("open-vm-tools\nopenssh-server\n%end\n\n%post --log=/root/hkmcp-post.log\n");
     let more: Vec<String> = s.packages_for(Family::RedHat).into_iter().filter(|p| !matches!(p.as_str(), "open-vm-tools" | "openssh-server")).collect();
-    let _ = writeln!(o, "dnf -y install {}\necho {} | base64 -d > /root/hkmcp-last.sh\nbash /root/hkmcp-last.sh\nrm -f /root/hkmcp-last.sh\n%end", more.join(" "), B64.encode(s.last_step(Family::RedHat)));
+    let _ = writeln!(
+        o,
+        "dnf -y install {}\necho {} | base64 -d > /root/hkmcp-last.sh\nbash /root/hkmcp-last.sh\nrm -f /root/hkmcp-last.sh\n%end",
+        more.join(" "),
+        B64.encode(s.last_step(Family::RedHat))
+    );
     o.into_bytes()
 }
 
@@ -290,7 +333,9 @@ pub fn kickstart(s: &Setup, hash: &str) -> Vec<u8> {
 fn windows_zone(z: &str) -> &'static str {
     match z {
         "Europe/London" | "Europe/Dublin" | "Europe/Lisbon" => "GMT Standard Time",
-        "Europe/Berlin" | "Europe/Amsterdam" | "Europe/Vienna" | "Europe/Zurich" | "Europe/Rome" | "Europe/Stockholm" | "Europe/Oslo" => "W. Europe Standard Time",
+        "Europe/Berlin" | "Europe/Amsterdam" | "Europe/Vienna" | "Europe/Zurich" | "Europe/Rome" | "Europe/Stockholm" | "Europe/Oslo" => {
+            "W. Europe Standard Time"
+        }
         "Europe/Paris" | "Europe/Madrid" | "Europe/Brussels" | "Europe/Copenhagen" => "Romance Standard Time",
         "Europe/Warsaw" | "Europe/Prague" | "Europe/Budapest" => "Central European Standard Time",
         "Europe/Istanbul" => "Turkey Standard Time",
@@ -331,10 +376,23 @@ pub fn autounattend(s: &Setup, password: &str) -> Vec<(&'static str, Vec<u8>)> {
     let x = |t: &str| quick_xml::escape::escape(t).into_owned();
     // Setup reads passwords in this form, which only keeps them from being seen in passing. The disc is deleted afterwards.
     let hidden = |t: &str| B64.encode(format!("{password}{t}").encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
-    let comp = |name: &str| format!("<component name=\"{name}\" processorArchitecture=\"amd64\" publicKeyToken=\"31bf3856ad364e35\" language=\"neutral\" versionScope=\"nonSxS\" xmlns:wcm=\"http://schemas.microsoft.com/WMIConfig/2002/State\">");
+    let comp = |name: &str| {
+        format!(
+            "<component name=\"{name}\" processorArchitecture=\"amd64\" publicKeyToken=\"31bf3856ad364e35\" language=\"neutral\" versionScope=\"nonSxS\" xmlns:wcm=\"http://schemas.microsoft.com/WMIConfig/2002/State\">"
+        )
+    };
     let (kb, user) = (windows_keyboard(&s.keyboard), x(&s.username));
-    let intl = |name: &str, more: &str| format!("{}{more}<InputLocale>{kb}</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale></component>", comp(name));
-    let key = if s.product_key.is_empty() { "<ProductKey><WillShowUI>OnError</WillShowUI></ProductKey>".into() } else { format!("<ProductKey><Key>{}</Key><WillShowUI>OnError</WillShowUI></ProductKey>", s.product_key) };
+    let intl = |name: &str, more: &str| {
+        format!(
+            "{}{more}<InputLocale>{kb}</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale></component>",
+            comp(name)
+        )
+    };
+    let key = if s.product_key.is_empty() {
+        "<ProductKey><WillShowUI>OnError</WillShowUI></ProductKey>".into()
+    } else {
+        format!("<ProductKey><Key>{}</Key><WillShowUI>OnError</WillShowUI></ProductKey>", s.product_key)
+    };
     let xml = format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<unattend xmlns=\"urn:schemas-microsoft-com:unattend\">\n<settings pass=\"windowsPE\">{}{}\
 <DiskConfiguration><Disk wcm:action=\"add\"><DiskID>0</DiskID><WillWipeDisk>true</WillWipeDisk><CreatePartitions>\
@@ -364,19 +422,36 @@ pub fn autounattend(s: &Setup, password: &str) -> Vec<(&'static str, Vec<u8>)> {
     let q = |t: &str| t.replace('\'', "''");
     let mut ps = String::from("$ErrorActionPreference = 'Continue'\nStart-Transcript -Path C:\\Windows\\Temp\\hkmcp-setup.log\n");
     if let Ok((net, a)) = s.address() {
-        let _ = writeln!(ps, "$nic = Get-NetAdapter -Physical | Sort-Object ifIndex | Select-Object -First 1\nSet-NetIPInterface -InterfaceIndex $nic.ifIndex -Dhcp Disabled\nNew-NetIPAddress -InterfaceIndex $nic.ifIndex -IPAddress {a} -PrefixLength {} -DefaultGateway {}", net.prefix_len(), s.gateway.as_deref().unwrap_or(""));
+        let _ = writeln!(
+            ps,
+            "$nic = Get-NetAdapter -Physical | Sort-Object ifIndex | Select-Object -First 1\nSet-NetIPInterface -InterfaceIndex $nic.ifIndex -Dhcp Disabled\nNew-NetIPAddress -InterfaceIndex $nic.ifIndex -IPAddress {a} -PrefixLength {} -DefaultGateway {}",
+            net.prefix_len(),
+            s.gateway.as_deref().unwrap_or("")
+        );
         let dns = if s.dns.is_empty() { s.gateway.iter().cloned().collect() } else { s.dns.clone() };
-        let _ = writeln!(ps, "Set-DnsClientServerAddress -InterfaceIndex $nic.ifIndex -ServerAddresses {}\nStart-Sleep 10", dns.iter().map(|d| format!("'{d}'")).collect::<Vec<_>>().join(","));
+        let _ = writeln!(
+            ps,
+            "Set-DnsClientServerAddress -InterfaceIndex $nic.ifIndex -ServerAddresses {}\nStart-Sleep 10",
+            dns.iter().map(|d| format!("'{d}'")).collect::<Vec<_>>().join(",")
+        );
     }
     ps.push_str("Get-Volume | Where-Object DriveLetter | ForEach-Object { $t = $_.DriveLetter + ':\\setup64.exe'; if ((Test-Path $t) -and (Test-Path ($_.DriveLetter + ':\\manifest.txt'))) { Start-Process $t -ArgumentList '/S /v\"/qn REBOOT=R\"' -Wait } }\n");
     if s.register {
         ps.push_str("Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0\nSet-Service sshd -StartupType Automatic\nStart-Service sshd\nif (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) { New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow }\n");
         if !s.ssh_keys.is_empty() {
-            let _ = writeln!(ps, "$keys = 'C:\\ProgramData\\ssh\\administrators_authorized_keys'\nSet-Content $keys @({}) -Encoding ascii\nicacls $keys /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F'", s.ssh_keys.iter().map(|k| format!("'{}'", q(k))).collect::<Vec<_>>().join(","));
+            let _ = writeln!(
+                ps,
+                "$keys = 'C:\\ProgramData\\ssh\\administrators_authorized_keys'\nSet-Content $keys @({}) -Encoding ascii\nicacls $keys /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F'",
+                s.ssh_keys.iter().map(|k| format!("'{}'", q(k))).collect::<Vec<_>>().join(",")
+            );
         }
     }
     if !s.script.is_empty() {
-        let _ = writeln!(ps, "[IO.File]::WriteAllBytes('C:\\Windows\\Temp\\hkmcp-profile.ps1', [Convert]::FromBase64String('{}'))\n& C:\\Windows\\Temp\\hkmcp-profile.ps1\nRemove-Item C:\\Windows\\Temp\\hkmcp-profile.ps1", B64.encode([b"\xef\xbb\xbf", s.script.as_bytes()].concat()));
+        let _ = writeln!(
+            ps,
+            "[IO.File]::WriteAllBytes('C:\\Windows\\Temp\\hkmcp-profile.ps1', [Convert]::FromBase64String('{}'))\n& C:\\Windows\\Temp\\hkmcp-profile.ps1\nRemove-Item C:\\Windows\\Temp\\hkmcp-profile.ps1",
+            B64.encode([b"\xef\xbb\xbf", s.script.as_bytes()].concat())
+        );
     }
     // Setup leaves a copy of the answers behind. Off means finished.
     ps.push_str("Remove-Item C:\\Windows\\Panther\\unattend.xml, C:\\Windows\\Panther\\Unattend\\unattend.xml, C:\\Windows\\System32\\Sysprep\\unattend.xml -ErrorAction SilentlyContinue\nStop-Transcript\nshutdown.exe /s /t 5 /f\n");
@@ -421,7 +496,13 @@ mod tests {
         for p in ["a b", "-y", "x;reboot", "$(id)", ""] {
             bad(&|s| s.packages = vec![p.into()]);
         }
-        for (ip, g) in [("192.168.1.25", Some("192.168.1.1")), ("192.168.1.25/24", None), ("192.168.1.25/24", Some("10.0.0.1")), ("192.168.1.0/24", Some("192.168.1.1")), ("192.168.1.1/24", Some("192.168.1.1"))] {
+        for (ip, g) in [
+            ("192.168.1.25", Some("192.168.1.1")),
+            ("192.168.1.25/24", None),
+            ("192.168.1.25/24", Some("10.0.0.1")),
+            ("192.168.1.0/24", Some("192.168.1.1")),
+            ("192.168.1.1/24", Some("192.168.1.1")),
+        ] {
             bad(&|s| (s.ip, s.gateway) = (Some(ip.into()), g.map(Into::into)));
         }
         bad(&|s| s.ssh_keys = vec!["ssh-ed25519 nonsense".into()]);
@@ -440,11 +521,16 @@ mod tests {
         let v: Value = serde_yaml_ng::from_str(&t).unwrap();
         let a = &v["autoinstall"];
         assert!(t.starts_with("#cloud-config\n"));
-        assert_eq!((a["identity"]["hostname"].as_str(), a["network"]["ethernets"]["lan"]["addresses"][0].as_str(), a["shutdown"].as_str()), (Some("hermes-02"), Some("192.168.1.25/24"), Some("poweroff")));
+        assert_eq!(
+            (a["identity"]["hostname"].as_str(), a["network"]["ethernets"]["lan"]["addresses"][0].as_str(), a["shutdown"].as_str()),
+            (Some("hermes-02"), Some("192.168.1.25/24"), Some("poweroff"))
+        );
         assert!(a["packages"].as_array().unwrap().contains(&json!("docker-compose-v2")));
         assert_eq!(a["user-data"]["runcmd"], json!([["usermod", "-aG", "docker", "hazem"]]));
         let p = String::from_utf8(preseed(&s, "$6$hash")).unwrap();
-        assert!(p.contains("d-i netcfg/get_netmask string 255.255.255.0\n") && p.contains("docker.io") && p.contains("user-password-crypted password $6$hash\n"));
+        assert!(
+            p.contains("d-i netcfg/get_netmask string 255.255.255.0\n") && p.contains("docker.io") && p.contains("user-password-crypted password $6$hash\n")
+        );
         let k = String::from_utf8(kickstart(&s, "$6$hash")).unwrap();
         assert!(k.contains("--ip=192.168.1.25 --netmask=255.255.255.0 --gateway=192.168.1.1 --nameserver=1.1.1.1") && k.contains("\npoweroff\n"));
         let w = autounattend(&Setup { register: true, packages: vec![], ..s }, "p<w>\"");

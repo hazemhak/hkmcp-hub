@@ -1,12 +1,17 @@
 //! Disks, CD drives and the files on datastores.
+use super::super::{
+    page,
+    tasks::{Plan, Progress},
+    text,
+    transfer::Source,
+};
 use super::{
     Client, Ctx, DsPath, Fail, Mor, Obj, allowed,
     host::{self, gb},
-    machines::{devices, int, is_nic, label, must_be_off, on, pick_store, reconfigure, set_connected, valid_name, free_name},
+    machines::{devices, free_name, int, is_nic, label, must_be_off, on, pick_store, reconfigure, set_connected, valid_name},
     nfc,
     xml::{Node, W},
 };
-use super::super::{page, tasks::{Plan, Progress}, text, transfer::Source};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Map, Value, json};
 use std::{sync::Arc, time::Duration};
@@ -30,7 +35,13 @@ pub(super) fn of(o: &Obj) -> Vec<Disk<'_>> {
     devices(o)
         .into_iter()
         .filter(|d| d.ty == "VirtualDisk")
-        .map(|d| Disk { node: d, label: label(d), file: d.str("backing.fileName"), kb: d.int("capacityInKB").unwrap_or(0), child: !d.at("backing.parent").is_none() })
+        .map(|d| Disk {
+            node: d,
+            label: label(d),
+            file: d.str("backing.fileName"),
+            kb: d.int("capacityInKB").unwrap_or(0),
+            child: !d.at("backing.parent").is_none(),
+        })
         .collect()
 }
 
@@ -47,17 +58,25 @@ pub(super) fn write_disk(w: &mut W, key: i64, controller: i64, unit: i64, file: 
 pub(super) fn write_cd(w: &mut W, key: i64, controller: i64, unit: i64, image: Option<&DsPath>) {
     w.t("key", key);
     match image {
-        Some(p) => w.typed("backing", "VirtualCdromIsoBackingInfo", |w| { w.t("fileName", p); }),
-        None => w.typed("backing", "VirtualCdromRemotePassthroughBackingInfo", |w| { w.t("deviceName", "").t("exclusive", false); }),
+        Some(p) => w.typed("backing", "VirtualCdromIsoBackingInfo", |w| {
+            w.t("fileName", p);
+        }),
+        None => w.typed("backing", "VirtualCdromRemotePassthroughBackingInfo", |w| {
+            w.t("deviceName", "").t("exclusive", false);
+        }),
     };
-    w.el("connectable", |w| { w.t("startConnected", image.is_some()).t("allowGuestControl", true).t("connected", image.is_some()); });
+    w.el("connectable", |w| {
+        w.t("startConnected", image.is_some()).t("allowGuestControl", true).t("connected", image.is_some());
+    });
     w.t("controllerKey", controller).t("unitNumber", unit);
 }
 
 /// A free place on a SCSI controller. 7 belongs to the controller itself.
 fn free_slot(o: &Obj) -> Result<(i64, i64), Fail> {
     let all = devices(o);
-    for c in all.iter().filter(|d| matches!(d.ty.as_str(), "ParaVirtualSCSIController" | "VirtualLsiLogicController" | "VirtualLsiLogicSASController" | "VirtualBusLogicController")) {
+    for c in all.iter().filter(|d| {
+        matches!(d.ty.as_str(), "ParaVirtualSCSIController" | "VirtualLsiLogicController" | "VirtualLsiLogicSASController" | "VirtualBusLogicController")
+    }) {
         let key = c.int("key").unwrap_or(0);
         let used: Vec<i64> = all.iter().filter(|d| d.int("controllerKey") == Some(key)).filter_map(|d| d.int("unitNumber")).collect();
         if let Some(u) = (0..16).find(|u| *u != 7 && !used.contains(u)) {
@@ -69,7 +88,9 @@ fn free_slot(o: &Obj) -> Result<(i64, i64), Fail> {
 fn find<'a>(o: &'a Obj, asked: &str) -> Result<Disk<'a>, Fail> {
     let all = of(o);
     let names = all.iter().map(|d| d.label).collect::<Vec<_>>().join(", ");
-    all.into_iter().find(|d| d.label.eq_ignore_ascii_case(asked)).ok_or_else(|| Fail::new("not_found", format!("{} has no disk \"{asked}\". It has: {names}", o.str("name"))))
+    all.into_iter()
+        .find(|d| d.label.eq_ignore_ascii_case(asked))
+        .ok_or_else(|| Fail::new("not_found", format!("{} has no disk \"{asked}\". It has: {names}", o.str("name"))))
 }
 
 async fn add(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
@@ -81,7 +102,9 @@ async fn add(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Value,
     pick_store(c, &store, if thin == "thin" { 1 } else { size }).await?;
     let body = W::new(|w| {
         w.el("deviceChange", |w| {
-            w.t("operation", "add").t("fileOperation", "create").typed("device", "VirtualDisk", |w| write_disk(w, -101, ctrl, unit, format!("[{store}]"), thin, size));
+            w.t("operation", "add")
+                .t("fileOperation", "create")
+                .typed("device", "VirtualDisk", |w| write_disk(w, -101, ctrl, unit, format!("[{store}]"), thin, size));
         });
     });
     reconfigure(ctx, c, &o.mor, &body).await?;
@@ -126,26 +149,49 @@ pub(super) async fn attach_to(ctx: &Ctx<'_>, c: &Client, vm: &Mor, p: &DsPath) -
     let body = W::new(|w| {
         w.el("deviceChange", |w| {
             w.t("operation", "add").typed("device", "VirtualDisk", |w| {
-                w.t("key", -101).typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| { w.t("fileName", p).t("diskMode", "persistent"); });
+                w.t("key", -101).typed("backing", "VirtualDiskFlatVer2BackingInfo", |w| {
+                    w.t("fileName", p).t("diskMode", "persistent");
+                });
                 w.t("controllerKey", ctrl).t("unitNumber", unit).t("capacityInKB", 0);
             });
         });
     });
     reconfigure(ctx, c, vm, &body).await
 }
-pub(super) async fn copy(c: &Client, from: impl std::fmt::Display, to: &DsPath, provisioning: &str, ct: &CancellationToken, seen: impl FnMut(i64)) -> Result<(), Fail> {
+pub(super) async fn copy(
+    c: &Client,
+    from: impl std::fmt::Display,
+    to: &DsPath,
+    provisioning: &str,
+    ct: &CancellationToken,
+    seen: impl FnMut(i64),
+) -> Result<(), Fail> {
     let body = W::new(|w| {
         w.t("sourceName", from).mor("sourceDatacenter", &c.place.datacenter).t("destName", to).mor("destDatacenter", &c.place.datacenter);
-        w.typed("destSpec", "VirtualDiskSpec", |w| { w.t("diskType", match provisioning { "thin" => "thin", "thick" => "preallocated", _ => "eagerZeroedThick" }).t("adapterType", "lsiLogic"); });
+        w.typed("destSpec", "VirtualDiskSpec", |w| {
+            w.t(
+                "diskType",
+                match provisioning {
+                    "thin" => "thin",
+                    "thick" => "preallocated",
+                    _ => "eagerZeroedThick",
+                },
+            )
+            .t("adapterType", "lsiLogic");
+        });
         w.t("force", false);
     });
     c.task("CopyVirtualDisk_Task", &c.manager("virtualDiskManager")?, &body, ct, Duration::from_secs(12 * 3600), seen).await?;
     Ok(())
 }
 pub(super) async fn extend(c: &Client, p: &DsPath, disk_gb: i64, ct: &CancellationToken) -> Result<(), Fail> {
-    let body = W::new(|w| { w.t("name", p).mor("datacenter", &c.place.datacenter).t("newCapacityKb", disk_gb << 20).t("eagerZero", false); });
+    let body = W::new(|w| {
+        w.t("name", p).mor("datacenter", &c.place.datacenter).t("newCapacityKb", disk_gb << 20).t("eagerZero", false);
+    });
     match c.task("ExtendVirtualDisk_Task", &c.manager("virtualDiskManager")?, &body, ct, Duration::from_secs(3600), |_| {}).await {
-        Err(f) if f.code == "invalid_request" => Err(Fail::invalid(format!("The prepared disk cannot be made {disk_gb} GB large. It never gets smaller: {}", f.message))),
+        Err(f) if f.code == "invalid_request" => {
+            Err(Fail::invalid(format!("The prepared disk cannot be made {disk_gb} GB large. It never gets smaller: {}", f.message)))
+        }
         r => r.map(drop),
     }
 }
@@ -168,7 +214,16 @@ async fn detach(ctx: &Ctx<'_>, c: &Client, a: &Map<String, Value>) -> Result<Val
     let d = find(&o, text(a, "disk"))?;
     let file = d.file.to_string();
     // Without a file operation the file stays.
-    let body = W::new(|w| { w.el("deviceChange", |w| { w.t("operation", "remove").typed("device", "VirtualDisk", |w| { w.t("key", d.node.int("key").unwrap_or(0)).t("controllerKey", d.node.int("controllerKey").unwrap_or(0)).maybe("unitNumber", d.node.int("unitNumber")).t("capacityInKB", d.kb); }); }); });
+    let body = W::new(|w| {
+        w.el("deviceChange", |w| {
+            w.t("operation", "remove").typed("device", "VirtualDisk", |w| {
+                w.t("key", d.node.int("key").unwrap_or(0))
+                    .t("controllerKey", d.node.int("controllerKey").unwrap_or(0))
+                    .maybe("unitNumber", d.node.int("unitNumber"))
+                    .t("capacityInKB", d.kb);
+            });
+        });
+    });
     reconfigure(ctx, c, &o.mor, &body).await?;
     let mut v = shown(c, &o).await?;
     v["file_stays_at"] = json!(file);
@@ -199,13 +254,19 @@ pub(super) async fn set_cd(ctx: &Ctx<'_>, c: &Client, vm: &Mor, image: Option<&D
         None => {
             for d in cds.iter().filter(|d| d.opt("backing.fileName").is_some()) {
                 changes.push(W::new(|w| {
-                    w.t("operation", "edit").typed("device", "VirtualCdrom", |w| write_cd(w, d.int("key").unwrap_or(0), d.int("controllerKey").unwrap_or(0), d.int("unitNumber").unwrap_or(0), None));
+                    w.t("operation", "edit").typed("device", "VirtualCdrom", |w| {
+                        write_cd(w, d.int("key").unwrap_or(0), d.int("controllerKey").unwrap_or(0), d.int("unitNumber").unwrap_or(0), None)
+                    });
                 }));
             }
         }
     }
     if !changes.is_empty() {
-        let body = W::new(|w| changes.iter().for_each(|x| { w.el("deviceChange", |w| w.0.push_str(x)); }));
+        let body = W::new(|w| {
+            changes.iter().for_each(|x| {
+                w.el("deviceChange", |w| w.0.push_str(x));
+            })
+        });
         reconfigure(ctx, c, vm, &body).await?;
     }
     Ok(changes.len())
@@ -219,10 +280,14 @@ pub(super) async fn search(c: &Client, p: &DsPath, pattern: &[&str], deep: bool,
     let browser = store.as_ref().and_then(|d| Mor::of(d.at("browser"))).ok_or_else(|| Fail::new("not_found", format!("There is no datastore {}.", p.store)))?;
     let body = W::new(|w| {
         w.t("datastorePath", p).el("searchSpec", |w| {
-            w.el("details", |w| { w.t("fileType", true).t("fileSize", true).t("modification", true).t("fileOwner", false); });
+            w.el("details", |w| {
+                w.t("fileType", true).t("fileSize", true).t("modification", true).t("fileOwner", false);
+            });
             w.t("searchCaseInsensitive", true);
             // Without any pattern some versions find nothing.
-            (if pattern.is_empty() { &["*"] } else { pattern }).iter().for_each(|m| { w.t("matchPattern", m); });
+            (if pattern.is_empty() { &["*"] } else { pattern }).iter().for_each(|m| {
+                w.t("matchPattern", m);
+            });
             w.t("sortFoldersFirst", true);
         });
     });
@@ -261,7 +326,9 @@ pub(super) async fn make_folder(c: &Client, p: &DsPath) -> Result<(), Fail> {
     if p.path.is_empty() {
         return Ok(());
     }
-    let body = W::new(|w| { w.t("name", p).mor("datacenter", &c.place.datacenter).t("createParentDirectories", true); });
+    let body = W::new(|w| {
+        w.t("name", p).mor("datacenter", &c.place.datacenter).t("createParentDirectories", true);
+    });
     match c.call("MakeDirectory", &c.manager("fileManager")?, &body).await {
         Err(f) if f.code != "exists" => Err(f),
         _ => Ok(()),
@@ -271,14 +338,17 @@ pub(super) async fn delete(c: &Client, p: &DsPath, ct: &CancellationToken) -> Re
     if p.path.is_empty() {
         return Err(Fail::invalid("a datastore itself is never deleted"));
     }
-    let body = W::new(|w| { w.t("name", p).mor("datacenter", &c.place.datacenter); });
+    let body = W::new(|w| {
+        w.t("name", p).mor("datacenter", &c.place.datacenter);
+    });
     c.task("DeleteDatastoreFile_Task", &c.manager("fileManager")?, &body, ct, Duration::from_secs(120), |_| {}).await?;
     Ok(())
 }
 
 async fn usage(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
     let name = text(a, "datastore");
-    let mut s = host::stores(c).await?.into_iter().find(|s| s["name"] == name).ok_or_else(|| Fail::new("not_found", format!("There is no datastore {name}.")))?;
+    let mut s =
+        host::stores(c).await?.into_iter().find(|s| s["name"] == name).ok_or_else(|| Fail::new("not_found", format!("There is no datastore {name}.")))?;
     let id = s["id"].as_str().unwrap_or("").to_string();
     let mut all: Vec<Value> = c
         .every("VirtualMachine", &["name", "storage.perDatastoreUsage"])
@@ -326,7 +396,10 @@ pub async fn read_file(ctx: &Ctx<'_>, c: &Client, path: &str) -> Result<Source, 
     let p = allowed(ctx, path)?;
     // The disk of a running machine would be torn, and its memory holds everything it knows.
     if sensitive(&p) && !p.path.to_lowercase().ends_with(".vmx") && !ctx.admin() {
-        return Err(Fail::new("refused_critical", "Disks and memory of virtual machines are not copied as files. Use the backup, which makes sure that the copy is whole."));
+        return Err(Fail::new(
+            "refused_critical",
+            "Disks and memory of virtual machines are not copied as files. Use the backup, which makes sure that the copy is whole.",
+        ));
     }
     nfc::get(c, &p).await
 }
@@ -343,7 +416,12 @@ async fn clone(ctx: &Ctx<'_>, c: &Arc<Client>, a: &Map<String, Value>) -> Result
     if exists(c, &folder, ctx.ct).await? {
         return Err(Fail::new("exists", format!("There is a folder {folder} already.")));
     }
-    let plan = Plan { kind: "esxi_clone", title: format!("Copy {} to {new}", o.str("name")), hosts: std::slice::from_ref(ctx.h), input: json!({"from": o.str("name"), "to": new}) };
+    let plan = Plan {
+        kind: "esxi_clone",
+        title: format!("Copy {} to {new}", o.str("name")),
+        hosts: std::slice::from_ref(ctx.h),
+        input: json!({"from": o.str("name"), "to": new}),
+    };
     let c = c.clone();
     ctx.n.begin(ctx.caller, plan, move |p| copy_machine(p, c, o, new, folder, thin)).await
 }
@@ -368,7 +446,9 @@ async fn copy_machine(p: Progress, c: Arc<Client>, o: Obj, new: String, folder: 
         c.task("CreateVM_Task", &c.place.vm_folder, &body, &ct, Duration::from_secs(300), |_| {}).await
     };
     match work.await {
-        Ok(r) => Ok(json!({"id": r.text, "name": new, "state": "off", "note": "The copy has the same host name and addresses inside. Change them before both run in one network."})),
+        Ok(r) => Ok(
+            json!({"id": r.text, "name": new, "state": "off", "note": "The copy has the same host name and addresses inside. Change them before both run in one network."}),
+        ),
         Err(f) => {
             // Nothing else uses this folder: it did not exist before.
             let _ = delete(&c, &folder, &CancellationToken::new()).await;
@@ -380,8 +460,12 @@ async fn copy_machine(p: Progress, c: Arc<Client>, o: Obj, new: String, folder: 
 pub(super) fn copied_spec(o: &Obj, name: &str, folder: &DsPath, files: &[DsPath]) -> String {
     W::new(|w| {
         w.t("name", name).t("guestId", o.str("config.guestId")).maybe("annotation", o.opt("config.annotation"));
-        w.el("files", |w| { w.t("vmPathName", format!("[{}] {}/{}.vmx", folder.store, folder.path, name)); });
-        w.maybe("numCPUs", o.int("config.hardware.numCPU")).maybe("numCoresPerSocket", o.int("config.hardware.numCoresPerSocket")).maybe("memoryMB", o.int("config.hardware.memoryMB"));
+        w.el("files", |w| {
+            w.t("vmPathName", format!("[{}] {}/{}.vmx", folder.store, folder.path, name));
+        });
+        w.maybe("numCPUs", o.int("config.hardware.numCPU"))
+            .maybe("numCoresPerSocket", o.int("config.hardware.numCoresPerSocket"))
+            .maybe("memoryMB", o.int("config.hardware.memoryMB"));
         let mut files = files.iter();
         for d in devices(o) {
             let file = (d.ty == "VirtualDisk").then(|| files.next()).flatten();
@@ -399,13 +483,29 @@ pub(super) fn copied_spec(o: &Obj, name: &str, folder: &DsPath, files: &[DsPath]
 }
 /// One device for the copy, or nothing for what every machine has anyway.
 fn copied_device(d: &Node, file: Option<&DsPath>) -> Option<Node> {
-    let controller = d.ty.ends_with("Controller") && !matches!(d.ty.as_str(), "VirtualIDEController" | "VirtualPS2Controller" | "VirtualPCIController" | "VirtualSIOController");
+    let controller = d.ty.ends_with("Controller")
+        && !matches!(d.ty.as_str(), "VirtualIDEController" | "VirtualPS2Controller" | "VirtualPCIController" | "VirtualSIOController");
     if !(controller || is_nic(d) || matches!(d.ty.as_str(), "VirtualDisk" | "VirtualCdrom")) {
         return None;
     }
     let mut n = d.clone();
     n.name = "device".into();
-    n.kids.retain(|k| !matches!(k.name.as_str(), "deviceInfo" | "macAddress" | "device" | "slotInfo" | "externalId" | "diskObjectId" | "shares" | "storageIOAllocation" | "vDiskId" | "numaNode" | "iofilter"));
+    n.kids.retain(|k| {
+        !matches!(
+            k.name.as_str(),
+            "deviceInfo"
+                | "macAddress"
+                | "device"
+                | "slotInfo"
+                | "externalId"
+                | "diskObjectId"
+                | "shares"
+                | "storageIOAllocation"
+                | "vDiskId"
+                | "numaNode"
+                | "iofilter"
+        )
+    });
     let leaf = |name: &str, text: String| Node { name: name.into(), text, ..Default::default() };
     for k in &mut n.kids {
         match k.name.as_str() {
@@ -436,46 +536,59 @@ pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String
         "detach_disk" => detach(ctx, c, a).await,
         "clone_vm" => clone(ctx, c, a).await,
         "datastore_usage" => usage(c, a).await,
-        "datastore_files" => async {
-            let p = allowed(ctx, text(a, "path"))?;
-            let all = search(c, &p, &[], false, ctx.ct).await?;
-            let mut v = page("entries", all, a, 100);
-            v["path"] = json!(p.to_string());
-            Ok(v)
+        "datastore_files" => {
+            async {
+                let p = allowed(ctx, text(a, "path"))?;
+                let all = search(c, &p, &[], false, ctx.ct).await?;
+                let mut v = page("entries", all, a, 100);
+                v["path"] = json!(p.to_string());
+                Ok(v)
+            }
+            .await
         }
-        .await,
         "list_isos" => isos(c, ctx.ct).await.map(|l| page("images", l, a, 100)),
-        "upload_file" => async {
-            let data = STANDARD.decode(text(a, "content_base64").trim()).map_err(|_| Fail::invalid("content_base64 is not valid Base64"))?;
-            write_file(ctx, c, text(a, "path"), on(a, "overwrite"), Source::bytes(data)).await
-        }
-        .await,
-        "download_file" => async {
-            let cap = (ctx.n.settings.load().native.max_output_kb as usize * 1024).min(16 << 20);
-            let s = read_file(ctx, c, text(a, "path")).await?;
-            if s.size > cap as u64 {
-                return Err(Fail::new("too_large", format!("The file has {} MB. Copy it to another device with infrastructure_transfer_file instead.", s.size >> 20)));
+        "upload_file" => {
+            async {
+                let data = STANDARD.decode(text(a, "content_base64").trim()).map_err(|_| Fail::invalid("content_base64 is not valid Base64"))?;
+                write_file(ctx, c, text(a, "path"), on(a, "overwrite"), Source::bytes(data)).await
             }
-            let data = s.collect(cap).await?;
-            Ok(json!({"path": text(a, "path"), "size": data.len(), "content_base64": STANDARD.encode(data)}))
+            .await
         }
-        .await,
-        "mount_iso" => async {
-            let p = allowed(ctx, text(a, "path"))?;
-            if !exists(c, &p, ctx.ct).await? {
-                return Err(Fail::new("not_found", format!("{p} does not exist.")));
+        "download_file" => {
+            async {
+                let cap = (ctx.n.settings.load().native.max_output_kb as usize * 1024).min(16 << 20);
+                let s = read_file(ctx, c, text(a, "path")).await?;
+                if s.size > cap as u64 {
+                    return Err(Fail::new(
+                        "too_large",
+                        format!("The file has {} MB. Copy it to another device with infrastructure_transfer_file instead.", s.size >> 20),
+                    ));
+                }
+                let data = s.collect(cap).await?;
+                Ok(json!({"path": text(a, "path"), "size": data.len(), "content_base64": STANDARD.encode(data)}))
             }
-            let o = c.vm(text(a, "vm"), &[]).await?;
-            set_cd(ctx, c, &o.mor, Some(&p)).await?;
-            Ok(json!({"name": o.str("name"), "image": p.to_string(), "inserted": true}))
+            .await
         }
-        .await,
-        "unmount_iso" => async {
-            let o = c.vm(text(a, "vm"), &[]).await?;
-            let n = set_cd(ctx, c, &o.mor, None).await?;
-            Ok(json!({"name": o.str("name"), "taken_out": n}))
+        "mount_iso" => {
+            async {
+                let p = allowed(ctx, text(a, "path"))?;
+                if !exists(c, &p, ctx.ct).await? {
+                    return Err(Fail::new("not_found", format!("{p} does not exist.")));
+                }
+                let o = c.vm(text(a, "vm"), &[]).await?;
+                set_cd(ctx, c, &o.mor, Some(&p)).await?;
+                Ok(json!({"name": o.str("name"), "image": p.to_string(), "inserted": true}))
+            }
+            .await
         }
-        .await,
+        "unmount_iso" => {
+            async {
+                let o = c.vm(text(a, "vm"), &[]).await?;
+                let n = set_cd(ctx, c, &o.mor, None).await?;
+                Ok(json!({"name": o.str("name"), "taken_out": n}))
+            }
+            .await
+        }
         _ => return None,
     })
 }

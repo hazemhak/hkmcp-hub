@@ -44,7 +44,14 @@ fn camera_state(n: i64) -> &'static str {
     }
 }
 async fn cameras(c: &Client) -> Result<Vec<Value>, Fail> {
-    let q = [("offset", json!(0)), ("limit", json!(-1)), ("basic", json!(true)), ("streamInfo", json!(true)), ("privCamType", json!(1)), ("blIncludeDeletedCam", json!(false))];
+    let q = [
+        ("offset", json!(0)),
+        ("limit", json!(-1)),
+        ("basic", json!(true)),
+        ("streamInfo", json!(true)),
+        ("privCamType", json!(1)),
+        ("blIncludeDeletedCam", json!(false)),
+    ];
     Ok(list(&c.call(CAMERA, "List", 9, &q).await?, "cameras").to_vec())
 }
 fn camera_name(x: &Value) -> &str {
@@ -54,7 +61,11 @@ fn camera_view(x: &Value) -> Value {
     json!({"id": x["id"], "name": camera_name(x), "vendor": x["vendor"], "model": x["model"], "enabled": x["enabled"], "state": num(&x["status"]).or(num(&x["camStatus"])).map(camera_state), "recording": num(&x["recStatus"]).map(|n| n > 0)})
 }
 async fn camera(c: &Client, asked: &str) -> Result<Value, Fail> {
-    cameras(c).await?.into_iter().find(|x| camera_name(x).eq_ignore_ascii_case(asked) || num(&x["id"]).is_some_and(|i| i.to_string() == asked)).ok_or_else(|| Fail::new("not_found", format!("There is no camera \"{asked}\".")))
+    cameras(c)
+        .await?
+        .into_iter()
+        .find(|x| camera_name(x).eq_ignore_ascii_case(asked) || num(&x["id"]).is_some_and(|i| i.to_string() == asked))
+        .ok_or_else(|| Fail::new("not_found", format!("There is no camera \"{asked}\".")))
 }
 async fn recordings(c: &Client, a: &Map<String, Value>, motion: bool) -> Result<Value, Fail> {
     let n = |k: &str, d: i64| a.get(k).and_then(Value::as_i64).unwrap_or(d);
@@ -82,7 +93,11 @@ async fn recordings(c: &Client, a: &Map<String, Value>, motion: bool) -> Result<
         .collect();
     let mut out = json!({"total": v["total"], "recordings": l});
     if motion {
-        out["note"] = if !all.is_empty() && all.iter().all(|r| why(r).is_none()) { json!("This version of Surveillance Station does not say why it recorded.") } else { json!("Total counts every recording of this time.") };
+        out["note"] = if !all.is_empty() && all.iter().all(|r| why(r).is_none()) {
+            json!("This version of Surveillance Station does not say why it recorded.")
+        } else {
+            json!("Total counts every recording of this time.")
+        };
     }
     Ok(out)
 }
@@ -106,8 +121,16 @@ async fn surveillance(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value
         "download_recording" => {
             let n = |k: &str, d: i64| a.get(k).and_then(Value::as_i64).unwrap_or(d);
             let cap = (ctx.n.settings.load().native.max_output_kb as usize * 1024).clamp(4 << 20, 16 << 20);
-            let q = [("id", json!(n("recording_id", 0))), ("mountId", json!(0)), ("offsetTimeMs", json!(n("start_secs", 0) * 1000)), ("playTimeMs", json!(n("length_secs", 10) * 1000))];
-            let (kind, data) = c.bytes(RECORDING, "Download", 6, &q, cap).await.map_err(|f| if f.code == "too_large" { Fail::new("too_large", "This part is too large for an answer. Ask for a shorter one.") } else { f })?;
+            let q = [
+                ("id", json!(n("recording_id", 0))),
+                ("mountId", json!(0)),
+                ("offsetTimeMs", json!(n("start_secs", 0) * 1000)),
+                ("playTimeMs", json!(n("length_secs", 10) * 1000)),
+            ];
+            let (kind, data) = c
+                .bytes(RECORDING, "Download", 6, &q, cap)
+                .await
+                .map_err(|f| if f.code == "too_large" { Fail::new("too_large", "This part is too large for an answer. Ask for a shorter one.") } else { f })?;
             json!({"recording_id": n("recording_id", 0), "type": kind, "size": data.len(), "content_base64": STANDARD.encode(data)})
         }
         "camera_events" => {
@@ -181,14 +204,21 @@ async fn drive(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) -> R
         q.extend(range.iter().cloned());
         q
     };
-    let items = |v: &Value| -> Value { json!({"total": num(&v["total"]), "files": list(v, "items").iter().filter(|f| drive_seen(ctx, f)).map(drive_view).collect::<Vec<_>>()}) };
+    let items = |v: &Value| -> Value {
+        json!({"total": num(&v["total"]), "files": list(v, "items").iter().filter(|f| drive_seen(ctx, f)).map(drive_view).collect::<Vec<_>>()})
+    };
     Ok(match op {
         "drive_list_files" => {
             let f = drive_file(ctx, c, text(a, "path")).await?;
             let p = f["file_id"].as_str().map_or_else(|| text(a, "path").to_string(), |i| format!("id:{i}"));
-            items(&c.call(DRIVE, "list", 2, &with(vec![("path", json!(p)), ("filter", json!({})), ("sort_by", json!("name")), ("sort_direction", json!("asc"))])).await?)
+            items(
+                &c.call(DRIVE, "list", 2, &with(vec![("path", json!(p)), ("filter", json!({})), ("sort_by", json!("name")), ("sort_direction", json!("asc"))]))
+                    .await?,
+            )
         }
-        "drive_search" => items(&c.call(DRIVE, "search", 3, &with(vec![("keyword", json!(text(a, "text"))), ("sort_by", json!("name")), ("sort_direction", json!("asc"))])).await?),
+        "drive_search" => items(
+            &c.call(DRIVE, "search", 3, &with(vec![("keyword", json!(text(a, "text"))), ("sort_by", json!("name")), ("sort_direction", json!("asc"))])).await?,
+        ),
         "drive_file_info" => {
             let f = drive_file(ctx, c, text(a, "path")).await?;
             let mut v = drive_view(&f);
@@ -241,7 +271,11 @@ async fn photos(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) -> 
     let n = |k: &str, d: i64| a.get(k).and_then(Value::as_i64).unwrap_or(d);
     let shared = shared_space(a);
     photos_allowed(ctx, shared)?;
-    let (item, thumb, down) = if shared { ("SYNO.FotoTeam.Browse.Item", "SYNO.FotoTeam.Thumbnail", "SYNO.FotoTeam.Download") } else { ("SYNO.Foto.Browse.Item", "SYNO.Foto.Thumbnail", "SYNO.Foto.Download") };
+    let (item, thumb, down) = if shared {
+        ("SYNO.FotoTeam.Browse.Item", "SYNO.FotoTeam.Thumbnail", "SYNO.FotoTeam.Download")
+    } else {
+        ("SYNO.Foto.Browse.Item", "SYNO.Foto.Thumbnail", "SYNO.Foto.Download")
+    };
     let (offset, limit) = (n("offset", 0), n("limit", 50));
     let range = [("offset", json!(offset)), ("limit", json!(limit))];
     let show = |v: &Value| {
@@ -296,7 +330,8 @@ async fn photos(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) -> 
             let p = one(json!(["thumbnail"])).await?;
             let unit = p["additional"]["thumbnail"]["unit_id"].clone();
             let id = if unit.is_null() { p["id"].clone() } else { unit };
-            let (kind, data) = c.bytes(down, "download", 2, &[("unit_id", json!([id])), ("cache_key", p["additional"]["thumbnail"]["cache_key"].clone())], 16 << 20).await?;
+            let (kind, data) =
+                c.bytes(down, "download", 2, &[("unit_id", json!([id])), ("cache_key", p["additional"]["thumbnail"]["cache_key"].clone())], 16 << 20).await?;
             json!({"photo": photo_view(&p), "type": kind, "size": data.len(), "content_base64": STANDARD.encode(data)})
         }
     })
@@ -313,7 +348,11 @@ fn download_view(t: &Value) -> Value {
 }
 fn download_id(s: &str) -> Result<&str, Fail> {
     // Several ids are divided by commas, so one must not have any.
-    if s.is_empty() || !s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')) { Err(Fail::invalid("this is not the id of a download")) } else { Ok(s) }
+    if s.is_empty() || !s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')) {
+        Err(Fail::invalid("this is not the id of a download"))
+    } else {
+        Ok(s)
+    }
 }
 async fn downloads(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
     let more = ("additional", json!("detail,transfer"));
@@ -334,7 +373,9 @@ async fn downloads(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) 
         "download_add" => {
             let url = text(a, "url").trim();
             let low = url.to_lowercase();
-            if !["http://", "https://", "ftp://", "ftps://", "magnet:?"].iter().any(|p| low.starts_with(p)) || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            if !["http://", "https://", "ftp://", "ftps://", "magnet:?"].iter().any(|p| low.starts_with(p))
+                || url.chars().any(|c| c.is_control() || c.is_whitespace())
+            {
                 return Err(Fail::invalid("The address starts with http://, https://, ftp:// or magnet:"));
             }
             let mut q = vec![("uri", json!(url))];
@@ -374,7 +415,15 @@ async fn downloads(ctx: &Ctx<'_>, c: &Client, op: &str, a: &Map<String, Value>) 
 
 pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Value>) -> Option<Result<Value, Fail>> {
     Some(match op {
-        "list_cameras" | "camera_status" | "camera_snapshot" | "list_recordings" | "search_recordings" | "download_recording" | "camera_events" | "motion_events" | "surveillance_storage" => Box::pin(surveillance(ctx, c, op, a)).await,
+        "list_cameras"
+        | "camera_status"
+        | "camera_snapshot"
+        | "list_recordings"
+        | "search_recordings"
+        | "download_recording"
+        | "camera_events"
+        | "motion_events"
+        | "surveillance_storage" => Box::pin(surveillance(ctx, c, op, a)).await,
         _ if op.starts_with("drive_") => Box::pin(drive(ctx, c, op, a)).await,
         _ if op.starts_with("photos_") => Box::pin(photos(ctx, c, op, a)).await,
         _ if op.starts_with("download_") => Box::pin(downloads(ctx, c, op, a)).await,
@@ -404,7 +453,9 @@ mod tests {
 
     #[test]
     fn downloads_are_read() {
-        let v = download_view(&json!({"id": "dbid_1", "title": "x", "status": "downloading", "size": "200", "additional": {"transfer": {"size_downloaded": "50"}, "detail": {"destination": "downloads/a"}}}));
+        let v = download_view(
+            &json!({"id": "dbid_1", "title": "x", "status": "downloading", "size": "200", "additional": {"transfer": {"size_downloaded": "50"}, "detail": {"destination": "downloads/a"}}}),
+        );
         assert_eq!((v["percent"].as_f64(), v["folder"].as_str()), (Some(25.0), Some("/downloads/a")));
         assert!(download_id("a,b").is_err() && download_id("dbid_1").is_ok());
     }

@@ -139,7 +139,10 @@ mod tests {
     async fn devices_keep_their_access() {
         let dir = tempfile::tempdir().unwrap();
         let pool = SqlitePoolOptions::new().max_connections(1).connect_with(options(&dir.path().join(FILE))).await.unwrap();
-        let old = sqlx::migrate::Migrator { migrations: MIGRATOR.iter().filter(|m| m.version < 4).cloned().collect::<Vec<_>>().into(), ..sqlx::migrate::Migrator::DEFAULT };
+        let old = sqlx::migrate::Migrator {
+            migrations: MIGRATOR.iter().filter(|m| m.version < 4).cloned().collect::<Vec<_>>().into(),
+            ..sqlx::migrate::Migrator::DEFAULT
+        };
         old.run(&pool).await.unwrap();
         sqlx::raw_sql(
             "INSERT INTO native_groups(id,manager,name) VALUES('g','ssh','Home');

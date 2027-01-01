@@ -73,7 +73,16 @@ pub(super) async fn usage(c: &Client) -> Result<Value, Fail> {
         v["network"] = json!(traffic(&u));
     }
     if !s.is_null() {
-        v["disks"] = json!(storage::volumes(&s).into_iter().map(|d| { let mut x = pick(&d, &["total", "used", "available", "percent"]); x["mount"] = d["name"].clone(); x }).collect::<Vec<_>>());
+        v["disks"] = json!(
+            storage::volumes(&s)
+                .into_iter()
+                .map(|d| {
+                    let mut x = pick(&d, &["total", "used", "available", "percent"]);
+                    x["mount"] = d["name"].clone();
+                    x
+                })
+                .collect::<Vec<_>>()
+        );
         v["alerts"] = json!(storage::alerts(&s).len());
     }
     Ok(v)
@@ -82,7 +91,14 @@ pub(super) async fn usage(c: &Client) -> Result<Value, Fail> {
 // ---- packages ----
 
 async fn packages(c: &Client) -> Result<Vec<Value>, Fail> {
-    let v = c.call("SYNO.Core.Package", "list", 2, &[("additional", json!(["description", "status", "startable", "install_type", "beta", "maintainer"])), ("ignore_hidden", json!(false))]).await?;
+    let v = c
+        .call(
+            "SYNO.Core.Package",
+            "list",
+            2,
+            &[("additional", json!(["description", "status", "startable", "install_type", "beta", "maintainer"])), ("ignore_hidden", json!(false))],
+        )
+        .await?;
     Ok(list(&v, "packages")
         .iter()
         .map(|p| {
@@ -98,7 +114,19 @@ pub(super) async fn package(c: &Client, asked: &str) -> Result<Value, Fail> {
 }
 /// The newest version of every package in Synology's list, by id.
 pub(super) async fn offers(c: &Client) -> Result<HashMap<String, String>, Fail> {
-    let v = c.kept("offers", 900, c.call_for("SYNO.Core.Package.Server", "list", 2, &[("blforcereload", json!(false)), ("blloadothers", json!(false))], std::time::Duration::from_secs(60))).await?;
+    let v = c
+        .kept(
+            "offers",
+            900,
+            c.call_for(
+                "SYNO.Core.Package.Server",
+                "list",
+                2,
+                &[("blforcereload", json!(false)), ("blloadothers", json!(false))],
+                std::time::Duration::from_secs(60),
+            ),
+        )
+        .await?;
     Ok(list(&v, "packages").iter().filter_map(|p| Some((p["id"].as_str()?.to_string(), p["version"].as_str()?.to_string()))).collect())
 }
 async fn control(c: &Client, a: &Map<String, Value>, start: bool) -> Result<Value, Fail> {
@@ -125,7 +153,14 @@ async fn proxies(c: &Client) -> Result<Vec<Value>, Fail> {
     Ok(list(&c.call(PROXY, "list", 1, &[]).await?, "entries").to_vec())
 }
 fn proxy_of(all: &[Value], asked: &str) -> Result<Value, Fail> {
-    let fit: Vec<&Value> = all.iter().filter(|r| [&r["UUID"], &r["_key"], &r["description"], &r["frontend"]["fqdn"]].iter().any(|v| v.as_str().is_some_and(|v| !v.is_empty() && v.eq_ignore_ascii_case(asked)))).collect();
+    let fit: Vec<&Value> = all
+        .iter()
+        .filter(|r| {
+            [&r["UUID"], &r["_key"], &r["description"], &r["frontend"]["fqdn"]]
+                .iter()
+                .any(|v| v.as_str().is_some_and(|v| !v.is_empty() && v.eq_ignore_ascii_case(asked)))
+        })
+        .collect();
     match fit[..] {
         [] => Err(Fail::new("not_found", format!("There is no reverse proxy rule \"{asked}\"."))),
         [one] => Ok(one.clone()),
@@ -167,20 +202,28 @@ fn proxy_rule(old: Option<&Value>, a: &Map<String, Value>) -> Result<Value, Fail
         r["frontend"]["https"] = json!({"hsts": h});
     }
     if let Some(on) = a.get("websocket").and_then(Value::as_bool) {
-        let mut l: Vec<Value> = list(&r, "customize_headers").iter().filter(|h| !h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case("upgrade") || n.eq_ignore_ascii_case("connection"))).cloned().collect();
+        let mut l: Vec<Value> = list(&r, "customize_headers")
+            .iter()
+            .filter(|h| !h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case("upgrade") || n.eq_ignore_ascii_case("connection")))
+            .cloned()
+            .collect();
         if on {
             l.extend([json!({"name": "Upgrade", "value": "$http_upgrade"}), json!({"name": "Connection", "value": "$connection_upgrade"})]);
         }
         r["customize_headers"] = json!(l);
     }
-    if r["backend"]["fqdn"].as_str().unwrap_or("").is_empty() || num(&r["backend"]["port"]).unwrap_or(0) == 0 || r["frontend"]["fqdn"].as_str().unwrap_or("").is_empty() {
+    if r["backend"]["fqdn"].as_str().unwrap_or("").is_empty()
+        || num(&r["backend"]["port"]).unwrap_or(0) == 0
+        || r["frontend"]["fqdn"].as_str().unwrap_or("").is_empty()
+    {
         return Err(Fail::invalid("A rule needs source_host, target_host and target_port"));
     }
     Ok(r)
 }
 /// DSM's own addresses, which a rule must not take over.
 fn same_source(a: &Value, b: &Value) -> bool {
-    num(&a["frontend"]["port"]) == num(&b["frontend"]["port"]) && a["frontend"]["fqdn"].as_str().unwrap_or("").eq_ignore_ascii_case(b["frontend"]["fqdn"].as_str().unwrap_or(""))
+    num(&a["frontend"]["port"]) == num(&b["frontend"]["port"])
+        && a["frontend"]["fqdn"].as_str().unwrap_or("").eq_ignore_ascii_case(b["frontend"]["fqdn"].as_str().unwrap_or(""))
 }
 async fn proxy(c: &Client, op: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
     let all = proxies(c).await?;
@@ -242,14 +285,21 @@ async fn logs(c: &Client, a: &Map<String, Value>) -> Result<Value, Fail> {
         ("date_to", json!(when(text(a, "until"))?.unwrap_or(0))),
     ];
     let v = c.call("SYNO.Core.SyslogClient.Log", "list", 1, &p).await?;
-    Ok(json!({"total": v["total"], "entries": list(&v, "items").iter().map(|e| json!({"time": e["time"], "level": e["level"], "who": e["who"], "text": e["descr"]})).collect::<Vec<_>>()}))
+    Ok(
+        json!({"total": v["total"], "entries": list(&v, "items").iter().map(|e| json!({"time": e["time"], "level": e["level"], "who": e["who"], "text": e["descr"]})).collect::<Vec<_>>()}),
+    )
 }
 
 /// One read-only look at an optional app. Each line is a request that its package is known to answer.
 async fn app(c: &Client, which: &str) -> Result<Value, Fail> {
     let (api, method, known, params): (&str, &str, u32, Vec<(&str, Value)>) = match which {
         "cloud_sync" => ("SYNO.CloudSync", "list_conn", 1, vec![("is_tray", json!(false)), ("group_by", json!("group_by_user"))]),
-        "vpn" => ("SYNO.VPNServer.Management.Connection", "enum", 1, vec![("sort", json!("login_time")), ("dir", json!("DESC")), ("start", json!(0)), ("limit", json!(100))]),
+        "vpn" => (
+            "SYNO.VPNServer.Management.Connection",
+            "enum",
+            1,
+            vec![("sort", json!("login_time")), ("dir", json!("DESC")), ("start", json!(0)), ("limit", json!(100))],
+        ),
         "web_station" => ("SYNO.WebStation.Status", "get", 1, vec![]),
         "log_center" => ("SYNO.Core.SyslogClient.Status", "cnt_get", 1, vec![]),
         "active_insight" => ("SYNO.ActiveInsight.Package", "get_status", 2, vec![]),
@@ -301,7 +351,15 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
         "network_usage" => json!({"interfaces": traffic(&load(c).await?)}),
         "system_temperature" => {
             let i = c.call("SYNO.DSM.Info", "getinfo", 2, &[]).await?;
-            let disks = storage::load(c).await.map(|s| list(&s, "disks").iter().map(|d| json!({"name": d["longName"].as_str().or(d["name"].as_str()), "celsius": num(&d["temp"]).filter(|t| *t > 0)})).collect::<Vec<_>>()).unwrap_or_default();
+            let disks = storage::load(c)
+                .await
+                .map(|s| {
+                    list(&s, "disks")
+                        .iter()
+                        .map(|d| json!({"name": d["longName"].as_str().or(d["name"].as_str()), "celsius": num(&d["temp"]).filter(|t| *t > 0)}))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
             json!({"system_celsius": num(&i["temperature"]), "warning": i["temperature_warn"], "disks": disks})
         }
         "system_logs" => logs(c, a).await?,
@@ -311,7 +369,15 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
         }
         "connected_users" => {
             let v = c.call("SYNO.Core.CurrentConnection", "get", 1, &[]).await?;
-            page("connections", list(&v, "items").iter().map(|x| json!({"user": x["who"], "from": x["from"], "type": x["type"], "since": x["time"], "what": x["descr"]})).collect(), a, 200)
+            page(
+                "connections",
+                list(&v, "items")
+                    .iter()
+                    .map(|x| json!({"user": x["who"], "from": x["from"], "type": x["type"], "since": x["time"], "what": x["descr"]}))
+                    .collect(),
+                a,
+                200,
+            )
         }
         "reboot" | "shutdown" => {
             c.call("SYNO.Core.System", op, 3, &[("force", json!(false)), ("local", json!(true))]).await?;
@@ -351,7 +417,9 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
                     let l: Vec<Value> = all.iter().map(certificate).filter(|x| x["days_left"].as_i64().is_some_and(|d| d <= days)).collect();
                     json!({"within_days": days, "checked": all.len(), "certificates": l})
                 }
-                _ => json!({"services": all.iter().flat_map(|x| list(x, "services").iter().map(|s| json!({"service": s["display_name"], "owner": s["owner"], "certificate": x["desc"].as_str().filter(|d| !d.is_empty()).or(x["subject"]["common_name"].as_str()), "certificate_id": x["id"]}))).collect::<Vec<_>>()}),
+                _ => {
+                    json!({"services": all.iter().flat_map(|x| list(x, "services").iter().map(|s| json!({"service": s["display_name"], "owner": s["owner"], "certificate": x["desc"].as_str().filter(|d| !d.is_empty()).or(x["subject"]["common_name"].as_str()), "certificate_id": x["id"]}))).collect::<Vec<_>>()})
+                }
             }
         }
         _ => return Err(Fail::invalid("unknown operation")),
@@ -361,9 +429,33 @@ async fn run_inner(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Val
 pub(super) async fn run(ctx: &Ctx<'_>, c: &Arc<Client>, op: &str, a: &Map<String, Value>) -> Option<Result<Value, Fail>> {
     let mine = matches!(
         op,
-        "discover_capabilities" | "app_status" | "system_info" | "system_status" | "cpu_usage" | "memory_usage" | "network_usage" | "system_temperature" | "system_logs" | "notifications" | "connected_users" | "reboot" | "shutdown"
-            | "list_packages" | "package_status" | "start_package" | "stop_package" | "network_interfaces" | "network_settings" | "list_reverse_proxies" | "reverse_proxy_info" | "create_reverse_proxy" | "update_reverse_proxy"
-            | "delete_reverse_proxy" | "list_certificates" | "certificate_expiry" | "certificate_assignments"
+        "discover_capabilities"
+            | "app_status"
+            | "system_info"
+            | "system_status"
+            | "cpu_usage"
+            | "memory_usage"
+            | "network_usage"
+            | "system_temperature"
+            | "system_logs"
+            | "notifications"
+            | "connected_users"
+            | "reboot"
+            | "shutdown"
+            | "list_packages"
+            | "package_status"
+            | "start_package"
+            | "stop_package"
+            | "network_interfaces"
+            | "network_settings"
+            | "list_reverse_proxies"
+            | "reverse_proxy_info"
+            | "create_reverse_proxy"
+            | "update_reverse_proxy"
+            | "delete_reverse_proxy"
+            | "list_certificates"
+            | "certificate_expiry"
+            | "certificate_assignments"
     );
     if !mine {
         return None;
@@ -401,12 +493,18 @@ mod tests {
     fn rules_keep_what_is_unknown() {
         let a = |v: Value| v.as_object().cloned().unwrap();
         let new = proxy_rule(None, &a(json!({"source_host": "a.example.com", "target_host": "localhost", "target_port": 8080, "websocket": true}))).unwrap();
-        assert_eq!((new["frontend"]["port"].as_i64(), new["frontend"]["protocol"].as_i64(), new["customize_headers"].as_array().unwrap().len()), (Some(443), Some(1), 2));
+        assert_eq!(
+            (new["frontend"]["port"].as_i64(), new["frontend"]["protocol"].as_i64(), new["customize_headers"].as_array().unwrap().len()),
+            (Some(443), Some(1), 2)
+        );
         let mut old = new.clone();
         old["frontend"]["acl"] = json!("lan only");
         old["UUID"] = json!("u1");
         let changed = proxy_rule(Some(&old), &a(json!({"target_port": 9090, "websocket": false}))).unwrap();
-        assert_eq!((changed["frontend"]["acl"].as_str(), changed["UUID"].as_str(), changed["backend"]["port"].as_i64()), (Some("lan only"), Some("u1"), Some(9090)));
+        assert_eq!(
+            (changed["frontend"]["acl"].as_str(), changed["UUID"].as_str(), changed["backend"]["port"].as_i64()),
+            (Some("lan only"), Some("u1"), Some(9090))
+        );
         assert!(changed["customize_headers"].as_array().unwrap().is_empty() && proxy_view(&old)["websocket"] == true);
         assert!(proxy_rule(None, &a(json!({"source_host": "a.example.com"}))).is_err());
         assert!(proxy_rule(None, &a(json!({"source_host": "a b", "target_host": "x", "target_port": 1}))).is_err());

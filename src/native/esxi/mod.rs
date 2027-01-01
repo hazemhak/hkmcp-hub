@@ -142,17 +142,28 @@ fn fault_of(kind: &str, detail: &Node, said: &str) -> Fail {
         "InvalidLocale" | "RequestCanceled" => ("vmware", said),
         "NoPermission" => {
             let p = detail.str("privilegeId");
-            ("permission_denied", format!("The account may not do this on the host{}.", if p.is_empty() { String::new() } else { format!(" (missing privilege {p})") }))
+            (
+                "permission_denied",
+                format!("The account may not do this on the host{}.", if p.is_empty() { String::new() } else { format!(" (missing privilege {p})") }),
+            )
         }
-        "RestrictedVersion" | "LicenseRestricted" => ("license", "The host's licence does not allow changes through the API. The free licence of ESXi is read-only there.".into()),
+        "RestrictedVersion" | "LicenseRestricted" => {
+            ("license", "The host's licence does not allow changes through the API. The free licence of ESXi is read-only there.".into())
+        }
         "NotSupported" | "HostNotSupported" | "NotImplemented" => ("unsupported", format!("The host does not support this: {said}")),
         "InvalidPowerState" => ("wrong_state", format!("The machine is {}, which does not fit this request.", power(detail.str("existingState")))),
-        "ToolsUnavailable" => ("no_tools", "VMware Tools do not run in the machine, so its system cannot be asked. Force it instead, or install VMware Tools.".into()),
-        "DuplicateName" | "FileAlreadyExists" | "AlreadyExists" => ("exists", format!("It exists already: {}", detail.opt("name").or(detail.opt("file")).unwrap_or(&said))),
+        "ToolsUnavailable" => {
+            ("no_tools", "VMware Tools do not run in the machine, so its system cannot be asked. Force it instead, or install VMware Tools.".into())
+        }
+        "DuplicateName" | "FileAlreadyExists" | "AlreadyExists" => {
+            ("exists", format!("It exists already: {}", detail.opt("name").or(detail.opt("file")).unwrap_or(&said)))
+        }
         "ManagedObjectNotFound" | "NotFound" | "FileNotFound" => ("not_found", format!("It is not there (any more): {}", detail.opt("file").unwrap_or(&said))),
         "TaskInProgress" | "ResourceInUse" | "FileLocked" => ("busy", format!("Something else is using it right now: {said}")),
         "NoDiskSpace" | "InsufficientStorageSpace" => ("no_space", format!("There is not enough space: {said}")),
-        "InvalidArgument" => ("invalid_request", format!("The host refused a value{}: {said}", detail.opt("invalidProperty").map(|p| format!(" ({p})")).unwrap_or_default())),
+        "InvalidArgument" => {
+            ("invalid_request", format!("The host refused a value{}: {said}", detail.opt("invalidProperty").map(|p| format!(" ({p})")).unwrap_or_default()))
+        }
         _ => ("vmware", said),
     };
     Fail::new(code, text)
@@ -171,7 +182,13 @@ impl Client {
     pub async fn open(t: &Target, secret: Secret, connect: Duration, timeout: Duration) -> Result<Self, Fail> {
         let http = Http::new(t, connect)?;
         // Says which versions the host speaks. Needs no sign-in.
-        let r = http.client.get(format!("{}/sdk/vimServiceVersions.xml", http.base)).timeout(connect.max(Duration::from_secs(10))).send().await.map_err(|e| http.fail(e))?;
+        let r = http
+            .client
+            .get(format!("{}/sdk/vimServiceVersions.xml", http.base))
+            .timeout(connect.max(Duration::from_secs(10)))
+            .send()
+            .await
+            .map_err(|e| http.fail(e))?;
         let not_esxi = || Fail::new("not_esxi", format!("What answers on port {} of {} is not an ESXi host.", t.port, t.host));
         if !r.status().is_success() {
             return Err(not_esxi());
@@ -299,11 +316,15 @@ impl Client {
                 for t in &types {
                     w.el("propSet", |w| {
                         w.t("type", t);
-                        paths.iter().for_each(|p| { w.t("pathSet", p); });
+                        paths.iter().for_each(|p| {
+                            w.t("pathSet", p);
+                        });
                     });
                 }
                 for o in objs {
-                    w.el("objectSet", |w| { w.mor("obj", o).t("skip", false); });
+                    w.el("objectSet", |w| {
+                        w.mor("obj", o).t("skip", false);
+                    });
                 }
             });
         });
@@ -316,18 +337,24 @@ impl Client {
     pub async fn every(&self, ty: &str, paths: &[&str]) -> Result<Vec<Obj>, Fail> {
         let vm = self.manager("viewManager")?;
         let root = self.manager("rootFolder")?;
-        let body = W::new(|w| { w.mor("container", &root).t("type", ty).t("recursive", true); });
+        let body = W::new(|w| {
+            w.mor("container", &root).t("type", ty).t("recursive", true);
+        });
         let r = self.call("CreateContainerView", &vm, &body).await?;
         let view = Mor::of(r.at("returnval")).ok_or_else(|| Fail::new("vmware", "The host made no view."))?;
         let body = W::new(|w| {
             w.el("specSet", |w| {
                 w.el("propSet", |w| {
                     w.t("type", ty);
-                    paths.iter().for_each(|p| { w.t("pathSet", p); });
+                    paths.iter().for_each(|p| {
+                        w.t("pathSet", p);
+                    });
                 });
                 w.el("objectSet", |w| {
                     w.mor("obj", &view).t("skip", true);
-                    w.typed("selectSet", "TraversalSpec", |w| { w.t("name", "all").t("type", "ContainerView").t("path", "view").t("skip", false); });
+                    w.typed("selectSet", "TraversalSpec", |w| {
+                        w.t("name", "all").t("type", "ContainerView").t("path", "view").t("skip", false);
+                    });
                 });
             });
         });
@@ -348,13 +375,19 @@ impl Client {
                 out.push(Obj { mor, props });
             }
             let Some(token) = v.opt("token") else { return Ok(out) };
-            let next = W::new(|w| { w.t("token", token); });
+            let next = W::new(|w| {
+                w.t("token", token);
+            });
             r = self.call("ContinueRetrievePropertiesEx", &pc, &next).await?;
         }
     }
 
     async fn find_place(&self) -> Result<Place, Fail> {
-        let first = |v: Vec<Obj>, what: &str| v.into_iter().next().ok_or_else(|| Fail::new("permission_denied", format!("The account cannot see the host's {what}. Give it at least the role Read-only on the host.")));
+        let first = |v: Vec<Obj>, what: &str| {
+            v.into_iter().next().ok_or_else(|| {
+                Fail::new("permission_denied", format!("The account cannot see the host's {what}. Give it at least the role Read-only on the host."))
+            })
+        };
         let host = first(self.every("HostSystem", &["name"]).await?, "system")?;
         let compute = first(self.every("ComputeResource", &["resourcePool"]).await?, "resources")?;
         let dc = first(self.every("Datacenter", &["name", "vmFolder"]).await?, "folders")?;
@@ -389,7 +422,8 @@ impl Client {
                 _ => seen(i.int("progress").unwrap_or(0)),
             }
             if tokio::time::Instant::now() > until {
-                return Err(Fail::new("still_running", format!("The host is still working on it. Ask for the state of the task {} later.", task.id)).with(json!({"task_id": task.id})));
+                return Err(Fail::new("still_running", format!("The host is still working on it. Ask for the state of the task {} later.", task.id))
+                    .with(json!({"task_id": task.id})));
             }
             tokio::select! {
                 () = tokio::time::sleep(Duration::from_millis(pause)) => pause = (pause * 3 / 2).min(3000),
@@ -418,7 +452,13 @@ impl Client {
         match fit[..] {
             [] => Err(Fail::new("not_found", format!("There is no virtual machine \"{asked}\" on this host. Ask for the list first."))),
             [one] => self.get(&one.mor, &want).await,
-            _ => Err(Fail::new("ambiguous", format!("Several machines are called \"{asked}\". Use one of these ids: {}", fit.iter().map(|o| o.mor.id.as_str()).collect::<Vec<_>>().join(", ")))),
+            _ => Err(Fail::new(
+                "ambiguous",
+                format!(
+                    "Several machines are called \"{asked}\". Use one of these ids: {}",
+                    fit.iter().map(|o| o.mor.id.as_str()).collect::<Vec<_>>().join(", ")
+                ),
+            )),
         }
     }
 }
@@ -436,7 +476,11 @@ impl DsPath {
         let (store, path) = s.trim().strip_prefix('[').and_then(|s| s.split_once(']')).ok_or_else(bad)?;
         let path = path.trim().trim_matches('/');
         let fine = |p: &str| !p.is_empty() && p != "." && p != ".." && !p.chars().any(|c| c.is_control() || matches!(c, '\\' | '[' | ']'));
-        if store.trim().is_empty() || store.contains(['[', '/', '\\']) || store.chars().any(char::is_control) || (!path.is_empty() && !path.split('/').all(fine)) {
+        if store.trim().is_empty()
+            || store.contains(['[', '/', '\\'])
+            || store.chars().any(char::is_control)
+            || (!path.is_empty() && !path.split('/').all(fine))
+        {
             return Err(bad());
         }
         Ok(Self { store: store.trim().into(), path: path.into() })
@@ -510,7 +554,9 @@ mod tests {
 
     #[test]
     fn faults_become_codes() {
-        let f = |kind: &str, more: &str| fault(xml::parse(format!("<Body><Fault><faultcode>x</faultcode><faultstring>said</faultstring><detail><{kind}Fault xmlns:xsi=\"i\" xsi:type=\"{kind}\">{more}</{kind}Fault></detail></Fault></Body>").as_bytes()).as_ref().unwrap());
+        let f = |kind: &str, more: &str| {
+            fault(xml::parse(format!("<Body><Fault><faultcode>x</faultcode><faultstring>said</faultstring><detail><{kind}Fault xmlns:xsi=\"i\" xsi:type=\"{kind}\">{more}</{kind}Fault></detail></Fault></Body>").as_bytes()).as_ref().unwrap())
+        };
         assert_eq!(f("InvalidLogin", "").code, "auth_failed");
         assert_eq!(f("RestrictedVersion", "").code, "license");
         assert!(f("NoPermission", "<privilegeId>VirtualMachine.Interact.PowerOn</privilegeId>").message.contains("PowerOn"));

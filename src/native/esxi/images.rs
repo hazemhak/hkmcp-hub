@@ -1,10 +1,10 @@
 //! The hub's library of installation images: official ones that it downloads and checks, and ones people add.
-use super::iso::{self, Image};
 use super::super::{
     Caller, Fail, Native,
     tasks::{Plan, Progress},
     transfer::{Source, of_response},
 };
+use super::iso::{self, Image};
 use crate::{net::ssrf, settings::now_ms};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -163,9 +163,12 @@ impl Native {
                 return Err(Fail::new("bad_image", "The checksum is wrong, so the image was thrown away. Try again."));
             }
             let p = part.clone();
-            let label = tokio::task::spawn_blocking(move || Ok::<_, Fail>(Image::open(std::fs::File::open(p).map_err(Fail::internal)?)?.label)).await.map_err(Fail::internal)??;
+            let label = tokio::task::spawn_blocking(move || Ok::<_, Fail>(Image::open(std::fs::File::open(p).map_err(Fail::internal)?)?.label))
+                .await
+                .map_err(Fail::internal)??;
             let system = recognize(&label).map(|s| s.id.to_string());
-            let e = Entry { id: id.into(), name: name.into(), system, size, sha256: sum, source: source.into(), verified: sha256.is_some(), added_at: now_ms() };
+            let e =
+                Entry { id: id.into(), name: name.into(), system, size, sha256: sum, source: source.into(), verified: sha256.is_some(), added_at: now_ms() };
             tokio::fs::rename(&part, &path).await.map_err(Fail::internal)?;
             tokio::fs::write(&meta, serde_json::to_vec_pretty(&e).map_err(Fail::internal)?).await.map_err(Fail::internal)?;
             Ok(e)
@@ -180,7 +183,10 @@ impl Native {
     /// Downloads the newest official image of a system, unless it is there already.
     pub async fn fetch_image(&self, s: &System, p: &Progress, from: i64, to: i64) -> Result<Entry, Fail> {
         let Some((base, sums, pattern)) = s.source else {
-            return Err(Fail::new("no_image", format!("{} has no official image that may be downloaded without an agreement. Add your own image to the library first.", s.name)));
+            return Err(Fail::new(
+                "no_image",
+                format!("{} has no official image that may be downloaded without an agreement. Add your own image to the library first.", s.name),
+            ));
         };
         let lost = |e: reqwest::Error| Fail::new("download", format!("The image could not be downloaded: {}", e.without_url()));
         let c = ssrf::client(ssrf::Policy::default(), ssrf::Redirects::Any, Duration::from_secs(20)).map_err(Fail::internal)?;
@@ -207,7 +213,10 @@ impl Native {
     pub async fn start_image_download(self: &Arc<Self>, who: &Caller, id: &str) -> Result<Value, Fail> {
         let s = system(id).ok_or_else(|| Fail::new("not_found", format!("The hub does not know the system {id}. Ask for the library list first.")))?;
         if s.source.is_none() {
-            return Err(Fail::new("no_image", format!("{} has no official image that may be downloaded without an agreement. Add your own image in the dashboard.", s.name)));
+            return Err(Fail::new(
+                "no_image",
+                format!("{} has no official image that may be downloaded without an agreement. Add your own image in the dashboard.", s.name),
+            ));
         }
         let plan = Plan { kind: "esxi_image", title: format!("Download {}", s.name), hosts: &[], input: json!({"image": s.id}) };
         self.begin(who, plan, move |p| async move {
@@ -234,7 +243,9 @@ fn room(dir: &std::path::Path, need: u64) -> Result<(), Fail> {
     let free = disks.iter().filter(|d| dir.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(sysinfo::Disk::available_space);
     match free {
         // A little stays for the database.
-        Some(f) if f < need + (1 << 30) => Err(Fail::new("no_space", format!("The hub's disk has {} GB free, and the image needs {} GB.", f >> 30, (need >> 30) + 1))),
+        Some(f) if f < need + (1 << 30) => {
+            Err(Fail::new("no_space", format!("The hub's disk has {} GB free, and the image needs {} GB.", f >> 30, (need >> 30) + 1)))
+        }
         _ => Ok(()),
     }
 }
@@ -255,9 +266,7 @@ fn newest(list: &str, pattern: &str) -> Option<(String, String)> {
 }
 pub fn recognize(label: &str) -> Option<&'static System> {
     SYSTEMS.iter().find(|s| {
-        s.label.iter().any(|l| {
-            label.get(..l.len()).is_some_and(|p| p.eq_ignore_ascii_case(l)) && !label[l.len()..].starts_with(|c: char| c.is_ascii_digit())
-        })
+        s.label.iter().any(|l| label.get(..l.len()).is_some_and(|p| p.eq_ignore_ascii_case(l)) && !label[l.len()..].starts_with(|c: char| c.is_ascii_digit()))
     })
 }
 
@@ -292,7 +301,12 @@ pub fn start_alone(path: &std::path::Path, family: Family, answers: Option<&[u8]
                 }
             }
             let (name, p) = spare.ok_or_else(|| bad("room for the answers"))?;
-            let mut out = menu(&mut i, format!("set timeout=3\nmenuentry \"Install Debian\" {{\n\tset gfxpayload=keep\n\tlinux\t/{k} auto=true priority=critical preseed/file=/cdrom/{name} --- quiet\n\tinitrd\t/{r}\n}}\n"))?;
+            let mut out = menu(
+                &mut i,
+                format!(
+                    "set timeout=3\nmenuentry \"Install Debian\" {{\n\tset gfxpayload=keep\n\tlinux\t/{k} auto=true priority=critical preseed/file=/cdrom/{name} --- quiet\n\tinitrd\t/{r}\n}}\n"
+                ),
+            )?;
             out.extend(p.replace(answers)?);
             out
         }
@@ -312,10 +326,19 @@ mod tests {
     #[test]
     fn newest_official_image() {
         let h = |c: char| c.to_string().repeat(64);
-        let list = format!("# x\n{} *ubuntu-24.04.9-live-server-amd64.iso\n{} *ubuntu-24.04.10-live-server-amd64.iso\n{} *ubuntu-24.04.11-desktop-amd64.iso\n", h('a'), h('b'), h('c'));
+        let list = format!(
+            "# x\n{} *ubuntu-24.04.9-live-server-amd64.iso\n{} *ubuntu-24.04.10-live-server-amd64.iso\n{} *ubuntu-24.04.11-desktop-amd64.iso\n",
+            h('a'),
+            h('b'),
+            h('c')
+        );
         let p = system("ubuntu-24.04").unwrap().source.unwrap().2;
         assert_eq!(newest(&list, p), Some(("ubuntu-24.04.10-live-server-amd64.iso".into(), h('b'))));
-        let list = format!("# Rocky-9.6-x86_64-minimal.iso: 1 bytes\nSHA256 (Rocky-9.6-x86_64-minimal.iso) = {}\nSHA256 (Rocky-9-latest-x86_64-minimal.iso) = {}\n", h('d'), h('e'));
+        let list = format!(
+            "# Rocky-9.6-x86_64-minimal.iso: 1 bytes\nSHA256 (Rocky-9.6-x86_64-minimal.iso) = {}\nSHA256 (Rocky-9-latest-x86_64-minimal.iso) = {}\n",
+            h('d'),
+            h('e')
+        );
         assert_eq!(newest(&list, system("rocky-9").unwrap().source.unwrap().2), Some(("Rocky-9.6-x86_64-minimal.iso".into(), h('d'))));
         assert_eq!(newest("", "x"), None);
         for s in SYSTEMS.iter().filter_map(|s| s.source) {

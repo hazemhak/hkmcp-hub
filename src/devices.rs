@@ -105,20 +105,22 @@ pub async fn set(g: &Arc<crate::gateway::Gateway>, ids: &[String], on: bool) -> 
     let now = crate::settings::now_ms();
     let mut tx = crate::db::write(&s.db).await?;
     // The new time makes approvals void that were given before.
-    let mut names: Vec<String> =
-        sqlx::query_scalar("UPDATE native_targets SET mcp_enabled=?,updated_at=? WHERE mcp_enabled<>? AND id IN (SELECT value FROM json_each(?)) RETURNING name")
+    let mut names: Vec<String> = sqlx::query_scalar(
+        "UPDATE native_targets SET mcp_enabled=?,updated_at=? WHERE mcp_enabled<>? AND id IN (SELECT value FROM json_each(?)) RETURNING name",
+    )
+    .bind(on)
+    .bind(now)
+    .bind(on)
+    .bind(&list)
+    .fetch_all(&mut *tx)
+    .await?;
+    let computers: Vec<String> =
+        sqlx::query_scalar("UPDATE computers SET mcp_enabled=? WHERE mcp_enabled<>? AND id IN (SELECT value FROM json_each(?)) RETURNING name")
             .bind(on)
-            .bind(now)
             .bind(on)
             .bind(&list)
             .fetch_all(&mut *tx)
             .await?;
-    let computers: Vec<String> = sqlx::query_scalar("UPDATE computers SET mcp_enabled=? WHERE mcp_enabled<>? AND id IN (SELECT value FROM json_each(?)) RETURNING name")
-        .bind(on)
-        .bind(on)
-        .bind(&list)
-        .fetch_all(&mut *tx)
-        .await?;
     for c in &computers {
         sqlx::query("UPDATE native_approvals SET state='expired' WHERE manager='computer' AND target=? AND state IN ('pending','approved')")
             .bind(c)
