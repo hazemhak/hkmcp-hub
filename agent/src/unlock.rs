@@ -38,7 +38,10 @@ use windows::{
         System::{
             Com::CoTaskMemFree,
             Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState},
-            RemoteDesktop::{ProcessIdToSessionId, WTS_CURRENT_SESSION, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx},
+            RemoteDesktop::{
+                ProcessIdToSessionId, WTS_CONNECTSTATE_CLASS, WTS_CURRENT_SESSION, WTS_INFO_CLASS, WTSActive, WTSConnectState, WTSFreeMemory,
+                WTSGetActiveConsoleSessionId, WTSINFOEXW, WTSLogoffSession, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSUserName,
+            },
             Shutdown::LockWorkStation,
             Threading::{GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, INFINITE, OpenProcessToken, WaitForSingleObject},
         },
@@ -112,6 +115,43 @@ pub fn locked() -> bool {
     }
 }
 
+/// Asks Windows something about a session, and reads the answer.
+fn session<T>(id: u32, what: WTS_INFO_CLASS, f: impl FnOnce(PWSTR) -> T) -> Option<T> {
+    unsafe {
+        let mut p = PWSTR::null();
+        let mut n = 0;
+        WTSQuerySessionInformationW(None, id, what, &mut p, &mut n).ok()?;
+        let r = f(p);
+        WTSFreeMemory(p.0.cast());
+        Some(r)
+    }
+}
+/// Whether this desktop has no screen, because Remote Desktop was closed or somebody else signed in.
+fn away() -> bool {
+    session(WTS_CURRENT_SESSION, WTSConnectState, |p| unsafe { *p.0.cast::<WTS_CONNECTSTATE_CLASS>() }).is_some_and(|s| s != WTSActive)
+}
+/// Where the sign-in screen is that can bring this desktop back. A desktop without a screen has none of its own, but
+/// signing in on the computer's own screen continues it there.
+fn place() -> Res<u32> {
+    let mut own = 0;
+    unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut own)? };
+    let console = unsafe { WTSGetActiveConsoleSessionId() };
+    Ok(if away() && console != u32::MAX { console } else { own })
+}
+/// The sign-in screen that is open on the computer's own screen does not know a new add-on. When nobody is signed in
+/// there, Windows starts a new one.
+fn refresh() {
+    unsafe {
+        let console = WTSGetActiveConsoleSessionId();
+        let mut own = 0;
+        let known = ProcessIdToSessionId(GetCurrentProcessId(), &mut own).is_ok();
+        let nobody = session(console, WTSUserName, |p| p.is_null() || *p.0 == 0) == Some(true);
+        if known && console != u32::MAX && console != own && nobody {
+            let _ = WTSLogoffSession(None, console, false);
+        }
+    }
+}
+
 // ---- requests of the hub ----
 
 /// The pipe to the sign-in screen, between the two messages of the hub.
@@ -139,7 +179,7 @@ pub fn ask(id: String) {
             Unlock::Refused => return fail("unlock_refused", REFUSED_TEXT),
             _ => return fail("unlock_not_set_up", "Unlocking is not set up on this computer. A person has to do it there, in the window of the agent."),
         }
-        if !locked() {
+        if !locked() && !away() {
             return if crate::sys::elsewhere() {
                 fail("locked", "The computer is not locked, but shows a prompt of Windows that only a person at the computer can answer.")
             } else {
@@ -157,18 +197,20 @@ const REFUSED_TEXT: &str = "Windows did not accept the stored password, so it wa
 fn silent<T>() -> Res<T> {
     fail(
         "unlock_failed",
-        "The sign-in screen of the computer does not answer. The computer may show another person's sign-in, ask for Ctrl+Alt+Del, or be used over Remote Desktop.",
+        if outdated() {
+            "The add-on for the sign-in screen is from an older version of the agent. A person has to turn remote unlock on again at the computer, in the window of the agent."
+        } else {
+            "The sign-in screen of the computer does not answer. It may show another person's sign-in, or ask for Ctrl+Alt+Del."
+        },
     )
 }
 /// The sign-in screen may still be starting.
 fn open() -> Res<File> {
-    let mut session = 0;
-    unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session)? };
     let until = Instant::now() + Duration::from_secs(10);
     let mut knock = Instant::now() + Duration::from_secs(1);
     loop {
         // Whoever is at the other end may see who this is, and nothing more.
-        match File::options().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION.0).open(pipe(session)) {
+        match File::options().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION.0).open(pipe(place()?)) {
             Ok(f) => return Ok(f),
             Err(_) if Instant::now() < until => {
                 // Windows asks for the ways to sign in only once its picture is gone.
@@ -472,7 +514,7 @@ fn setup(args: &[String]) -> Result<(), String> {
     let e = Entry { sid, computer, key: key.to_lowercase(), account: format!("{domain}\\{name}"), agent, refused: false };
     let r = install().and_then(|()| store::write(&e, &password).map_err(|e| e.message()));
     store::wipe(&mut password);
-    r.inspect_err(|_| tidy())
+    r.inspect(|()| refresh()).inspect_err(|_| tidy())
 }
 fn trouble(e: &windows::core::Error) -> String {
     let own = e.message();
@@ -559,6 +601,13 @@ fn folder() -> PathBuf {
 fn file() -> PathBuf {
     use sha2::{Digest, Sha256};
     folder().join(format!("hkcua-unlock-{}.dll", &crate::config::hex(&Sha256::digest(DLL))[..12]))
+}
+/// Whether the sign-in screen has the add-on of another version. Only an administrator can replace it.
+pub fn outdated() -> bool {
+    store::Key::open(&format!(r"{CLASSES}\{}\InprocServer32", store::CLSID_TEXT), false)
+        .ok()
+        .and_then(|k| k.text(""))
+        .is_some_and(|f| !f.eq_ignore_ascii_case(&file().to_string_lossy()))
 }
 fn install() -> Result<(), String> {
     let (dir, dll) = (folder(), file());

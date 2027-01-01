@@ -1,7 +1,7 @@
 # HK Computer Use Agent: state of the work
 
 For whoever goes on with it, person or AI. The guide for users is [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md), the rules for code are in
-[AGENTS.md](AGENTS.md). Last update: 2026-12-31, version 0.14.0, not released.
+[AGENTS.md](AGENTS.md). Last update: 2027-01-01, version 0.14.1, not released.
 
 ## Phases
 

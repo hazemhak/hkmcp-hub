@@ -577,6 +577,78 @@ async fn live_view_and_manual_control() {
     assert_eq!(v["results"][0]["result"], "Hié", "{v}\nbefore: {before}\nafter: {after}");
 }
 
+/// Somebody uses this computer over Remote Desktop and closes it. The desktop then has no screen, and the computer's own
+/// screen waits for anybody to sign in. HKCUA_VISITOR is an address where the test asks for such a visit.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "locks the desktop"]
+async fn a_visitor_and_remote_unlock() {
+    let (Ok(password), Ok(visitor)) = (std::env::var("HKCUA_PASSWORD"), std::env::var("HKCUA_VISITOR")) else {
+        return println!("SKIPPED: nobody comes over Remote Desktop");
+    };
+    let mut d = Desk::new().await;
+    let id = d.pair("desk").await;
+    d.rules(&id, |r| {
+        r["unlock_approval"] = json!(false);
+        r["relock_secs"] = json!(20);
+        r["permissions"]["unlock"] = json!(true);
+    })
+    .await;
+    let control = async |action: &str| d.tool("computer_control", json!({"computer_id": "desk", "action": action})).await;
+    let sessions = || {
+        let o = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "quser; Get-Process LogonUI, LockApp -ErrorAction SilentlyContinue | Format-Table Name, Id, SessionId | Out-String",
+            ])
+            .output()
+            .unwrap();
+        println!("{}", String::from_utf8_lossy(&o.stdout));
+    };
+    for round in ["the add-on is newer than the sign-in screen", "the add-on was there first", "a second time"] {
+        client().put(&visitor).body("please").send().await.unwrap().error_for_status().unwrap();
+        // The visitor takes the desktop along, stays a moment, and leaves it locked.
+        tokio::time::sleep(Duration::from_secs(35)).await;
+        println!("{round}:");
+        sessions();
+        d.mood("desk", "locked").await;
+        if round.contains("newer") {
+            let f = d.tmp.path().join("password.txt");
+            std::fs::write(&f, &password).unwrap();
+            let mut c = tokio::process::Command::new(exe("HKCUA_EXE"));
+            let c = c.args(["--unlock-on", "--password-file"]).arg(&f).arg("--quiet").env("HKCUA_DIR", d.tmp.path().join("desk")).kill_on_drop(true);
+            let code = tokio::time::timeout(Duration::from_secs(60), c.status()).await.expect("the setup to end").unwrap().code();
+            std::fs::remove_file(f).unwrap();
+            assert_eq!(code, Some(0));
+            eventually("ready", async || d.one("desk").await["info"]["unlock"] == "ready").await;
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            sessions();
+        }
+        let t = Instant::now();
+        let v = control("unlock").await;
+        println!("BENCH unlock, without a screen, ms: {}\n{v}", t.elapsed().as_millis());
+        sessions();
+        assert_eq!(v["ok"], true, "{v}");
+        d.mood("desk", "ready").await;
+        d.open_lab("desk").await;
+        let v = d.ok("desk", json!([{"action": "type", "text": "After the visit", "target": {"name": "Name", "role": "edit"}, "clear": true}, {"action": "read", "target": {"name": "Name", "role": "edit"}}])).await;
+        assert_eq!(v["results"][0]["result"], "After the visit", "{v}");
+        d.ok("desk", json!([{"action": "close_app", "name": "lab"}])).await;
+        // Locked again after the work, now on the computer's own screen, and unlocked there as usual.
+        let t = Instant::now();
+        while d.one("desk").await["status"]["mood"] != "locked" {
+            assert!(t.elapsed() < Duration::from_secs(40), "it did not lock again");
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let v = control("unlock").await;
+        assert_eq!(v["ok"], true, "{v}");
+    }
+    // The next test starts without it.
+    let mut c = Command::new(exe("HKCUA_EXE"));
+    assert!(c.args(["--unlock-off", "--quiet"]).env("HKCUA_DIR", d.tmp.path().join("desk")).status().unwrap().success());
+}
+
 /// Locks the desktop and signs in again through the add-on for Windows' sign-in screen. It needs the password of the
 /// person who runs it (HKCUA_PASSWORD), and changes it. HKCUA_TYPIST is an address where the test asks somebody at the
 /// keyboard to type the password.

@@ -140,12 +140,15 @@ each time under **Pending approvals**. You can turn that question off for a comp
 - **The password stays on that computer**, encrypted. The hub never has it. Every try is in **Activity History**.
 - **When you change your Windows password**, the next unlock fails once. The old password is then deleted and never tried again, so your
   account is not locked. Enter the new one in the window of the agent.
+- **After you close Remote Desktop** your programs run on without a screen. Unlocking brings them to the computer's own screen, where people
+  near it can see them until it locks again.
+- **After an update of the agent** its window may ask you to turn remote unlock on again. Press **Turn on…** and enter the password once more.
 - **Signing in by hand stays as it was**: password, PIN, fingerprint and face.
 - **To turn it off**, press **Turn off…** in the window of the agent. That deletes the password and removes the add-on from the sign-in screen.
   Removing the agent does it too.
 
 It needs a computer that is **awake**, with you **still signed in**. It does not work after a restart, after signing out, while the computer
-sleeps, or while it is used over Remote Desktop. An account without a password cannot be unlocked this way, and computers with an ARM
+sleeps, or while somebody is connected to it over Remote Desktop. An account without a password cannot be unlocked this way, and computers with an ARM
 processor cannot load the add-on. Where Windows asks for Ctrl+Alt+Del before signing in, as Windows Server and some company computers do,
 it does not work either. Set Windows to keep the computer awake: **Settings, System, Power**.
 

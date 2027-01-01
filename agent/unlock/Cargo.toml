@@ -1,6 +1,6 @@
 [package]
 name = "hkcua-unlock"
-version = "0.14.0"
+version = "0.14.1"
 edition = "2024"
 rust-version = "1.94"
 description = "Unlocks this Windows computer when its HKMCP Hub asks for it: an add-on for the sign-in screen"
@@ -34,6 +34,7 @@ windows = { version = "0.101", features = [
     "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
 ] }

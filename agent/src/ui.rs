@@ -734,6 +734,9 @@ fn show_unlock() {
     let on = SHARED.config.load().permissions.unlock;
     let (text, action) = match unlock::state() {
         Unlock::Unsupported => (t("Remote unlock: not available here", "إلغاء القفل عن بُعد: غير متاح هنا"), t("Turn on…", "تشغيل…")),
+        Unlock::Ready if on && unlock::outdated() => {
+            (t("Remote unlock: updated, turn it on again", "إلغاء القفل عن بُعد: شغّله من جديد بعد التحديث"), t("Turn on…", "تشغيل…"))
+        }
         Unlock::Ready if on => (t("Remote unlock: on", "إلغاء القفل عن بُعد: مفعّل"), t("Turn off…", "إيقاف…")),
         Unlock::Refused => (t("Remote unlock: enter the new password", "إلغاء القفل عن بُعد: أدخل كلمة المرور الجديدة"), t("Turn on…", "تشغيل…")),
         _ => (t("Remote unlock: off", "إلغاء القفل عن بُعد: متوقف"), t("Turn on…", "تشغيل…")),
@@ -747,7 +750,7 @@ fn change_unlock(w: HWND) {
         said(t("Connect this computer to a hub of version 0.14 or newer first.", "اربط هذا الكمبيوتر أولًا بخادم إصداره 0.14 أو أحدث."));
         return;
     }
-    let on = SHARED.config.load().permissions.unlock && unlock::state() == Unlock::Ready;
+    let on = SHARED.config.load().permissions.unlock && unlock::state() == Unlock::Ready && !unlock::outdated();
     let q = wide(if on {
         t(
             "Turn remote unlock off? The stored password is deleted. Windows asks for administrator rights for that.",

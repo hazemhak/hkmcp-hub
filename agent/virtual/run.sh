@@ -47,7 +47,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host,hv_relaxed,hv_vapic,hv_spinl
   -drive if=none,id=disk,file=disk.qcow2,cache=unsafe -device ide-hd,drive=disk,bus=ide.0,bootindex=1 \
   -drive if=none,id=dvd,file=windows.iso,media=cdrom,readonly=on -device ide-cd,drive=dvd,bus=ide.1,bootindex=2 \
   -drive if=none,id=answers,file=answers.iso,media=cdrom,readonly=on -device ide-cd,drive=answers,bus=ide.2 \
-  -nic user,model=e1000e -vga std -device qemu-xhci -device usb-tablet -rtc base=localtime \
+  -nic user,model=e1000e,hostfwd=tcp:127.0.0.1:3390-:3389 -vga std -device qemu-xhci -device usb-tablet -rtc base=localtime \
   -serial file:serial.txt -display none -monitor unix:monitor,server,nowait &
 vm=$!
 trap 'kill $vm $server ${hands:-} 2>/dev/null || true; rm -rf "$work"' EXIT
@@ -71,6 +71,13 @@ hands() {
       for k in esc '' v i r t u a l 1 '' ret; do
         if [ -n "$k" ]; then echo "sendkey $k" | socat - unix:monitor >/dev/null || true; sleep 0.3; else sleep 3; fi
       done
+    fi
+    # Somebody who uses the computer over Remote Desktop for a moment.
+    if [ -e web/visit.txt ]; then
+      rm web/visit.txt
+      timeout 15 xvfb-run -a xfreerdp /v:127.0.0.1:3390 /u:tester /p:virtual1 /cert:ignore /size:1024x768 >>visits.txt 2>&1 || true
+      echo "The visitor left." >>visits.txt
+      screen 480x
     fi
     sleep 1
   done
@@ -107,5 +114,6 @@ for f in setup tests unlock; do
   if [ -e web/$f.txt ]; then cat web/$f.txt; elif [ -e web/so-far-$f.txt ]; then echo "$f, so far:"; cat web/so-far-$f.txt; fi
 done
 cat web/running.txt 2>/dev/null || true
+[ ! -e visits.txt ] || tail -n 40 visits.txt
 echo "Setup, tests and remote unlock ended with: $(cat web/done.txt 2>/dev/null || echo nothing)"
 [ "$(tr -d '\r\n' <web/done.txt 2>/dev/null)" = "0 0 0" ]

@@ -109,7 +109,7 @@ jobs:
         with: { name: agent, path: files/agent-dist }
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick zip freerdp2-x11 xvfb xauth
           sudo chmod 666 /dev/kvm
           agent/virtual/run.sh ${{ matrix.windows }} files
   desktop:

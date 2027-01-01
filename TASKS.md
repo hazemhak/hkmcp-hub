@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2026-12-31, version 0.14.0.
+Only what was really run is listed as tested. Last update: 2027-01-01, version 0.14.1.
 
 ## Done
 
@@ -83,6 +83,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 | Hub | 7 tests with a stand-in for the agent: pairing codes that work once, revoked and wrong tokens, permissions, approvals, workflows, live view, history without typed text | Pass |
 | Dashboard | 2 tests in Chrome with the same stand-in, and every page looked at in light, dark, English, Arabic and phone size | Pass |
 | Remote unlock | A locked desktop with a real agent and hub, on Windows Server 2022 and 2025: unlock, lock again after the time, after an emergency stop, a changed Windows password (one try, then deleted), the new password, turned off without anything left, no password in the history. Unlocking took 100 to 210 ms. The same steps on Windows 10 22H2 and Windows 11 (x64) in virtual machines, also signing in by hand at the keyboard: 220 to 300 ms | Pass |
+| Remote unlock after Remote Desktop | On Windows 10 22H2 and Windows 11 (x64) in virtual machines, with FreeRDP as the visitor: connect, close, unlock from the hub, work in a program, lock again, unlock again. Three times in a row, also with the add-on set up while the sign-in screen was already open. Unlocking took 430 to 620 ms | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#computer-use-agent) | Targets met on the test machines, except by the slowest pictures on two of them |
 
 **Chat and voice of the agent, without a hub**
@@ -108,7 +109,7 @@ Only what was really run is listed as tested. Last update: 2026-12-31, version 0
 - **ChatGPT and Hermes with the computer use agent.** The tests use the official MCP library
 - **A signed update of the agent from the dashboard.** The checks of version and signature have tests, the exchange of the program has not
 - **The agent at administrator prompts and over Remote Desktop.** It refuses these by design, and that was not tried on a real desktop
-- **Remote unlock on an ordinary computer at home**, with a Microsoft account, a work account, an account that signs in with a PIN or a face, a screen that Windows turned off, or an antivirus program such as Avast. The tests use local accounts with a password. Computers with an ARM processor cannot use it
+- **Remote unlock on an ordinary computer at home**, also after Microsoft's own Remote Desktop program, with a Microsoft account, a work account, an account that signs in with a PIN or a face, a screen that Windows turned off, or an antivirus program such as Avast. The tests use local accounts with a password. Computers with an ARM processor cannot use it
 
 - **Tailscale Funnel and Serve over https with a real Tailscale account**, and the certificate. Headscale does not have them. The commands follow Tailscale's program, and a stand-in was used
 - **The real APIs of Tailscale and Cloudflare**, and a tunnel that is connected to Cloudflare. They follow the providers' official libraries, and stand-ins were used. How the tunnel reports Cloudflare's locations is not confirmed
