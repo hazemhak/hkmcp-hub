@@ -311,7 +311,11 @@ impl Native {
 
     /// Every stored password, so that logs can hide them.
     pub async fn known_secrets(&self) -> Result<Vec<String>> {
-        let rows: Vec<(String, Vec<u8>)> = sqlx::query_as("SELECT id,secret FROM native_credentials").fetch_all(&self.db).await?;
+        let rows: Vec<(String, Vec<u8>)> = sqlx::query_as(
+            "SELECT id,secret FROM native_credentials UNION ALL SELECT 'desktop:'||target_id,secret FROM native_desktops WHERE secret IS NOT NULL",
+        )
+        .fetch_all(&self.db)
+        .await?;
         let mut out = vec![];
         for (id, sealed) in rows {
             match Secret::open(&self.key, &id, &sealed) {

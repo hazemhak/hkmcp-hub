@@ -483,6 +483,38 @@ if ($a.task) {
 "#
 );
 
+/// Looks at Remote Desktop, and turns it on without opening the firewall: the hub comes through SSH.
+pub const DESKTOP: &str = with!(
+    r#"
+$key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
+$rule = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services' -ErrorAction SilentlyContinue
+$edition = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
+# Editions for the home are called Core and Core with a few additions.
+$able = $edition -notlike 'Core*'
+if ($a.on) {
+    if (-not $able) { Fail 'unsupported' 'Windows Home cannot be reached with Remote Desktop.' }
+    if ($null -ne $rule.fDenyTSConnections -and $rule.fDenyTSConnections -ne 0) { Fail 'not_allowed' 'A policy of the organisation keeps Remote Desktop turned off on this computer.' }
+    try {
+        Set-ItemProperty "$key\WinStations\RDP-Tcp" UserAuthentication 1 -Type DWord -ErrorAction Stop
+        Set-ItemProperty $key fDenyTSConnections 0 -Type DWord -ErrorAction Stop
+        $s = Get-Service TermService
+        if ($s.StartType -eq 'Disabled') { Set-Service TermService -StartupType Manual -ErrorAction Stop }
+        if ($s.Status -ne 'Running') { Start-Service TermService -ErrorAction Stop }
+    } catch { Fail 'permission_denied' ('Remote Desktop could not be turned on. The account of the SSH connection must be an administrator. Windows says: ' + $_.Exception.Message) }
+}
+$port = [int](Get-ItemProperty "$key\WinStations\RDP-Tcp").PortNumber
+# After it was turned on, Windows needs a moment until it listens.
+for ($i = 0; $i -lt 20; $i++) {
+    $listens = @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $port }).Count -gt 0
+    if ($listens -or -not $a.on) { break }
+    Start-Sleep -Milliseconds 250
+}
+$off = (Get-ItemProperty $key).fDenyTSConnections
+if ($null -ne $rule.fDenyTSConnections) { $off = $rule.fDenyTSConnections }
+@{ edition = $edition; supported = $able; on = ($off -eq 0); listens = $listens; port = $port }
+"#
+);
+
 const POWER: &str = with!(
     r#"
 if ($a.cancel) { $out = & shutdown.exe /a 2>&1 } else { $out = & shutdown.exe $(if ($a.restart) { '/r' } else { '/s' }) /t ([string][int]$a.delay) /d p:0:0 /c $a.message 2>&1 }

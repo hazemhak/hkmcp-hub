@@ -4,6 +4,7 @@
 //! servers, so endpoints, tool switches and user limits apply to them as to any other.
 pub mod approvals;
 pub mod conn;
+pub mod desktop;
 pub mod esxi;
 pub mod files;
 pub mod infra;
@@ -209,6 +210,7 @@ pub struct Native {
     /// Long work on ESXi hosts and NAS devices, and between devices.
     pub tasks: tasks::Tasks,
     terminals: terminal::Terminals,
+    desktops: desktop::Desktops,
     /// Where the script for the hub's own computer goes.
     scripts: std::path::PathBuf,
     /// Installation images.
@@ -378,6 +380,7 @@ impl Native {
             jobs: Default::default(),
             tasks: Default::default(),
             terminals: Default::default(),
+            desktops: Default::default(),
             scripts: data_dir.join("windows-manager"),
             images: data_dir.join("images"),
             decided: tokio::sync::watch::channel(0).0,
