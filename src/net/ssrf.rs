@@ -183,6 +183,23 @@ pub fn client(policy: Policy, redirects: Redirects, connect: Duration) -> Result
         .build()?)
 }
 
+/// For one device that an administrator entered with its address: directly, without a proxy, and without following it
+/// anywhere else. Cloud metadata stays out of reach.
+pub fn device_client(tls: rustls::ClientConfig, connect: Duration) -> Result<reqwest::Client> {
+    let policy = Policy { allow_lan: true, lan: vec!["0.0.0.0/0".parse()?, "::/0".parse()?] };
+    Ok(reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .dns_resolver(Arc::new(GuardedResolver(Arc::new(policy))))
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .http1_only()
+        .connect_timeout(connect)
+        .pool_idle_timeout(Duration::from_secs(60))
+        .tcp_keepalive(Duration::from_secs(30))
+        .user_agent(concat!("hkmcp-hub/", env!("CARGO_PKG_VERSION")))
+        .build()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

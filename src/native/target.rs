@@ -98,6 +98,8 @@ pub struct Target {
     pub config: TargetConfig,
     pub rule: Rule,
     pub enabled: bool,
+    /// Whether AI apps may know about it and use it.
+    pub mcp: bool,
     pub updated_at: i64,
     /// The trusted host key in OpenSSH format.
     pub host_key: Option<String>,
@@ -128,6 +130,7 @@ impl Target {
             config: TargetConfig::default(),
             rule: Rule::default(),
             enabled: true,
+            mcp: false,
             updated_at: 0,
             host_key: None,
         }
@@ -320,6 +323,7 @@ impl Native {
             config: String,
             rule: String,
             enabled: bool,
+            mcp_enabled: bool,
             facts: Option<String>,
             updated_at: i64,
             host_key: Option<String>,
@@ -345,6 +349,7 @@ impl Native {
                     credential_id: r.credential_id,
                     group_id: r.group_id,
                     enabled: r.enabled,
+                    mcp: r.mcp_enabled,
                     updated_at: r.updated_at,
                     host_key: r.host_key,
                 };

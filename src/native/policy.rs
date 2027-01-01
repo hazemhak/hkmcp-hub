@@ -119,9 +119,9 @@ pub struct Rules<'a> {
 }
 
 impl Rules<'_> {
-    /// Whether the client may know about this target at all.
-    pub fn sees(&self, t: &Target) -> bool {
-        self.client.and_then(|c| c.targets.as_ref()).is_none_or(|l| l.contains(&t.id))
+    /// Whether the caller may know about this target at all.
+    pub fn sees(&self, caller: &Caller, t: &Target) -> bool {
+        (caller.from != From::Mcp || t.mcp) && self.client.and_then(|c| c.targets.as_ref()).is_none_or(|l| l.contains(&t.id))
     }
 
     /// Whether the client can ever use this operation. Used for operations without a target and for tool lists.
@@ -153,7 +153,7 @@ impl Rules<'_> {
         if caller.from == From::Admin {
             return Ok(Grant { reach: Reach::Unlisted, approval: op.wants_approval(args), control: false });
         }
-        if !self.sees(t) || !self.client_allows(caller, op) {
+        if !self.sees(caller, t) || !self.client_allows(caller, op) {
             return no("this client may not do that");
         }
         let cap = self.client.and_then(|c| c.rule.profile).filter(|_| caller.from == From::Mcp);
@@ -198,7 +198,7 @@ mod tests {
     use serde_json::json;
 
     fn target(profile: Option<Profile>) -> Target {
-        Target { id: "t".into(), name: "box".into(), rule: Rule { profile, ..Default::default() }, ..Target::blank(Manager::Ssh) }
+        Target { id: "t".into(), name: "box".into(), rule: Rule { profile, ..Default::default() }, mcp: true, ..Target::blank(Manager::Ssh) }
     }
     fn mcp() -> Caller {
         Caller { from: From::Mcp, user_id: "u".into(), user: "u".into(), client_id: "key:1".into(), client: "k".into(), confirmed: false }
@@ -216,6 +216,19 @@ mod tests {
             }
         }
         assert!(NONE.permit(&mcp(), &t, find("ssh_execute").unwrap(), &a).is_err());
+    }
+
+    #[test]
+    fn without_ai_access_nothing_is_allowed() {
+        let mut t = target(Some(Profile::Administrator));
+        t.config.full_control = true;
+        t.mcp = false;
+        for o in OPS.iter().filter(|o| o.manager == Manager::Ssh) {
+            assert!(NONE.permit(&mcp(), &t, o, &Default::default()).is_err(), "{}", o.name);
+        }
+        assert!(!NONE.sees(&mcp(), &t));
+        let admin = Caller { from: From::Admin, ..mcp() };
+        assert!(NONE.sees(&admin, &t) && NONE.permit(&admin, &t, find("ssh_execute").unwrap(), &Default::default()).is_ok());
     }
 
     #[test]
@@ -293,7 +306,7 @@ mod tests {
         assert!(Rules { client: Some(&c), ..NONE }.permit(&mcp(), &t, sh, &a).is_err());
         assert!(Rules { off: &[Category::Commands], ..NONE }.permit(&mcp(), &t, sh, &a).is_err());
         // Never on Windows, whatever is stored.
-        let w = Target { config: t.config.clone(), ..Target::blank(Manager::Windows) };
+        let w = Target { config: t.config.clone(), mcp: true, ..Target::blank(Manager::Windows) };
         assert!(NONE.permit(&mcp(), &w, find("windows_powershell").unwrap(), &a).is_err());
         assert!(w.validate().is_err());
     }

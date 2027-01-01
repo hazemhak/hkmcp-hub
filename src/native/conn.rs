@@ -264,6 +264,8 @@ pub struct Host {
     pub target: ArcSwap<Target>,
     pub status: Mutex<Status>,
     link: tokio::sync::Mutex<Option<Arc<Link>>>,
+    /// The signed-in session of a device with an API.
+    pub session: tokio::sync::Mutex<Option<super::remote::Session>>,
     pub ops: Arc<Semaphore>,
     pub jobs: Arc<Semaphore>,
     pub limit: u32,
@@ -307,6 +309,7 @@ impl Host {
             target: ArcSwap::from_pointee(t),
             status: Mutex::new(Status { state: State::Disconnected, since: now_ms(), code: None, error: None, latency_ms: None }),
             link: Default::default(),
+            session: Default::default(),
             ops: Arc::new(Semaphore::new(parallel as usize)),
             jobs: Arc::new(Semaphore::new(parallel as usize)),
             limit: parallel,
@@ -340,6 +343,24 @@ impl Host {
             latency_ms: s.latency_ms.filter(|_| state == State::Connected),
         };
     }
+    /// Whether a new connection may be tried now.
+    pub(super) fn may_dial(&self) -> Result<(), Fail> {
+        if self.closed.is_cancelled() {
+            return Err(Fail::new("disabled", "this server was changed or turned off"));
+        }
+        let wait = self.retry_at.load(Ordering::Relaxed) - now_ms();
+        if wait > 0 {
+            let s = self.status.lock().unwrap().clone();
+            return Err(Fail::new(s.code.unwrap_or("closed"), format!("{} Next attempt in {} seconds.", s.error.unwrap_or_default(), wait / 1000 + 1)));
+        }
+        Ok(())
+    }
+    pub(super) fn dialed(&self) {
+        self.failures.store(0, Ordering::Relaxed);
+        self.retry_at.store(0, Ordering::Relaxed);
+        self.parked.store(false, Ordering::Relaxed);
+        self.set_state(State::Connected, None);
+    }
     pub fn connected(&self) -> bool {
         self.status.lock().unwrap().state == State::Connected
     }
@@ -349,6 +370,9 @@ impl Host {
         *self.sftp.lock().await = None;
         if let Some(l) = self.link.lock().await.take() {
             l.close().await;
+        }
+        if let Some(s) = self.session.lock().await.take() {
+            s.close().await;
         }
         self.failures.store(0, Ordering::Relaxed);
         self.retry_at.store(0, Ordering::Relaxed);
@@ -401,14 +425,7 @@ impl Native {
         if let Some(l) = slot.as_ref().filter(|l| l.alive()) {
             return Ok(l.clone());
         }
-        if h.closed.is_cancelled() {
-            return Err(Fail::new("disabled", "this server was changed or turned off"));
-        }
-        let wait = h.retry_at.load(Ordering::Relaxed) - now_ms();
-        if wait > 0 {
-            let s = h.status.lock().unwrap().clone();
-            return Err(Fail::new(s.code.unwrap_or("closed"), format!("{} Next attempt in {} seconds.", s.error.unwrap_or_default(), wait / 1000 + 1)));
-        }
+        h.may_dial()?;
         *slot = None;
         let t = h.target.load_full();
         h.set_state(State::Connecting, None);
@@ -425,10 +442,7 @@ impl Native {
         match r {
             Ok(l) => {
                 let l = Arc::new(l);
-                h.failures.store(0, Ordering::Relaxed);
-                h.retry_at.store(0, Ordering::Relaxed);
-                h.parked.store(false, Ordering::Relaxed);
-                h.set_state(State::Connected, None);
+                h.dialed();
                 if let Ok(ms) = l.ping().await {
                     h.status.lock().unwrap().latency_ms = Some(ms);
                 }
@@ -445,7 +459,7 @@ impl Native {
         }
     }
 
-    async fn failed(&self, h: &Host, t: &Target, f: &Fail) {
+    pub(super) async fn failed(&self, h: &Host, t: &Target, f: &Fail) {
         if h.trial.is_some() {
             return h.set_state(State::Failed, Some(f));
         }

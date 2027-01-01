@@ -8,7 +8,7 @@ use ipnet::IpNet;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use std::net::IpAddr;
+use std::{collections::BTreeSet, net::IpAddr};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -21,6 +21,7 @@ pub struct Settings {
     pub logs: Logs,
     pub backup: Backup,
     pub updates: Updates,
+    pub tools: Tools,
     pub native: Native,
     pub computer: Computer,
 }
@@ -213,15 +214,88 @@ pub struct Updates {
     pub feed_url: String,
 }
 
-/// The SSH Manager and the Windows Manager.
+/// How the hub's own services show their tools to AI apps.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tools {
+    /// For every service that has no mode of its own. Custom needs a choice, so it is not possible here.
+    pub mode: Mode,
+    pub ssh: Exposure,
+    pub windows: Exposure,
+    pub computer: Exposure,
+    pub esxi: Exposure,
+    pub synology: Exposure,
+    pub infrastructure: Exposure,
+}
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Exposure {
+    pub mode: Choice,
+    /// What the Custom mode shows: names of grouped or single tools.
+    pub picked: BTreeSet<String>,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Choice {
+    /// The mode that is set for all services.
+    #[default]
+    Default,
+    Compact,
+    Full,
+    Both,
+    Custom,
+}
+impl Tools {
+    pub const SERVICES: [&str; 6] = ["ssh", "windows", "computer", "esxi", "synology", "infrastructure"];
+    fn of(&self, service: &str) -> &Exposure {
+        match service {
+            "ssh" => &self.ssh,
+            "windows" => &self.windows,
+            "computer" => &self.computer,
+            "esxi" => &self.esxi,
+            "synology" => &self.synology,
+            _ => &self.infrastructure,
+        }
+    }
+    pub fn mode(&self, service: &str) -> Mode {
+        match self.of(service).mode {
+            Choice::Default => self.mode,
+            Choice::Compact => Mode::Compact,
+            Choice::Full => Mode::Full,
+            Choice::Both => Mode::Both,
+            Choice::Custom => Mode::Custom,
+        }
+    }
+    pub fn picked(&self, service: &str) -> &BTreeSet<String> {
+        &self.of(service).picked
+    }
+}
+/// Brings what older versions stored into today's form.
+fn upgrade(v: &mut serde_json::Value) {
+    if !v.is_object() || !v["tools"].is_null() {
+        return;
+    }
+    let mut tools = serde_json::json!({});
+    for m in ["ssh", "windows"] {
+        if let Some(mode @ ("full" | "both")) = v["native"][format!("{m}_mode")].as_str() {
+            tools[m] = serde_json::json!({"mode": mode});
+        }
+    }
+    if v["computer"]["advanced_tools"] == true {
+        tools["computer"] = serde_json::json!({"mode": "full"});
+    }
+    v["tools"] = tools;
+}
+
+/// The services that the hub manages itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Native {
-    pub ssh_mode: Mode,
-    pub windows_mode: Mode,
     /// Kinds of operations that are turned off for everyone.
     pub ssh_categories_off: Vec<Category>,
     pub windows_categories_off: Vec<Category>,
+    pub esxi_categories_off: Vec<Category>,
+    pub synology_categories_off: Vec<Category>,
     pub connect_timeout_secs: u64,
     pub command_timeout_secs: u64,
     pub keepalive_secs: u64,
@@ -241,10 +315,11 @@ pub struct Native {
 impl Default for Native {
     fn default() -> Self {
         Self {
-            ssh_mode: Mode::Compact,
-            windows_mode: Mode::Compact,
             ssh_categories_off: vec![],
             windows_categories_off: vec![],
+            esxi_categories_off: vec![],
+            // Pictures of cameras are private, so somebody has to want them.
+            synology_categories_off: vec![Category::Cameras],
             connect_timeout_secs: 10,
             command_timeout_secs: 60,
             keepalive_secs: 30,
@@ -261,11 +336,14 @@ impl Default for Native {
     }
 }
 impl Native {
-    pub fn mode(&self, m: Manager) -> Mode {
-        if m == Manager::Ssh { self.ssh_mode } else { self.windows_mode }
-    }
     pub fn categories_off(&self, m: Manager) -> &[Category] {
-        if m == Manager::Ssh { &self.ssh_categories_off } else { &self.windows_categories_off }
+        match m {
+            Manager::Ssh => &self.ssh_categories_off,
+            Manager::Windows => &self.windows_categories_off,
+            Manager::Esxi => &self.esxi_categories_off,
+            Manager::Synology => &self.synology_categories_off,
+            Manager::Infrastructure => &[],
+        }
     }
 }
 
@@ -273,8 +351,6 @@ impl Native {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Computer {
-    /// Also show a tool for each of the common actions. Costs AI apps more tokens.
-    pub advanced_tools: bool,
     /// How long one request may work.
     pub execute_timeout_secs: u64,
     /// How long a request waits while another one uses the same computer.
@@ -287,7 +363,7 @@ pub struct Computer {
 }
 impl Default for Computer {
     fn default() -> Self {
-        Self { advanced_tools: false, execute_timeout_secs: 120, queue_secs: 30, shot_side: 1280, shot_quality: 70, pairing_minutes: 10 }
+        Self { execute_timeout_secs: 120, queue_secs: 30, shot_side: 1280, shot_quality: 70, pairing_minutes: 10 }
     }
 }
 
@@ -326,7 +402,8 @@ impl Settings {
         match row {
             Some((v,)) => {
                 // Unknown fields come from a newer version or an old backup; drop them instead of refusing to start.
-                let stored: serde_json::Value = serde_json::from_str(&v)?;
+                let mut stored: serde_json::Value = serde_json::from_str(&v)?;
+                upgrade(&mut stored);
                 let mut base = serde_json::to_value(Self::default())?;
                 merge_known(&mut base, &stored);
                 Ok(serde_json::from_value(base)?)
@@ -422,6 +499,20 @@ impl Settings {
         range(self.logs.file_days.into(), 1, 365, "Log file retention")?;
         range(self.backup.interval_hours.into(), 1, 8760, "Backup interval")?;
         range(self.backup.keep.into(), 1, 365, "Backups to keep")?;
+        if self.tools.mode == Mode::Custom {
+            bail!("Choose the Custom mode for one service, not as the default of all");
+        }
+        for s in Tools::SERVICES {
+            for name in self.tools.picked(s) {
+                let known = match Manager::parse(s) {
+                    Some(m) => crate::native::ops::known_tool(m, name),
+                    None => crate::computer::tools::all().iter().any(|t| t.name == *name),
+                };
+                if !known {
+                    bail!("\"{name}\" is not a tool of this service");
+                }
+            }
+        }
         let n = &self.native;
         range(n.connect_timeout_secs, 1, 300, "Connection timeout")?;
         range(n.command_timeout_secs, 1, 3600, "Command timeout")?;
@@ -519,6 +610,21 @@ mod tests {
             f(&mut s.network);
             assert!(s.validate().is_err(), "{:?}", s.network);
         }
+    }
+
+    #[test]
+    fn old_tool_settings_are_kept() {
+        let mut v = serde_json::json!({"native": {"ssh_mode": "full", "windows_mode": "compact"}, "computer": {"advanced_tools": true}});
+        upgrade(&mut v);
+        let mut base = serde_json::to_value(Settings::default()).unwrap();
+        merge_known(&mut base, &v);
+        let s: Settings = serde_json::from_value(base).unwrap();
+        assert_eq!(["ssh", "windows", "computer", "esxi"].map(|m| s.tools.mode(m)), [Mode::Full, Mode::Compact, Mode::Full, Mode::Compact]);
+        let mut s = Settings::default();
+        s.tools.ssh = Exposure { mode: Choice::Custom, picked: ["ssh_files".to_string(), "ssh_cpu_usage".into()].into() };
+        s.validate().unwrap();
+        s.tools.ssh.picked.insert("windows_files".into());
+        assert!(s.validate().is_err());
     }
 
     #[test]

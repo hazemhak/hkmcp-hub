@@ -141,6 +141,8 @@ pub fn start(ctx: &Ctx<'_>, what: What, timeout: Duration, label: &str) -> Resul
         .try_acquire_owned()
         .map_err(|_| Fail::new("busy", "Too many background jobs are running on this server. Wait for one, or cancel it."))?;
     let t = h.target.load_full();
+    // Ends with the switch for AI apps, when one of them started it.
+    let pass = n.gate.pass(ctx.caller, &t.id)?;
     let job = Arc::new(Job {
         id: crypto::new_id(),
         manager: t.manager,
@@ -152,7 +154,7 @@ pub fn start(ctx: &Ctx<'_>, what: What, timeout: Duration, label: &str) -> Resul
         user: ctx.caller.user.clone(),
         label: redact(&label.chars().take(200).collect::<String>()),
         started_at: now_ms(),
-        ct: CancellationToken::new(),
+        ct: pass.token(),
         run: Mutex::new(Running { state: State::Running, ended_at: None, exit: None, error: None, text: vec![], from: 0 }),
         done: tokio::sync::watch::channel(false).0,
     });
@@ -185,7 +187,7 @@ pub fn start(ctx: &Ctx<'_>, what: What, timeout: Duration, label: &str) -> Resul
         match r {
             Ok(o) if o.timed_out => j.finish(State::TimedOut, None, Some("The time limit was reached and the job was stopped.".into())),
             Ok(o) => j.finish(if o.exit == Some(0) { State::Done } else { State::Failed }, o.exit, o.signal.map(|s| format!("stopped by signal {s}"))),
-            Err(f) if f.code == "cancelled" => j.finish(State::Cancelled, None, None),
+            Err(f) if f.code == "cancelled" => j.finish(State::Cancelled, None, pass.is_closed().then(|| "AI access to this device was turned off.".into())),
             Err(f) => j.finish(State::Failed, None, Some(f.message)),
         }
         // A job's session belongs to it alone.

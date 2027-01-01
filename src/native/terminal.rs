@@ -296,6 +296,7 @@ impl Terminal {
             target: &self.target.name,
             user: &self.user,
             client: "Dashboard",
+            mcp: false,
             op: "ssh_terminal",
             params: "{}".into(),
             took: Duration::from_millis((now_ms() - self.created_at).max(0) as u64),

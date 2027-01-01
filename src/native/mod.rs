@@ -4,16 +4,22 @@
 //! servers, so endpoints, tool switches and user limits apply to them as to any other.
 pub mod approvals;
 pub mod conn;
+pub mod esxi;
 pub mod files;
+pub mod infra;
 pub mod jobs;
 mod local;
 pub mod ops;
 pub mod policy;
 pub mod posix;
 pub mod powershell;
+pub mod remote;
 pub mod script;
+pub mod synology;
 pub mod target;
+pub mod tasks;
 pub mod terminal;
+pub mod transfer;
 pub mod windows;
 
 use crate::{
@@ -47,13 +53,20 @@ use tokio_util::sync::CancellationToken;
 pub enum Manager {
     Ssh,
     Windows,
+    Esxi,
+    Synology,
+    /// Work across the devices of the others. Has none of its own.
+    Infrastructure,
 }
 impl Manager {
-    pub const ALL: [Self; 2] = [Self::Ssh, Self::Windows];
+    pub const ALL: [Self; 5] = [Self::Ssh, Self::Windows, Self::Esxi, Self::Synology, Self::Infrastructure];
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ssh => "ssh",
             Self::Windows => "windows",
+            Self::Esxi => "esxi",
+            Self::Synology => "synology",
+            Self::Infrastructure => "infrastructure",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -64,7 +77,14 @@ impl Manager {
         match self {
             Self::Ssh => "native-ssh",
             Self::Windows => "native-windows",
+            Self::Esxi => "native-esxi",
+            Self::Synology => "native-synology",
+            Self::Infrastructure => "native-infrastructure",
         }
+    }
+    /// Reached over https with an API, not with a shell.
+    pub fn api(self) -> bool {
+        matches!(self, Self::Esxi | Self::Synology)
     }
     pub fn of_server(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|m| m.server_id() == id)
@@ -94,6 +114,8 @@ pub enum Mode {
     /// One tool per operation.
     Full,
     Both,
+    /// The tools an administrator picked, grouped or single.
+    Custom,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -158,7 +180,7 @@ impl std::convert::From<Fail> for ApiError {
         let status = match f.code {
             "invalid_request" | "bad_key" | "binary" | "too_large" | "not_empty" => S::BAD_REQUEST,
             "not_found" => S::NOT_FOUND,
-            "not_allowed" | "permission_denied" | "outside" | "refused_critical" | "rejected" => S::FORBIDDEN,
+            "not_allowed" | "access_off" | "permission_denied" | "outside" | "refused_critical" | "rejected" => S::FORBIDDEN,
             "exists" | "changed" | "confirm_required" | "approval_required" | "disabled" | "busy" => S::CONFLICT,
             "internal" => S::INTERNAL_SERVER_ERROR,
             _ => S::BAD_GATEWAY,
@@ -170,7 +192,7 @@ impl std::convert::From<Fail> for ApiError {
 /// What the managers know between requests. Read from the database, and again after every change.
 #[derive(Default)]
 struct Table {
-    on: [bool; 2],
+    on: [bool; Manager::ALL.len()],
     hosts: BTreeMap<String, Arc<Host>>,
     groups: HashMap<String, (String, Rule)>,
     clients: HashMap<String, ClientRule>,
@@ -184,10 +206,15 @@ pub struct Native {
     table: ArcSwap<Table>,
     reloading: tokio::sync::Mutex<()>,
     pub jobs: jobs::Jobs,
+    /// Long work on ESXi hosts and NAS devices, and between devices.
+    pub tasks: tasks::Tasks,
     terminals: terminal::Terminals,
     /// Where the script for the hub's own computer goes.
     scripts: std::path::PathBuf,
+    /// Installation images.
+    pub images: std::path::PathBuf,
     decided: tokio::sync::watch::Sender<u64>,
+    pub gate: crate::devices::Gate,
     pub stop: CancellationToken,
 }
 
@@ -219,6 +246,28 @@ impl Ctx<'_> {
     }
     fn files(&self) -> files::Files<'_> {
         files::Files { n: self.n, h: self.h, reach: self.reach, ct: self.ct, timeout: self.timeout }
+    }
+}
+
+/// A device that takes part in work with its own permission, for as long as the work lasts.
+#[derive(Clone)]
+pub struct Seat {
+    pub n: Arc<Native>,
+    pub h: Arc<Host>,
+    caller: Caller,
+    reach: Reach,
+    ct: CancellationToken,
+}
+impl Seat {
+    pub fn of(ctx: &Ctx<'_>) -> Self {
+        Self { n: ctx.n.clone(), h: ctx.h.clone(), caller: ctx.caller.clone(), reach: ctx.reach, ct: ctx.ct.clone() }
+    }
+    /// The same with the token of background work in place of the request's.
+    pub fn with(self, ct: &CancellationToken) -> Self {
+        Self { ct: ct.clone(), ..self }
+    }
+    pub fn ctx(&self) -> Ctx<'_> {
+        Ctx { n: &self.n, h: &self.h, caller: &self.caller, reach: self.reach, ct: &self.ct, timeout: self.n.times(&self.h.target.load()).1 }
     }
 }
 
@@ -316,9 +365,12 @@ impl Native {
             table: Default::default(),
             reloading: Default::default(),
             jobs: Default::default(),
+            tasks: Default::default(),
             terminals: Default::default(),
             scripts: data_dir.join("windows-manager"),
+            images: data_dir.join("images"),
             decided: tokio::sync::watch::channel(0).0,
+            gate: Default::default(),
             stop: CancellationToken::new(),
         })
     }
@@ -370,6 +422,10 @@ impl Native {
                 None => Host::new(target.clone(), facts, limit),
             };
             t.hosts.insert(target.id, h);
+        }
+        for m in Manager::ALL {
+            let open = t.hosts.values().map(|h| h.target.load()).filter(|x| x.manager == m && x.mcp).map(|x| x.id.clone()).collect();
+            self.gate.sync(m.as_str(), &open);
         }
         let gone: Vec<_> = old.hosts.iter().filter(|(id, h)| t.hosts.get(*id).is_none_or(|n| !Arc::ptr_eq(n, h))).map(|(_, h)| h.clone()).collect();
         self.table.store(Arc::new(t));
@@ -435,30 +491,27 @@ impl Native {
         let s = self.settings.load_full();
         let general = self.rules(&table, &s, caller, None, m);
         let none = JsonObject::new();
-        let hosts: Vec<_> = table.hosts.values().map(|h| h.target.load_full()).filter(|t| t.manager == m && general.sees(t)).collect();
+        let hosts: Vec<_> = table.hosts.values().map(|h| h.target.load_full()).filter(|t| t.manager == m && general.sees(caller, t)).collect();
         let shown = |o: &Op| {
             granted.contains(o.name)
                 && general.client_allows(caller, o)
-                && (o.name.ends_with("_list_servers")
-                    || o.name.ends_with("_list_computers")
+                && (matches!(o.name, "ssh_list_servers" | "windows_list_computers" | "esxi_list_hosts" | "synology_list_devices")
+                    || m == Manager::Infrastructure
                     || hosts.iter().any(|t| self.permit(&table, caller, t, o, &none).is_ok()))
         };
-        let mode = table.clients.get(&caller.client_id).and_then(|c| c.mode).unwrap_or(s.native.mode(m));
-        let mut out = if mode == Mode::Full { vec![] } else { ops::compact(m, shown) };
-        if mode != Mode::Compact {
-            let taken: HashSet<String> = out.iter().map(|t| t.name.to_string()).collect();
-            out.extend(ops::OPS.iter().filter(|o| o.manager == m && shown(o) && !taken.contains(o.name)).map(Op::tool));
-        }
-        out
+        let mode = table.clients.get(&caller.client_id).and_then(|c| c.mode).unwrap_or(s.tools.mode(m.as_str()));
+        ops::exposed(m, mode, s.tools.picked(m.as_str()), shown)
     }
 
     /// Finds the operation behind a tool name that a client may call. Names of the other mode are unknown to it.
     pub fn resolve(&self, m: Manager, caller: &Caller, tool: &str, args: JsonObject) -> Result<(&'static Op, JsonObject), Fail> {
-        let mode = self.table.load().clients.get(&caller.client_id).and_then(|c| c.mode).unwrap_or(self.settings.load().native.mode(m));
-        if mode != Mode::Full && ops::is_compact(tool) {
+        let s = self.settings.load();
+        let mode = self.table.load().clients.get(&caller.client_id).and_then(|c| c.mode).unwrap_or(s.tools.mode(m.as_str()));
+        let there = mode != Mode::Custom || s.tools.picked(m.as_str()).contains(tool);
+        if mode != Mode::Full && there && ops::is_compact(tool) {
             return ops::expand(tool, args);
         }
-        match ops::find(tool).filter(|o| mode != Mode::Compact && o.manager == m) {
+        match ops::find(tool).filter(|o| mode != Mode::Compact && there && o.manager == m) {
             Some(o) => Ok((o, args)),
             None => Err(Fail::invalid(format!("unknown tool: {tool}"))),
         }
@@ -497,6 +550,7 @@ impl Native {
                 target: name,
                 user: &caller.user,
                 client: &caller.client,
+                mcp: caller.from == From::Mcp,
                 op: op.name,
                 params: sanitized(args),
                 took,
@@ -511,7 +565,7 @@ impl Native {
     }
 
     pub async fn write_line(&self, l: Line<'_>) {
-        let r = sqlx::query("INSERT INTO native_activity(ts,manager,target_id,target,user,client,op,params,duration_ms,exit_code,approval,ok,error) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        let r = sqlx::query("INSERT INTO native_activity(ts,manager,target_id,target,user,client,op,params,duration_ms,exit_code,approval,ok,error,mcp) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
             .bind(now_ms())
             .bind(l.manager)
             .bind(l.target_id)
@@ -525,6 +579,7 @@ impl Native {
             .bind(l.approval)
             .bind(l.ok)
             .bind(l.error)
+            .bind(l.mcp)
             .execute(&self.db)
             .await;
         if let Err(e) = r {
@@ -537,7 +592,7 @@ impl Native {
         let rules = self.rules(table, &s, caller, None, m);
         let mut fit = table.hosts.values().filter(|h| {
             let t = h.target.load();
-            t.manager == m && rules.sees(&t) && (t.id == asked || t.name.eq_ignore_ascii_case(asked))
+            t.manager == m && rules.sees(caller, &t) && (t.id == asked || t.name.eq_ignore_ascii_case(asked))
         });
         fit.next().cloned().ok_or_else(|| Fail::new("not_found", format!("There is no server \"{asked}\", or it is turned off. Ask for the list first.")))
     }
@@ -557,7 +612,9 @@ impl Native {
         let short = op.name.split_once('_').map_or(op.name, |x| x.1);
         if op.on == On::None {
             return match short {
-                "list_servers" | "list_computers" => Ok(self.list(&table, caller, op.manager)),
+                "list_servers" | "list_computers" | "list_hosts" | "list_devices" => Ok(self.list(&table, caller, op.manager)),
+                _ if op.manager.api() => esxi::shared(self, caller, short, args, ct).await,
+                _ if op.manager == Manager::Infrastructure => infra::run(self, caller, short, args, ct).await,
                 _ => self.job(&table, caller, op, short, args),
             };
         }
@@ -618,6 +675,37 @@ impl Native {
         self.one(caller, &hosts[0], reach[0], op.manager, short, args, filled, ct).await
     }
 
+    /// Whether the caller may know about a device at all.
+    pub fn visible(&self, caller: &Caller, id: &str) -> bool {
+        let table = self.table.load();
+        let s = self.settings.load();
+        table.hosts.get(id).is_some_and(|h| {
+            let t = h.target.load();
+            self.rules(&table, &s, caller, None, t.manager).sees(caller, &t) && self.gate.pass(caller, id).is_ok()
+        })
+    }
+
+    /// Leave for one more device in a piece of work, by the same rules as a call of `op` on it. `path` is what the call
+    /// would be about, and what a person who approves it sees.
+    pub async fn seat(self: &Arc<Self>, caller: &Caller, op: &str, device: &str, path: &str, ct: &CancellationToken) -> Result<Seat, Fail> {
+        let op = ops::find(op).ok_or_else(|| Fail::internal(format!("no operation {op}")))?;
+        if !self.on(op.manager) {
+            return Err(Fail::new("disabled", "The manager of this device is turned off."));
+        }
+        let table = self.table.load_full();
+        let h = self.find_target(&table, caller, op.manager, device)?;
+        let t = h.target.load_full();
+        let mut args = JsonObject::new();
+        args.insert("device_id".into(), json!(t.id));
+        args.insert("path".into(), json!(path));
+        let g = self.permit(&table, caller, &t, op, &args)?;
+        if g.approval && caller.from != From::Admin {
+            self.approval(caller, op, std::slice::from_ref(&t), &args, "", ct).await?;
+        }
+        self.gate.pass(caller, &t.id)?;
+        Ok(Seat { n: self.clone(), h, caller: caller.clone(), reach: g.reach, ct: ct.clone() })
+    }
+
     /// Several commands on one server, one after another. Stops at the first that could not run.
     async fn commands(self: &Arc<Self>, caller: &Caller, h: &Arc<Host>, reach: Reach, m: Manager, args: &JsonObject, ct: &CancellationToken) -> Value {
         let mut done = vec![];
@@ -637,8 +725,25 @@ impl Native {
         json!({"id": t.id, "name": t.name, "commands": done})
     }
 
-    /// One operation on one server. Everything was checked before.
+    /// One operation on one server. The rules were checked before, the switch for AI apps is checked again here: an
+    /// approval or a list of commands can take a while.
     async fn one(
+        self: &Arc<Self>,
+        caller: &Caller,
+        h: &Arc<Host>,
+        reach: Reach,
+        m: Manager,
+        op: &str,
+        a: &JsonObject,
+        preset: Option<(String, Vec<(String, String)>)>,
+        ct: &CancellationToken,
+    ) -> Result<Value, Fail> {
+        let pass = self.gate.pass(caller, &h.target.load().id)?;
+        let stop = ct.child_token();
+        pass.hold(&stop, self.act(caller, h, reach, m, op, a, preset, &stop)).await
+    }
+
+    async fn act(
         self: &Arc<Self>,
         caller: &Caller,
         h: &Arc<Host>,
@@ -717,7 +822,17 @@ impl Native {
             }
             (Manager::Ssh, _) => posix::run(&ctx, op, a).await,
             (Manager::Windows, _) => windows::run(&ctx, op, a).await,
+            (Manager::Esxi, _) => self.noticed(h, esxi::run(&ctx, op, a).await).await,
+            (Manager::Synology, _) => self.noticed(h, synology::run(&ctx, op, a).await).await,
+            (Manager::Infrastructure, _) => Err(Fail::invalid("this operation has no device of its own")),
         }
+    }
+
+    async fn noticed(&self, h: &Arc<Host>, r: Result<Value, Fail>) -> Result<Value, Fail> {
+        if let Err(f) = &r {
+            self.lost(h, f).await;
+        }
+        r
     }
 
     /// Reading may be tried again on a fresh file session; anything else may have happened already.
@@ -738,6 +853,8 @@ impl Native {
         let h = ctx.h;
         if h.target.load().local {
             h.set_state(State::Connected, None);
+        } else if h.target.load().manager.api() {
+            self.session(h).await?;
         } else {
             let l = self.link(h).await?;
             let ms = l.ping().await?;
@@ -749,6 +866,8 @@ impl Native {
             match h.target.load().manager {
                 Manager::Ssh => posix::detect(ctx).await?,
                 Manager::Windows => windows::detect(ctx).await?,
+                Manager::Esxi => esxi::detect(ctx).await?,
+                _ => synology::detect(ctx).await?,
             };
         }
         self.changed();
@@ -788,7 +907,7 @@ impl Native {
         let ct = CancellationToken::new();
         let ctx = Ctx { n: self, h, caller, reach: Reach::Listed, ct: &ct, timeout: Duration::from_secs(20) };
         let _slot = h.ops.clone().try_acquire_owned().ok()?;
-        if !h.target.load().local {
+        if !h.target.load().local && !h.target.load().manager.api() {
             let l = self.link(h).await.ok()?;
             if let Ok(ms) = l.ping().await {
                 h.status.lock().unwrap().latency_ms = Some(ms);
@@ -797,6 +916,8 @@ impl Native {
         let r = match h.target.load().manager {
             Manager::Ssh => posix::status(&ctx, &["cpu", "memory", "disk", "uptime"]).await,
             Manager::Windows => windows::status(&ctx, &["cpu", "memory", "disk", "uptime", "user", "reboot"]).await,
+            Manager::Esxi => self.noticed(h, esxi::status(&ctx).await).await,
+            _ => self.noticed(h, synology::status(&ctx).await).await,
         };
         let v = r.ok()?;
         // The connection stays open while someone looks.
@@ -813,7 +934,7 @@ impl Native {
             .values()
             .filter_map(|h| {
                 let t = h.target.load();
-                if t.manager != m || !rules.sees(&t) {
+                if t.manager != m || !rules.sees(caller, &t) {
                     return None;
                 }
                 let st = h.status.lock().unwrap().clone();
@@ -829,7 +950,11 @@ impl Native {
             })
             .collect();
         let mut v = json!({"total": all.len()});
-        v[if m == Manager::Ssh { "servers" } else { "computers" }] = json!(all);
+        v[match m {
+            Manager::Ssh => "servers",
+            Manager::Windows => "computers",
+            _ => "devices",
+        }] = json!(all);
         v
     }
 
@@ -885,6 +1010,10 @@ impl Native {
             (Manager::Ssh, false) => "ssh_download",
             (Manager::Windows, true) => "windows_upload",
             (Manager::Windows, false) => "windows_download",
+            (Manager::Esxi, true) => "esxi_upload_file",
+            (Manager::Esxi, false) => "esxi_download_file",
+            (_, true) => "synology_upload_file",
+            (_, false) => "synology_download_file",
         })
         .expect("in the table");
         let table = self.table.load_full();
@@ -917,6 +1046,8 @@ pub struct Line<'a> {
     pub target: &'a str,
     pub user: &'a str,
     pub client: &'a str,
+    /// An AI app did it, not a person in the dashboard.
+    pub mcp: bool,
     pub op: &'a str,
     pub params: String,
     pub took: Duration,

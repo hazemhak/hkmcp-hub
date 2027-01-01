@@ -70,6 +70,7 @@ mimalloc = { version = "0.1", features = ["no_thp"] }
 minisign-verify = "0.3"
 moka = { version = "0.12", features = ["future", "sync"] }
 percent-encoding = "2"
+quick-xml = "0.42"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 regex = "1"

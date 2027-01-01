@@ -302,6 +302,7 @@ impl Gateway {
         let defs = self.load_defs().await?;
         self.shared.computers.set_on(defs.iter().any(|d| d.id == computer::SERVER_ID && d.enabled));
         self.shared.native.reload().await?;
+        self.shared.computers.sync_access().await?;
         let mut secrets: Vec<String> = defs.iter().flat_map(|d| d.secrets.values().cloned()).collect();
         secrets.extend(self.shared.native.known_secrets().await?);
         crate::logs::set_known_secrets(secrets);
@@ -446,14 +447,13 @@ impl Gateway {
                 if let Some(m) = Manager::of_server(&e.up.def.id) {
                     let on = e.tools.iter().filter(|t| t.enabled && (!g.read_only || t.read_only) && pick.is_none_or(|p| p.contains(t.tool.name.as_ref())));
                     let on: Vec<_> = on.filter_map(|t| native::ops::find(&t.tool.name).map(|o| (o.name, t.read_only))).collect();
-                    v.native_count += match s.native.mode(m) {
-                        native::Mode::Full => on.len(),
-                        _ => native::ops::compact(m, |o| on.iter().any(|x| x.0 == o.name)).len(),
-                    };
+                    v.native_count += native::ops::exposed(m, s.tools.mode(m.as_str()), s.tools.picked(m.as_str()), |o| on.iter().any(|x| x.0 == o.name)).len();
                     v.native.push((m, e.clone(), on));
                     continue;
                 }
-                raw.extend(e.tools.iter().filter(|t| t.enabled && pick.is_none_or(|p| p.contains(t.tool.name.as_ref()))).map(|t| (e.clone(), t)));
+                let own = e.up.def.id == computer::SERVER_ID;
+                let shown = |name: &str| !own || computer::tools::shown(name, s.tools.mode("computer"), s.tools.picked("computer"));
+                raw.extend(e.tools.iter().filter(|t| t.enabled && shown(&t.tool.name) && pick.is_none_or(|p| p.contains(t.tool.name.as_ref()))).map(|t| (e.clone(), t)));
             }
             // Read-only groups list only tools an administrator confirmed as read-only.
             raw.retain(|(_, t)| !g.read_only || t.read_only);
