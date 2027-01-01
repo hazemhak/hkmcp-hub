@@ -18,8 +18,18 @@ pub const MOCK: &str = env!("CARGO_BIN_EXE_mock-mcp");
 pub const HUB: &str = env!("CARGO_BIN_EXE_hkmcp-hub");
 pub const PASSWORD: &str = "a long test password";
 
+/// A port that nothing uses. Tests run side by side, and the system may name a port again before the first test has taken it,
+/// which would make one test talk to the hub of another.
 pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    static GIVEN: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(vec![]);
+    loop {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut given = GIVEN.lock().unwrap();
+        if !given.contains(&port) {
+            given.push(port);
+            return port;
+        }
+    }
 }
 
 /// A child process that ends with the test.
