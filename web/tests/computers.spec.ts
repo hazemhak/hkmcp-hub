@@ -9,7 +9,9 @@ import { call, expect, type Hub, mock, pick, signIn, test } from "./hub";
 class Agent {
   dir = mkdtempSync(join(tmpdir(), "hkcua-"));
   proc: ChildProcess;
-  constructor(hub: Hub, name: string, code: string) {
+  constructor(hub: Hub, name: string, code: string, of?: Agent) {
+    // The service of a computer uses the token of its agent.
+    if (of) this.dir = of.dir;
     this.proc = spawn(mock.replace("mock-mcp", "mock-agent"), [`ws://127.0.0.1:${hub.port}/api/v1/computers/agent`, join(this.dir, "token"), name, code], { stdio: "ignore" });
   }
   stop() {
@@ -132,8 +134,8 @@ test("unlock a computer, once it is allowed", async ({ page, hub }) => {
     await expect(card.getByText("Locked by Windows")).toBeVisible();
     await expect(card.getByRole("button", { name: "Unlock", exact: true })).toHaveCount(0);
     await card.getByRole("button", { name: "Set up remote unlock" }).click();
-    await page.getByRole("switch", { name: "Unlock this computer from the hub" }).click();
-    await expect(page.getByText("It is set up at the computer.")).toBeVisible();
+    await page.getByRole("switch", { name: "Unlock and sign in from the hub" }).click();
+    await expect(page.getByText("Unlocking is set up at the computer.")).toBeVisible();
     await expect(page.getByRole("switch", { name: "Ask me each time" })).toBeChecked();
     await page.getByLabel("Lock again after").fill("60");
     if (process.env.HKMCP_LOOK) {
@@ -165,6 +167,61 @@ test("unlock a computer, once it is allowed", async ({ page, hub }) => {
     await expect(page.getByText("computer_lock", { exact: true })).toBeVisible();
   } finally {
     agent.stop();
+    await clean(page);
+  }
+});
+
+test("sign an account in while nobody is there", async ({ page, hub }) => {
+  await signIn(page, hub);
+  await call(page, "POST", "/servers/native-computer/enabled", { enabled: true });
+  const { code } = await call(page, "POST", "/computers/pairing");
+  const first = new Agent(hub, "Home PC", code);
+  const computer = async () => (await call(page, "GET", "/computers")).computers[0];
+  let service: Agent | undefined;
+  let later: Agent | undefined;
+  try {
+    await expect.poll(async () => (await computer())?.online).toBe(true);
+    service = new Agent(hub, "service", "", first);
+    await expect.poll(async () => (await computer()).service?.accounts.length).toBe(3);
+    first.proc.kill("SIGKILL");
+    await page.goto(`${hub.url}/computers`);
+    const card = page.getByLabel("Home PC", { exact: true });
+    await expect(card.getByText("Nobody is signed in")).toBeVisible();
+    // Not before an administrator allows it.
+    await expect(card.getByRole("button", { name: /^Sign in/ })).toHaveCount(0);
+    await card.getByRole("button", { name: "Permissions" }).click();
+    await page.getByRole("switch", { name: "Unlock and sign in from the hub" }).click();
+    await expect(page.getByText("TESTPC\\bob")).toBeVisible();
+    await expect(page.getByText("Needs its new password")).toBeVisible();
+    await page.getByRole("button", { name: "Save and apply" }).click();
+    await expect(page.getByText("Saved and in use")).toBeVisible();
+    if (process.env.HKMCP_LOOK) {
+      for (const [width, language, theme] of [[390, "ar", "dark"], [1360, "en", "light"]] as const) {
+        await page.setViewportSize({ width, height: 860 });
+        await page.evaluate(([l, th]) => (localStorage.setItem("language", l), localStorage.setItem("theme", th)), [language, theme] as const);
+        for (const x of ["permissions", "overview", "live", "computers"]) {
+          await page.goto(`${hub.url}/computers?tab=${x}`);
+          await expect(page.locator("main [role=status][aria-label]")).toHaveCount(0);
+          await page.waitForTimeout(500);
+          if (x === "overview") await page.locator("[aria-label='Home PC'] [aria-haspopup=menu]").click();
+          await page.screenshot({ path: join(process.env.HKMCP_LOOK, `signin-${x}-${language}-${theme}.png`) });
+        }
+      }
+    }
+    await page.goto(`${hub.url}/computers`);
+    await card.getByRole("button", { name: "Sign in an account" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["TESTPC\\tester", "TESTPC\\bob"]);
+    await page.getByRole("menuitem", { name: "tester" }).click();
+    // What the real service does: it starts the agent there.
+    later = new Agent(hub, "Home PC", "", first);
+    await expect(page.getByText("Signed in", { exact: true })).toBeVisible();
+    await expect(card.getByText("Ready")).toBeVisible();
+    await tab(page, "Activity History");
+    await expect(page.getByText("computer_sign_in")).toBeVisible();
+  } finally {
+    later?.proc.kill("SIGKILL");
+    service?.proc.kill("SIGKILL");
+    first.stop();
     await clean(page);
   }
 });

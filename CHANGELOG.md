@@ -1,5 +1,11 @@
 # Changes
 
+## 0.16.0
+
+- **Sign-in from the hub.** The hub can sign an account in on a Windows computer while nobody is signed in, also after a restart, and with any account of the computer that you add. The computer then shows **Nobody is signed in** with a button, and AI apps use `computer_control` with the action `sign_in`. The passwords are entered once at the computer and stay there, encrypted. Off until you turn it on in the hub and at the computer; apps ask you each time, and the computer locks again after the work. How to set it up: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md#sign-in-from-the-hub). What it means: [SECURITY.md](SECURITY.md#sign-in-from-the-hub)
+- Update the hub first, then the agent on each computer. Then press **Accounts…** in the window of the agent. Where remote unlock is on, the window asks you to turn it on once more, because its part in the sign-in screen changed
+- What was tested, and what was not, is in [TASKS.md](TASKS.md). Microsoft accounts, work accounts and ordinary computers at home were not
+
 ## 0.15.0
 
 - **Allow MCP Access, for every device.** You decide for each server, computer, host and NAS whether AI apps may see and use it. The new page **Device Access** shows them all, with search and changes for many at once. New devices start closed. Devices that apps could use before the update stay open; the others are closed, and a notice shows how many. See [docs/MANAGERS.md](docs/MANAGERS.md#which-devices-ai-apps-may-use)

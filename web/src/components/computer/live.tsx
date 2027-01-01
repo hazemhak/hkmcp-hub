@@ -8,12 +8,12 @@ import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/controls";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
-import { type Computer, moods, pictureProfiles, type PictureProfile } from "@/lib/computer";
+import { canSignIn, type Computer, moodOf, moods, pictureProfiles, type PictureProfile } from "@/lib/computer";
 import { ms, number } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { type Hand, ScreenLink, type Stats, type Told } from "@/lib/screen-link";
 import { cn } from "@/lib/utils";
-import { Controls } from "./shared";
+import { Controls, SignIn } from "./shared";
 
 const buttons = ["left", "middle", "right"] as const;
 /** Keys that the browser or this computer keep for themselves. */
@@ -53,8 +53,9 @@ export function Live({ computer: c }: { computer: Computer }) {
   if (!watching)
     return (
       <Card>
-        <Empty icon={MonitorOff} title={c.online ? t("Looking at the screen is not allowed") : t("This computer is not connected")}>
+        <Empty icon={MonitorOff} title={c.online ? t("Looking at the screen is not allowed") : moodOf(c) === "signed_out" ? t("Nobody is signed in") : t("This computer is not connected")}>
           <p>{c.online ? t("It is turned off under Permissions or at the computer itself.") : t("The agent connects by itself once the computer is on and somebody is signed in to Windows.")}</p>
+          {!!canSignIn(c).length && <SignIn computer={c} />}
         </Empty>
       </Card>
     );

@@ -53,7 +53,7 @@ need a refresh of its tool list. In ChatGPT: the connector's page, **Refresh**.
 | `computer_execute` | Many actions in one call |
 | `computer_screenshot` | A picture of the screen, a window or a part. The same picture is not sent twice |
 | `computer_workflow` | Save and run lists of actions |
-| `computer_control` | Pause and resume, lock and unlock |
+| `computer_control` | Pause and resume, lock and unlock, sign in an account |
 | `computer_stop` | End running work |
 
 These are the tools of **Compact Mode**. **Full Mode** adds ten for single actions, such as `computer_click`. Most apps work better without them. [More about the modes](MANAGERS.md#compact-full-and-custom-mode)
@@ -131,7 +131,7 @@ connection, and *High Quality* to read small text.
 
 A locked computer can be unlocked from the dashboard, and by AI apps when you allow it. It is off until you turn it on in two places.
 
-1. In the dashboard: **Permissions**, choose the computer, turn on **Unlock this computer from the hub**, and save.
+1. In the dashboard: **Permissions**, choose the computer, turn on **Unlock and sign in from the hub**, and save.
 2. At the computer: open HKCUA, press **Turn on…** next to **Remote unlock**, agree to administrator rights, and enter the password of
    your Windows account. The password, not the PIN. For a Microsoft account it is the password of that account.
 
@@ -149,12 +149,42 @@ each time under **Pending approvals**. You can turn that question off for a comp
 - **To turn it off**, press **Turn off…** in the window of the agent. That deletes the password and removes the add-on from the sign-in screen.
   Removing the agent does it too.
 
-It needs a computer that is **awake**, with you **still signed in**. It does not work after a restart, after signing out, while the computer
+It needs a computer that is **awake**, with you **still signed in**. After a restart or after signing out, use [sign-in from the hub](#sign-in-from-the-hub). It does not work while the computer
 sleeps, or while somebody is connected to it over Remote Desktop. An account without a password cannot be unlocked this way, and computers with an ARM
 processor cannot load the add-on. Where Windows asks for Ctrl+Alt+Del before signing in, as Windows Server and some company computers do,
 it does not work either. Set Windows to keep the computer awake: **Settings, System, Power**.
 
 While it is unlocked, anybody near the screen can use the computer. Read [what it means for security](../SECURITY.md#remote-unlock) first.
+
+## Sign-in from the hub
+
+The hub can also sign in when **nobody is signed in**, for example after a restart, and with **any account of the computer that you choose**.
+One setup covers all of them. It is off until you turn it on in two places. It needs version 0.16 in the hub and on the computer.
+
+1. In the dashboard: **Permissions**, choose the computer, turn on **Unlock and sign in from the hub**, and save.
+2. At the computer, with an account that is connected to the hub: open HKCUA, press **Accounts…** next to **Sign-in from the hub**, then
+   **Add an account, or enter a new password…**. Agree to administrator rights, and enter the name and the Windows password of the account.
+   The password, not the PIN. Repeat it for each account.
+
+From then on a small Windows service starts with the computer and connects to the hub, also at the sign-in screen. The dashboard shows
+**Nobody is signed in** with a button to sign an account in. AI apps see the names in `computer_list` as `can_sign_in`, and use
+`computer_control` with the action `sign_in` and the `account`. You approve each time, unless you turned that off for the computer.
+
+- **The agent starts by itself** in the account that was signed in. Nothing has to be set up in the other accounts.
+- **It locks again** after the time without work, as with remote unlock. The programs run on behind the lock.
+- **Another account** can be signed in when the screen is locked. The first one stays signed in, as with *Switch user* in Windows. An open
+  desktop is never taken away: lock it first.
+- **The first sign-in of a new account** takes a minute or two, because Windows prepares its desktop.
+- **The passwords stay on that computer**, encrypted. When Windows refuses one, it is deleted and never tried again. Enter the new one in the same place.
+- **To turn it off**, press **Accounts…** and choose **Turn off and remove all**. That deletes the passwords and the service. Removing the
+  agent, or taking its access away in the hub, deletes the passwords too.
+
+The computer has to be **on, awake and connected to the network**. A BitLocker PIN or a start-up password comes before Windows and has to be typed
+there. Wi-Fi has to connect before somebody signs in; a cable is safer. Accounts without a password, computers with an ARM processor, and computers
+that ask for Ctrl+Alt+Del before signing in cannot use it. When the hub has a certificate of your own authority, install that
+authority for the whole computer, not only for your account.
+
+Read [what it means for security](../SECURITY.md#sign-in-from-the-hub) first.
 
 ## Chat and talk without a hub
 
@@ -206,7 +236,8 @@ with the right signature.
 ## Limits
 
 - **Locked screen, sign-in screen and the Windows administrator prompt** cannot be seen or used. Windows does not allow it, and the agent does not try to
-  get around it. Somebody has to be signed in. A locked computer can be unlocked when you set up [remote unlock](#remote-unlock). Over Remote Desktop
+  get around it. Somebody has to be signed in. A locked computer can be unlocked when you set up [remote unlock](#remote-unlock), and accounts can be
+  signed in when you set up [sign-in from the hub](#sign-in-from-the-hub). Over Remote Desktop
   the screen locks when you disconnect.
 - **Programs that run as administrator** cannot be controlled, unless the agent itself runs as administrator. Better do that part yourself.
 - **Programs that draw everything themselves**, such as games and some design programs, offer no names of buttons. There an app has to work with pictures.

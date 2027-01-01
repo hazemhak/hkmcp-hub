@@ -1,13 +1,13 @@
-import { Hand, Lock, LockOpen, Monitor as MonitorIcon, Pause, Play } from "lucide-react";
+import { ChevronDown, Hand, Lock, LockOpen, LogIn, Monitor as MonitorIcon, Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { Empty } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, Tip } from "@/components/ui/controls";
-import { MenuItem } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { api, useAction } from "@/lib/api";
-import { canLock, canUnlock, type Computer, moodOf, moods } from "@/lib/computer";
+import { type Account, canLock, canSignIn, canUnlock, type Computer, moodOf, moods, shortName } from "@/lib/computer";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -26,16 +26,48 @@ export function MoodBadge({ computer: c }: { computer: Computer }) {
 export function useControl() {
   const { t } = useI18n();
   const { run, busy } = useAction();
-  const said = { pause: t("Paused"), resume: t("The work can go on"), stop: t("Stopped"), lock: t("Locked"), unlock: t("Unlocked") };
-  return { busy, control: (c: Computer, action: keyof typeof said) => run(() => api("POST", `/computers/${c.id}/control`, { action }), said[action]) };
+  const said = { pause: t("Paused"), resume: t("The work can go on"), stop: t("Stopped"), lock: t("Locked"), unlock: t("Unlocked"), sign_in: t("Signed in") };
+  return { busy, control: (c: Computer, action: keyof typeof said, account?: Account) => run(() => api("POST", `/computers/${c.id}/control`, { action, account: account?.id }), said[action]) };
 }
 
-/** Unlock, pause or resume, and stop. */
+/** Signs an account in: one button, or a list when there are several. */
+export function SignIn({ computer: c }: { computer: Computer }) {
+  const { t } = useI18n();
+  const { can } = useSession();
+  const { control, busy } = useControl();
+  const all = can("operator") ? canSignIn(c) : [];
+  const variant = c.online && canUnlock(c) ? "outline" : "default";
+  if (!all.length) return null;
+  if (all.length === 1)
+    return (
+      <Button size="sm" variant={variant} busy={busy} onClick={() => control(c, "sign_in", all[0])}>
+        <LogIn className="rtl:-scale-x-100" /> {t("Sign in {name}", { name: shortName(all[0]!) })}
+      </Button>
+    );
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button size="sm" variant={variant} busy={busy}>
+          <LogIn className="rtl:-scale-x-100" /> {t("Sign in an account")} <ChevronDown />
+        </Button>
+      </MenuTrigger>
+      <MenuContent align="start">
+        {all.map((a) => (
+          <MenuItem key={a.id} onSelect={() => void control(c, "sign_in", a)}>
+            <bdi>{a.name}</bdi>
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}
+
+/** Sign in, unlock, pause or resume, and stop. */
 export function Controls({ computer: c }: { computer: Computer }) {
   const { t } = useI18n();
   const { can } = useSession();
   const { control, busy } = useControl();
-  if (!can("operator") || !c.online) return null;
+  if (!can("operator") || !c.online) return <SignIn computer={c} />;
   const held = c.status?.mood === "paused" || c.status?.mood === "stopped";
   return (
     <>
@@ -44,6 +76,7 @@ export function Controls({ computer: c }: { computer: Computer }) {
           <LockOpen /> {t("Unlock")}
         </Button>
       )}
+      <SignIn computer={c} />
       <Button size="sm" variant="outline" disabled={busy} onClick={() => control(c, held ? "resume" : "pause")}>
         {held ? <Play /> : <Pause />} {held ? t("Resume") : t("Pause")}
       </Button>
@@ -56,16 +89,24 @@ export function Controls({ computer: c }: { computer: Computer }) {
   );
 }
 
-/** Lock or unlock, as an entry of a menu. */
+/** Lock, unlock and sign in, as entries of a menu. */
 export function LockItem({ computer: c }: { computer: Computer }) {
   const { t } = useI18n();
   const { control } = useControl();
   const locked = c.status?.mood === "locked";
-  if (!c.online || !(locked ? canUnlock(c) : canLock(c))) return null;
   return (
-    <MenuItem onSelect={() => void control(c, locked ? "unlock" : "lock")}>
-      {locked ? <LockOpen /> : <Lock />} {locked ? t("Unlock") : t("Lock")}
-    </MenuItem>
+    <>
+      {c.online && (locked ? canUnlock(c) : canLock(c)) && (
+        <MenuItem onSelect={() => void control(c, locked ? "unlock" : "lock")}>
+          {locked ? <LockOpen /> : <Lock />} {locked ? t("Unlock") : t("Lock")}
+        </MenuItem>
+      )}
+      {canSignIn(c).map((a) => (
+        <MenuItem key={a.id} onSelect={() => void control(c, "sign_in", a)}>
+          <LogIn className="rtl:-scale-x-100" /> {t("Sign in {name}", { name: shortName(a) })}
+        </MenuItem>
+      ))}
+    </>
   );
 }
 

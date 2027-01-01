@@ -300,7 +300,7 @@ AI apps see the screen and use mouse and keyboard. It needs 64-bit Windows 11, o
 
 You can also [chat or talk with the agent](docs/COMPUTER-USE.md#chat-and-talk-without-a-hub) at the computer itself, even without the hub.
 
-Somebody has to be signed in. A locked screen can be unlocked from the hub when you [set that up](docs/COMPUTER-USE.md#remote-unlock). More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
+A locked screen can be unlocked from the hub, and accounts can be signed in, also after a restart, when you [set that up](docs/COMPUTER-USE.md#sign-in-from-the-hub). More: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md).
 
 ### Tailscale
 
