@@ -221,7 +221,8 @@ pub(super) async fn search(c: &Client, p: &DsPath, pattern: &[&str], deep: bool,
         w.t("datastorePath", p).el("searchSpec", |w| {
             w.el("details", |w| { w.t("fileType", true).t("fileSize", true).t("modification", true).t("fileOwner", false); });
             w.t("searchCaseInsensitive", true);
-            pattern.iter().for_each(|m| { w.t("matchPattern", m); });
+            // Without any pattern some versions find nothing.
+            (if pattern.is_empty() { &["*"] } else { pattern }).iter().for_each(|m| { w.t("matchPattern", m); });
             w.t("sortFoldersFirst", true);
         });
     });

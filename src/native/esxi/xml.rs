@@ -78,8 +78,10 @@ fn start(e: &BytesStart<'_>) -> Result<Node, Fail> {
     let mut n = Node { name: e.local_name().as_ref().to_string(), ..Default::default() };
     for a in e.attributes() {
         let a = a.map_err(bad)?;
-        // `xsi:type` names a class, `type` belongs to a reference. An element never has both.
-        if a.key.local_name().as_ref() == "type" {
+        // `xsi:type` names a class, and a plain `type` is what a reference points to. Values of properties have both, in
+        // any order, and then the class is only "a reference".
+        let plain = a.key.prefix().is_none();
+        if a.key.local_name().as_ref() == "type" && (plain || n.ty.is_empty()) {
             let v = a.normalized_value(XmlVersion::Implicit1_0).map_err(bad)?;
             let v = v.as_ref();
             n.ty = match v.split_once(':') {
@@ -181,7 +183,7 @@ mod tests {
 
     #[test]
     fn reads_and_writes() {
-        let n = parse(br#"<?xml version="1.0"?><a:x xmlns:a="u" xmlns:xsi="i"><obj type="VirtualMachine">1</obj><d xsi:type="VirtualDisk"><key>2000</key><label>a &amp; b &#233;</label></d><d/></a:x>"#).unwrap();
+        let n = parse(br#"<?xml version="1.0"?><a:x xmlns:a="u" xmlns:xsi="i"><obj type="VirtualMachine" xsi:type="ManagedObjectReference">1</obj><d xsi:type="VirtualDisk"><key>2000</key><label>a &amp; b &#233;</label></d><d/></a:x>"#).unwrap();
         assert_eq!((n.name.as_str(), n.at("obj").ty.as_str(), n.str("obj")), ("x", "VirtualMachine", "1"));
         assert_eq!((n.at("d").ty.as_str(), n.int("d.key"), n.str("d.label")), ("VirtualDisk", Some(2000), "a & b é"));
         assert!(n.at("d.nope.deeper").is_none() && n.opt("nope").is_none());
