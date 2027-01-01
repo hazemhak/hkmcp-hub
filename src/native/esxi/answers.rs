@@ -92,7 +92,7 @@ impl Setup {
         self.address().ok().map(|a| a.1.to_string())
     }
     fn docker(&self) -> bool {
-        self.packages.iter().any(|p| p == "docker")
+        self.packages.iter().any(|p| p == "docker" || p == "docker-compose")
     }
     /// Names as the system's own repositories know them.
     fn packages_for(&self, family: Family) -> Vec<String> {
@@ -116,7 +116,7 @@ impl Setup {
             if family == Family::RedHat {
                 s.push_str("dnf -y install dnf-plugins-core && dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo && dnf -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin\n");
             }
-            let _ = writeln!(s, "systemctl enable docker\nusermod -aG docker {}", self.username);
+            let _ = writeln!(s, "systemctl enable docker\nid {0} > /dev/null 2>&1 && usermod -aG docker {0}", self.username);
         }
         if !self.script.is_empty() {
             let _ = writeln!(s, "echo {} | base64 -d > /root/hkmcp-setup.sh\nchmod 700 /root/hkmcp-setup.sh\n/bin/bash /root/hkmcp-setup.sh > /var/log/hkmcp-setup.log 2>&1 || echo failed >> /var/log/hkmcp-setup.log", B64.encode(&self.script));
@@ -162,7 +162,7 @@ fn network(s: &Setup) -> Value {
 /// Files for the disc that Ubuntu's installer reads. JSON is also YAML, and needs no quoting of its own.
 pub fn autoinstall(s: &Setup, hash: &str) -> Vec<(&'static str, Vec<u8>)> {
     let step = B64.encode(s.last_step(Family::Ubuntu));
-    let user = json!({"autoinstall": {
+    let mut user = json!({"autoinstall": {
         "version": 1,
         "locale": "en_US.UTF-8",
         "keyboard": {"layout": s.keyboard},
@@ -180,6 +180,10 @@ pub fn autoinstall(s: &Setup, hash: &str) -> Vec<(&'static str, Vec<u8>)> {
         // Off means finished. The hub waits for that.
         "shutdown": "poweroff",
     }});
+    if s.docker() {
+        // Ubuntu Server makes the account only when the new system starts for the first time.
+        user["autoinstall"]["user-data"] = json!({"runcmd": [["usermod", "-aG", "docker", s.username]]});
+    }
     vec![("user-data", format!("#cloud-config\n{user:#}\n").into_bytes()), ("meta-data", format!("instance-id: {}\n", s.hostname).into_bytes())]
 }
 
@@ -438,6 +442,7 @@ mod tests {
         assert!(t.starts_with("#cloud-config\n"));
         assert_eq!((a["identity"]["hostname"].as_str(), a["network"]["ethernets"]["lan"]["addresses"][0].as_str(), a["shutdown"].as_str()), (Some("hermes-02"), Some("192.168.1.25/24"), Some("poweroff")));
         assert!(a["packages"].as_array().unwrap().contains(&json!("docker-compose-v2")));
+        assert_eq!(a["user-data"]["runcmd"], json!([["usermod", "-aG", "docker", "hazem"]]));
         let p = String::from_utf8(preseed(&s, "$6$hash")).unwrap();
         assert!(p.contains("d-i netcfg/get_netmask string 255.255.255.0\n") && p.contains("docker.io") && p.contains("user-password-crypted password $6$hash\n"));
         let k = String::from_utf8(kickstart(&s, "$6$hash")).unwrap();
