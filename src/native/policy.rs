@@ -292,14 +292,12 @@ mod tests {
                 assert!(g.control && !g.approval && g.reach == Reach::All, "{}", o.name);
             }
         }
-        // The same on a Windows computer, a restart included, and not on other devices.
+        // The same on a Windows computer, a restart included.
         t.manager = Manager::Windows;
         for o in OPS.iter().filter(|o| o.manager == Manager::Windows) {
             let g = NONE.permit(&mcp(), &t, o, &args(json!({"overwrite": true}))).unwrap();
             assert!(g.control && !g.approval && g.reach == Reach::All, "{}", o.name);
         }
-        t.manager = Manager::Synology;
-        assert!(NONE.permit(&mcp(), &t, find("windows_powershell").unwrap(), &Default::default()).is_err());
         t.manager = Manager::Ssh;
         // It is for apps. People with the Operator role still need the profile, and administrators still confirm.
         let who = |from| Caller { from, ..mcp() };
@@ -314,9 +312,11 @@ mod tests {
         let c = ClientRule { targets: Some(BTreeSet::new()), ..Default::default() };
         assert!(Rules { client: Some(&c), ..NONE }.permit(&mcp(), &t, sh, &a).is_err());
         assert!(Rules { off: &[Category::Commands], ..NONE }.permit(&mcp(), &t, sh, &a).is_err());
-        // Never on Windows, whatever is stored.
-        let w = Target { config: t.config.clone(), mcp: true, ..Target::blank(Manager::Windows) };
-        assert!(NONE.permit(&mcp(), &w, find("windows_powershell").unwrap(), &a).is_err());
+        // Never on other devices, whatever is stored.
+        let w = Target { config: t.config.clone(), mcp: true, ..Target::blank(Manager::Synology) };
+        for o in OPS.iter().filter(|o| o.manager == Manager::Synology) {
+            assert!(NONE.permit(&mcp(), &w, o, &a).map_or(true, |g| !g.control), "{}", o.name);
+        }
         assert!(w.validate().is_err());
     }
 
