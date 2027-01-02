@@ -126,7 +126,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 
 ## Not tested
 
-- **Everything new in 0.18.0**: full control of a Windows computer, lists as cards, the buttons for terminal, PowerShell, Remote Desktop and live view, and the hidden top bar in full screen. It was only built: the code compiles and the dashboard passes its type check. The tests for full control were changed with it but not run. The owner tries this version on their own computers. The installers of 0.18.0 were not tried either
+- **Everything new in 0.18.0**: full control of a Windows computer, lists as cards, the buttons for terminal, PowerShell, Remote Desktop and live view, and the hidden top bar in full screen. It was only built: the code compiles and the dashboard passes its type check. The tests for full control of a Windows computer were run after the release was built: who may do what, and the switch. No real Windows computer was involved. The owner tries this version on their own computers. The installers of 0.18.0 were not tried either
 - **The Mac**, from 0.18.0 on. Its tests are left out for now
 
 - **A real ESXi host**, of any version. Logs, start with the host, and taking disks out through VMware's export are not in the simulator at all. They follow VMware's documents
