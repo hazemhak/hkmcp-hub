@@ -294,7 +294,7 @@ const SHELL: &[Op] = ops![
     Ssh "ssh_shutdown" Power Administrator false Always High One "Turn the server off. It does not start again by itself." &[opt("delay_minutes", Ty::Int(1, 1440), "Wait this long first. 1 when missing")], [("ssh_power", "shutdown", &[])];
 
     // ---- Windows: connection ----
-    Windows "windows_list_computers" Connection Monitoring true No Low None "List the Windows computers you may use, with their ids and state." &[], [("windows_computers", "list", &[])];
+    Windows "windows_list_computers" Connection Monitoring true No Low None "List the Windows computers you may use, with their ids and state. Nothing waits for approval on a computer with full_control." &[], [("windows_computers", "list", &[])];
     Windows "windows_computer_info" Connection Monitoring true No Low One "Windows version, PowerShell version, rights and available management features." &[], [("windows_computers", "info", &[])];
     Windows "windows_test_connection" Connection Monitoring true No Low One "Check that a computer can be reached and how fast it answers." &[], [("windows_computers", "test", &[])];
     Windows "windows_connect" Connection Monitoring true No Low One "Connect to a computer. Other tools connect by themselves, so this is rarely needed." &[], [("windows_computers", "connect", &[])];

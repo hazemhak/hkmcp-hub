@@ -1,5 +1,16 @@
 # Changes
 
+## 0.18.0
+
+For Ubuntu, Debian and Raspberry Pi OS only. The files for Windows, macOS, other Linux systems and Docker are in [0.17.0](https://github.com/hazemhak/hkmcp-hub/releases/tag/v0.17.0).
+
+- **Full control for a Windows computer.** A new choice under *Permissions for AI apps*: apps do everything on that computer without asking you, such as any PowerShell command, every file, programs, updates and restarts. Off for every computer until an administrator reads a warning and confirms it. See [docs/MANAGERS.md](docs/MANAGERS.md#full-control-of-one-machine)
+- **Lists as cards.** The computers of the Windows Manager, the SSH servers and the computers of the Computer Use Manager can be shown as a list or as cards. ESXi hosts and NAS devices too. The browser remembers your choice for each
+- **One press to get there.** Each list and card has buttons for the terminal of a server, for PowerShell and Remote Desktop of a Windows computer, and for the live view of a computer with the agent
+- **Hide the top bar in full screen**, in Remote Desktop and on the screens of virtual machines. A small handle at the top edge brings it back
+- Only the hub changed. The agent on your computers stays at 0.16.0
+- **These changes were built but not tested**, as [TASKS.md](TASKS.md) says
+
 ## 0.17.0
 
 - **Remote Desktop in the Windows Manager.** See the whole Windows desktop of a computer in the dashboard and use it with mouse, keyboard, touch, clipboard and sound, on a computer or a phone. It runs inside the SSH connection, so the port of Remote Desktop can stay closed in the firewall. Off for each computer until an administrator turns it on, only for administrators, and not for AI apps. Windows Home cannot be reached this way. See [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md#remote-desktop)
@@ -100,7 +111,7 @@ For Ubuntu, Debian and Raspberry Pi OS only. The files for Windows, macOS, other
 
 ## 0.8.0
 
-- **Full control for one SSH server.** A new switch on the server's page lets AI apps do everything there without approval, also as root, and restart or turn it off. It is off for every server. Turning it on shows a risk warning that you have to confirm, and turning it off takes one click. See [docs/MANAGERS.md](docs/MANAGERS.md#full-control-of-one-ssh-server)
+- **Full control for one SSH server.** A new switch on the server's page lets AI apps do everything there without approval, also as root, and restart or turn it off. It is off for every server. Turning it on shows a risk warning that you have to confirm, and turning it off takes one click. See [docs/MANAGERS.md](docs/MANAGERS.md#full-control-of-one-machine)
 - A red badge shows which servers have it on, and the history marks what ran without the usual approval
 - Limits for single apps and keys, read-only keys and the fingerprint check still count
 

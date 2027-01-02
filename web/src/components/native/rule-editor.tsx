@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox, Select } from "@/components/ui/controls";
 import { useI18n } from "@/lib/i18n";
 import { categoryNames, includes, inRule, type Manager, type Op, type Profile, profiles, type Rule, useCatalog, web } from "@/lib/native";
+import { FullControlWarning } from "./full-control";
 
 const without = (list: string[], names: string[]) => list.filter((x) => !names.includes(x));
 /** Replaces "the whole category" by its operations, so that one of them can be changed. */
@@ -14,10 +15,11 @@ const spread = (list: string[], ops: Op[]) => [...new Set(list.flatMap((x) => (x
  * Chooses what clients may do. `kind` says whose rule it is: a server or group can also decide about approvals,
  * while a client's rule only takes away from what servers allow.
  */
-export function RuleEditor({ manager, value, onChange, kind, inherited }: { manager?: Manager; value: Rule; onChange: (r: Rule) => void; kind: "target" | "group" | "client"; inherited?: Profile | null }) {
+export function RuleEditor({ manager, value, onChange, kind, inherited, full }: { manager?: Manager; value: Rule; onChange: (r: Rule) => void; kind: "target" | "group" | "client"; inherited?: Profile | null; /** Offers "Full control" beside the profiles. It is saved by its own request. */ full?: { name: string; on: boolean; set: (on: boolean) => void } }) {
   const { t } = useI18n();
   const catalog = useCatalog().data;
   const [find, setFind] = useState("");
+  const [asking, setAsking] = useState(false);
   if (!catalog) return null;
   const ops = catalog.ops.filter((o) => !manager || o.manager === manager);
   const profile: Profile | null = value.profile ?? (kind === "client" ? null : (inherited ?? "monitoring"));
@@ -51,12 +53,28 @@ export function RuleEditor({ manager, value, onChange, kind, inherited }: { mana
         <Select
           aria-label={t("Permission profile")}
           className="max-w-xs"
-          value={value.profile ?? ""}
-          onChange={(v) => onChange({ ...value, profile: (v || null) as Profile | null, ops: v === "custom" && !value.ops.length && profile && profile !== "custom" ? ops.filter((o) => includes(profile, [], o)).map((o) => o.name) : v === "custom" ? value.ops : [] })}
-          options={[{ value: "", label: none }, ...(Object.keys(profiles) as Profile[]).map((p) => ({ value: p, label: t(profiles[p]) }))]}
+          value={full?.on ? "full_control" : (value.profile ?? "")}
+          onChange={(v) => {
+            if (v === "full_control") return setAsking(!full?.on);
+            full?.set(false);
+            onChange({ ...value, profile: (v || null) as Profile | null, ops: v === "custom" && !value.ops.length && profile && profile !== "custom" ? ops.filter((o) => includes(profile, [], o)).map((o) => o.name) : v === "custom" ? value.ops : [] });
+          }}
+          options={[{ value: "", label: none }, ...(Object.keys(profiles) as Profile[]).map((p) => ({ value: p, label: t(profiles[p]) })), ...(full ? [{ value: "full_control", label: t("Full control") }] : [])]}
         />
-        {profile && <p className="text-[13px] text-muted-foreground">{hints[profile]}</p>}
+        {full?.on ? <p className="text-[13px] text-destructive">{t("Apps do everything here without asking you. The other permissions do not limit them.")}</p> : profile && <p className="text-[13px] text-muted-foreground">{hints[profile]}</p>}
       </div>
+      {asking && full && manager && (
+        <FullControlWarning
+          manager={manager}
+          name={full.name}
+          onClose={() => setAsking(false)}
+          onYes={() => {
+            full.set(true);
+            setAsking(false);
+          }}
+        />
+      )}
+      {!full?.on && <>
       <SearchInput value={find} onChange={setFind} placeholder={t("Find a permission")} />
       <div className="space-y-3">
         {catalog.categories.map((c) => {
@@ -114,6 +132,7 @@ export function RuleEditor({ manager, value, onChange, kind, inherited }: { mana
           );
         })}
       </div>
+      </>}
     </div>
   );
 }

@@ -158,8 +158,8 @@ impl Rules<'_> {
         }
         let cap = self.client.and_then(|c| c.rule.profile).filter(|_| caller.from == From::Mcp);
         let unlimited = cap.is_none_or(|p| p == Profile::Administrator);
-        // An administrator gave this server away. Only the limits of the client itself and of the whole manager are left.
-        if t.config.full_control && t.manager == Manager::Ssh && caller.from == From::Mcp {
+        // An administrator gave this machine away. Only the limits of the client itself and of the whole manager are left.
+        if t.config.full_control && t.manager.can_be_given_away() && caller.from == From::Mcp {
             return Ok(Grant { reach: if unlimited { Reach::All } else { Reach::Listed }, approval: false, control: true });
         }
         let denied = names(&t.rule.deny, op) || self.group.is_some_and(|g| names(&g.deny, op));
@@ -292,6 +292,15 @@ mod tests {
                 assert!(g.control && !g.approval && g.reach == Reach::All, "{}", o.name);
             }
         }
+        // The same on a Windows computer, a restart included, and not on other devices.
+        t.manager = Manager::Windows;
+        for o in OPS.iter().filter(|o| o.manager == Manager::Windows) {
+            let g = NONE.permit(&mcp(), &t, o, &args(json!({"overwrite": true}))).unwrap();
+            assert!(g.control && !g.approval && g.reach == Reach::All, "{}", o.name);
+        }
+        t.manager = Manager::Synology;
+        assert!(NONE.permit(&mcp(), &t, find("windows_powershell").unwrap(), &Default::default()).is_err());
+        t.manager = Manager::Ssh;
         // It is for apps. People with the Operator role still need the profile, and administrators still confirm.
         let who = |from| Caller { from, ..mcp() };
         let (sh, a) = (find("ssh_execute").unwrap(), Default::default());

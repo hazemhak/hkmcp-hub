@@ -128,7 +128,7 @@ function About({ target: x }: { target: Target }) {
           <ScreensRow target={x} />
         </Card>
       )}
-      {can("admin") && x.manager === "ssh" && (
+      {can("admin") && (x.manager === "ssh" || x.manager === "windows") && (
         <Card className="px-4 py-1">
           <FullControl key={String(x.config.full_control)} target={x} />
         </Card>

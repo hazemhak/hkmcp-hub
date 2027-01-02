@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Keyboard, type LucideIcon, Maximize2, Minimize2, MoreHorizontal, Scaling } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Keyboard, type LucideIcon, Maximize2, Minimize2, MoreHorizontal, PanelTopClose, PanelTopOpen, Scaling } from "lucide-react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
-import { mark, useI18n } from "@/lib/i18n";
+import { mark, stored, useI18n } from "@/lib/i18n";
 import { type Key, keyAt, keyFor, keyOf } from "@/lib/keys";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +77,7 @@ export function ScreenFrame({
   const room = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [full, setFull] = useState(false);
+  const [hidden, setHidden] = useState(() => stored("screen-bar") === "hidden");
   const [height, setHeight] = useState<number>();
   const [keys, setKeys] = useState(() => matchMedia("(pointer: coarse)").matches);
   const [typing, setTyping] = useState(false);
@@ -161,6 +162,18 @@ export function ScreenFrame({
     focus?.();
   };
 
+  /** Only in full screen. The browser remembers it. */
+  const hideBar = (on: boolean) => {
+    setHidden(on);
+    try {
+      localStorage.setItem("screen-bar", on ? "hidden" : "shown");
+    } catch {
+      /* private windows may refuse */
+    }
+    focus?.();
+  };
+  const bare = full && hidden;
+
   const clear = () => {
     const f = field.current!;
     f.value = PAD;
@@ -208,7 +221,7 @@ export function ScreenFrame({
   const small = "h-9 px-2.5 font-mono text-[13px]";
   return (
     <Card role="group" aria-label={t("Screen")} style={full && height ? { height } : undefined} className={cn("flex flex-col overflow-hidden", full ? "fixed inset-x-0 top-0 z-40 h-dvh rounded-none border-0" : "h-[max(20rem,calc(100dvh-12rem))]")}>
-      <div className="flex flex-wrap items-center gap-1 border-b p-1.5">
+      <div className={cn("flex flex-wrap items-center gap-1 border-b p-1.5", bare && "hidden")}>
         {before}
         <div className="ms-auto flex flex-wrap items-center gap-1">
           {buttons}
@@ -223,12 +236,17 @@ export function ScreenFrame({
           <FrameButton name={t("Keyboard of the phone")} on={typing} onPress={board}>
             <Keyboard />
           </FrameButton>
+          {full && (
+            <FrameButton name={t("Hide the top bar")} onPress={() => hideBar(true)}>
+              <PanelTopClose />
+            </FrameButton>
+          )}
           <FrameButton name={full ? t("Leave full screen") : t("Full screen")} on={full} onPress={() => void toggleFull()}>
             {full ? <Minimize2 /> : <Maximize2 />}
           </FrameButton>
         </div>
       </div>
-      {keys && (
+      {keys && !bare && (
         <div dir="ltr" role="toolbar" aria-label={t("Extra keys")} className="flex flex-wrap items-center gap-1 border-b p-1.5">
           {latches.map(([label, code]) => (
             <Button key={code} size="sm" variant={latched.includes(code) ? "default" : "outline"} aria-pressed={latched.includes(code)} disabled={!open} className={small} {...stay} onClick={() => latch(code)}>
@@ -287,6 +305,13 @@ export function ScreenFrame({
           // What stands here can have fields and buttons of its own, whose keys stay here.
           <div role="status" dir="auto" onKeyDown={(e) => e.stopPropagation()} onKeyUp={(e) => e.stopPropagation()} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/70 p-4 text-center text-sm text-white">
             <div className="max-w-md space-y-3">{status}</div>
+          </div>
+        )}
+        {bare && (
+          <div className="absolute inset-x-0 top-0 z-10 flex justify-center pointer-events-none">
+            <button type="button" aria-label={t("Show the top bar")} title={t("Show the top bar")} className="pointer-events-auto flex h-5 w-14 items-center justify-center rounded-b-lg bg-background/60 text-foreground opacity-40 outline-none hover:opacity-100 focus-visible:opacity-100 pointer-coarse:h-8 pointer-coarse:w-16" {...stay} onClick={() => hideBar(false)}>
+              <PanelTopOpen className="size-4" />
+            </button>
           </div>
         )}
         <Field field={field} name={t("Text to type there")} onInput={typed} onFocus={setTyping} onKey={(k) => press([k])} />

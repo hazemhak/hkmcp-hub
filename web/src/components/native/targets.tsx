@@ -14,6 +14,7 @@ import { useI18n } from "@/lib/i18n";
 import { base, idName, web, type Link, type Manager, type Sample, type Target, useTargets } from "@/lib/native";
 import { useSession } from "@/lib/session";
 import { AccessBox, AccessBulk, AccessFilter, accessMatches } from "./access";
+import { DeviceCard, DeviceCards, QuickOpen, useView, ViewSwitch } from "./cards";
 import { type Column, DataTable } from "./data-table";
 import { FullControlBadge } from "./full-control";
 import { PermissionsDialog } from "./permissions";
@@ -158,6 +159,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
   const [group, setGroup] = useState("");
   const [state, setState] = useState("");
   const [access, setAccess] = useState("");
+  const [view, setView] = useView(manager);
   const w = words(manager);
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState<Target | "new" | null>(params.get("add") && can("admin") ? "new" : null);
@@ -197,6 +199,7 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
         </div>
       ),
     },
+    ...(web(manager) ? [] : [{ key: "open", label: t("Open"), cell: (x: Target) => <QuickOpen target={x} /> }]),
     { key: "mcp", label: t("MCP Access"), sort: (x) => Number(!x.mcp_enabled), cell: (x) => <AccessBox device={x} /> },
     { key: "host", label: win ? t("IP address") : t("Host"), sort: (x) => x.host, cell: (x) => (x.local ? t("This computer") : <span className="ltr font-mono text-[13px]">{x.host}</span>) },
     { key: "port", label: t("Port"), sort: (x) => x.port, cell: (x) => (x.local ? "–" : <span className="tabular-nums">{x.port}</span>) },
@@ -231,6 +234,51 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
     { key: "last", label: t("Last connection"), sort: (x) => x.last_connected_at, cell: (x) => <Time at={x.last_connected_at} /> },
     { key: "actions", label: t("Actions"), quiet: true, cell: (x) => <TargetMenu target={x} onEdit={() => setEditing(x)} onPermissions={() => setRights(x)} /> },
   ];
+  const card = (x: Target) => (
+    <DeviceCard
+      label={x.name}
+      title={
+        <>
+          <TargetLink manager={manager} id={x.id} name={x.name} />
+          {manager === "ssh" && can("admin") && <TerminalCount target={x} />}
+          <p className="truncate text-xs text-muted-foreground">{x.local ? t("This computer") : <span className="ltr font-mono">{x.host}</span>}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            <bdi>{[x.facts?.os?.replace(/^Microsoft /, ""), x.group, ...x.tags].filter(Boolean).join(" · ") || "–"}</bdi>
+          </p>
+        </>
+      }
+      menu={<TargetMenu target={x} onEdit={() => setEditing(x)} onPermissions={() => setRights(x)} />}
+      badges={
+        <>
+          <LinkBadge enabled={x.enabled} link={x.connection} />
+          <FullControlBadge target={x} />
+          {x.seen_fingerprint && <Badge tone="warning">{web(manager) ? t("Check certificate") : t("Check fingerprint")}</Badge>}
+          {v(x)?.reboot?.pending && <Badge tone="warning">{t("Restart needed")}</Badge>}
+        </>
+      }
+      actions={web(manager) ? undefined : <QuickOpen target={x} wide />}
+    >
+      <dl className="space-y-1.5 text-[13px]">
+        {(
+          [
+            [t("CPU"), v(x)?.cpu?.percent],
+            [t("RAM"), v(x)?.memory?.percent],
+            [t("Disk"), worst(x.sample)],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="grid grid-cols-[4rem_1fr] items-center gap-2">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd>
+              <Meter wide label={label} value={value} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex items-center justify-between gap-2 text-[13px]">
+        <span className="text-muted-foreground">{t("MCP Access")}</span> <AccessBox device={x} />
+      </div>
+    </DeviceCard>
+  );
   const add = can("admin") && (
     <>
       <Button onClick={() => setEditing("new")}>
@@ -266,12 +314,19 @@ export function Targets({ manager, every }: { manager: Manager; every: number })
                 />
                 {groups.length > 0 && <Select aria-label={t("Group")} className="w-40" value={group} onChange={setGroup} options={[{ value: "", label: t("All groups") }, ...groups.map((g) => ({ value: g, label: g }))]} />}
                 <AccessFilter value={access} onChange={setAccess} />
-                <div className="ms-auto flex flex-wrap gap-2">
+                <div className="ms-auto flex flex-wrap items-center gap-2">
+                  <ViewSwitch value={view} onChange={setView} />
                   <AccessBulk devices={shown} />
                   {add}
                 </div>
               </div>
-              <DataTable rows={shown} columns={columns} id={(x) => x.id} first={["name", 1]} onPick={(x) => go(`${base[manager]}/${x.id}`)} empty={t("Nothing matches your search")} />
+              {view === "cards" ? (
+                <DeviceCards rows={shown} empty={t("Nothing matches your search")}>
+                  {card}
+                </DeviceCards>
+              ) : (
+                <DataTable rows={shown} columns={columns} id={(x) => x.id} first={["name", 1]} onPick={(x) => go(`${base[manager]}/${x.id}`)} empty={t("Nothing matches your search")} />
+              )}
             </Card>
           ) : (
             <NoTargets manager={manager}>

@@ -83,6 +83,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
   });
   const [config, setConfig] = useState<TargetConfig>(target?.config ?? blank);
   const [rule, setRule] = useState<Rule>(target?.rule ?? noRule);
+  const [full, setFull] = useState(target?.config.full_control ?? false);
   const [busy, setBusy] = useState<Step | "">("");
   const [error, setError] = useState<ApiError | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -136,6 +137,8 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
       }
       const r = await api<Target>(saved ? "PUT" : "POST", saved ? `/native/targets/${saved.id}` : "/native/targets", b);
       setSaved(r);
+      // It has its own request. The hub turns it off by itself when the address or the account changed.
+      if (win && full !== (saved?.config.full_control ?? false)) setSaved(await api<Target>("POST", `/native/targets/${r.id}/full-control`, { on: full, understood: full }));
       void qc.invalidateQueries();
       if (step === "connect") await api("POST", "/native/run", { op: `${manager}_${device ? "test_connection" : "connect"}`, params: { [idName[manager]]: r.id } });
       toast.success(step === "connect" ? t("{name} is connected", { name: r.name }) : t("{name} is saved", { name: r.name }));
@@ -311,7 +314,7 @@ export function TargetEditor({ manager, target, onClose, onSaved }: { manager: M
           )}
 
           <Section title={t("Permissions for AI apps")}>
-            <RuleEditor manager={manager} kind="target" value={rule} onChange={setRule} inherited={group?.rule.profile ?? null} />
+            <RuleEditor manager={manager} kind="target" value={rule} onChange={setRule} inherited={group?.rule.profile ?? null} full={win ? { name: f.name.trim() || t("this computer"), on: full, set: setFull } : undefined} />
             <Field label={win ? t("Allowed directories") : device ? t("Allowed folders") : t("Allowed filesystem paths")} hint={t("The file tools stay inside these folders. With the Administrator profile an empty list means every folder; otherwise it means none.")}>
               {(id) => <ListEditor id={id} value={config.allowed_paths} placeholder={folderExample[manager]} addLabel={t("Add a folder")} onChange={(allowed_paths) => conf({ allowed_paths })} />}
             </Field>

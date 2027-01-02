@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CopyButton, Field, Loading, Notice, Time, useConfirm } from "@/components/common";
 import { AccessBadge, AccessBox, AccessBulk, AccessFilter, accessMatches, AccessRow, useAccess } from "@/components/native/access";
 import { PendingApprovals } from "@/components/native/approvals";
+import { DeviceCard, DeviceCards, LiveButton, useView, ViewSwitch } from "@/components/native/cards";
 import { DataTable } from "@/components/native/data-table";
 import { Facts, Meter, used } from "@/components/native/shared";
 import { Badge } from "@/components/ui/badge";
@@ -104,6 +105,7 @@ export function ComputerList({ data, onOpen }: { data: Computers; onOpen: Open }
   const { run } = useAction();
   const [naming, setNaming] = useState<Computer | null>(null);
   const [access, setAccess] = useState("");
+  const [view, setView] = useView("computer");
   const shown = data.computers.filter((c) => accessMatches(access, c.mcp_enabled));
   const revoke = async (c: Computer) => {
     if (await confirm({ title: t("Take away the access of {name}?", { name: c.name }), text: t("It is disconnected at once and its token stops working. To use it again you connect it with a new code."), action: t("Take access away"), danger: true }))
@@ -117,102 +119,148 @@ export function ComputerList({ data, onOpen }: { data: Computers; onOpen: Open }
     if (await confirm({ title: t("Update the agent on {name}?", { name: c.name }), text: t("The agent checks the signature, replaces itself and connects again. Work in progress is ended."), action: t("Update") }))
       await run(() => api("POST", `/computers/${c.id}/update`), t("The update was sent"));
   };
+  const menu = (c: Computer) =>
+    can("operator") && (
+      <Menu>
+        <MenuTrigger asChild>
+          <Button size="icon-sm" variant="ghost" aria-label={t("Actions for {name}", { name: c.name })}>
+            <EllipsisVertical />
+          </Button>
+        </MenuTrigger>
+        <MenuContent>
+          <MenuItem disabled={!c.online} onSelect={() => onOpen("live", c.id)}>
+            <ScreenShare /> {t("Live view")}
+          </MenuItem>
+          <LockItem computer={c} />
+          <MenuItem onSelect={() => onOpen("permissions", c.id)}>
+            <ShieldCheck /> {t("Permissions")}
+          </MenuItem>
+          {can("admin") && (
+            <>
+              <MenuItem onSelect={() => setNaming(c)}>
+                <Pencil /> {t("Rename")}
+              </MenuItem>
+              {c.newer && (c.online ? c.info.updates : c.service?.updates) && data.signed && (
+                <MenuItem onSelect={() => void update(c)}>
+                  <CircleArrowUp /> {t("Update the agent")}
+                </MenuItem>
+              )}
+              <MenuItem onSelect={() => void run(() => api("PATCH", `/computers/${c.id}`, { enabled: !c.enabled }), c.enabled ? t("{name} is off", { name: c.name }) : t("{name} is on", { name: c.name }))}>
+                <Power /> {c.enabled ? t("Turn off") : t("Turn on")}
+              </MenuItem>
+              <MenuSeparator />
+              {!c.revoked && (
+                <MenuItem danger onSelect={() => void revoke(c)}>
+                  <ShieldOff /> {t("Take access away")}
+                </MenuItem>
+              )}
+              <MenuItem danger onSelect={() => void remove(c)}>
+                <Trash2 /> {t("Remove")}
+              </MenuItem>
+            </>
+          )}
+        </MenuContent>
+      </Menu>
+    );
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2 p-4">
         <AccessFilter value={access} onChange={setAccess} />
-        <div className="ms-auto flex flex-wrap gap-2">
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <ViewSwitch value={view} onChange={setView} />
           <AccessBulk devices={shown} />
         </div>
       </div>
-      <DataTable
-        rows={shown}
-        empty={t("Nothing matches your search")}
-        id={(c) => c.id}
-        first={["name", 1]}
-        columns={[
-          {
-            key: "name",
-            label: t("Name"),
-            sort: (c) => c.name,
-            cell: (c) => (
-              <>
-                <span className="font-medium" dir="auto">
-                  {c.name}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  <bdi>{[c.info.os, c.info.arch].filter(Boolean).join(" · ")}</bdi>
-                </span>
-              </>
-            ),
-          },
-          { key: "mcp", label: t("MCP Access"), sort: (c) => Number(!c.mcp_enabled), cell: (c) => <AccessBox device={c} /> },
-          { key: "state", label: t("Status"), sort: (c) => Number(!c.online), cell: (c) => <MoodBadge computer={c} /> },
-          {
-            key: "app",
-            label: t("Active program"),
-            className: "max-w-56",
-            cell: (c) => (
-              <span className="block truncate" dir="auto" title={c.status?.title}>
-                {(c.online && c.status?.app) || "–"}
-              </span>
-            ),
-          },
-          { key: "latency", label: t("Delay"), sort: (c) => c.latency_ms, cell: (c) => <span className="tabular-nums">{ms(c.online ? c.latency_ms : null)}</span> },
-          { key: "cpu", label: t("Processor"), sort: (c) => c.status?.cpu, cell: (c) => <Meter value={c.online ? c.status?.cpu : null} label={t("Processor")} /> },
-          { key: "memory", label: t("Memory"), sort: (c) => c.status?.memory_used, cell: (c) => <span className="whitespace-nowrap">{c.online ? used(c.status?.memory_used, c.status?.memory_total) : "–"}</span> },
-          { key: "agent", label: t("Agent"), sort: (c) => c.info.agent_version, cell: (c) => <Version c={c} /> },
-          { key: "seen", label: t("Last seen"), sort: (c) => (c.online ? Infinity : c.last_seen_at), cell: (c) => (c.online ? t("now") : <Time at={c.last_seen_at} />) },
-          {
-            key: "menu",
-            label: t("Actions"),
-            quiet: true,
-            cell: (c) =>
-              can("operator") && (
-                <Menu>
-                  <MenuTrigger asChild>
-                    <Button size="icon-sm" variant="ghost" aria-label={t("Actions for {name}", { name: c.name })}>
-                      <EllipsisVertical />
-                    </Button>
-                  </MenuTrigger>
-                  <MenuContent>
-                    <MenuItem disabled={!c.online} onSelect={() => onOpen("live", c.id)}>
-                      <ScreenShare /> {t("Live view")}
-                    </MenuItem>
-                    <LockItem computer={c} />
-                    <MenuItem onSelect={() => onOpen("permissions", c.id)}>
-                      <ShieldCheck /> {t("Permissions")}
-                    </MenuItem>
-                    {can("admin") && (
-                      <>
-                        <MenuItem onSelect={() => setNaming(c)}>
-                          <Pencil /> {t("Rename")}
-                        </MenuItem>
-                        {c.newer && (c.online ? c.info.updates : c.service?.updates) && data.signed && (
-                          <MenuItem onSelect={() => void update(c)}>
-                            <CircleArrowUp /> {t("Update the agent")}
-                          </MenuItem>
-                        )}
-                        <MenuItem onSelect={() => void run(() => api("PATCH", `/computers/${c.id}`, { enabled: !c.enabled }), c.enabled ? t("{name} is off", { name: c.name }) : t("{name} is on", { name: c.name }))}>
-                          <Power /> {c.enabled ? t("Turn off") : t("Turn on")}
-                        </MenuItem>
-                        <MenuSeparator />
-                        {!c.revoked && (
-                          <MenuItem danger onSelect={() => void revoke(c)}>
-                            <ShieldOff /> {t("Take access away")}
-                          </MenuItem>
-                        )}
-                        <MenuItem danger onSelect={() => void remove(c)}>
-                          <Trash2 /> {t("Remove")}
-                        </MenuItem>
-                      </>
-                    )}
-                  </MenuContent>
-                </Menu>
+      {view === "cards" ? (
+        <DeviceCards rows={shown} empty={t("Nothing matches your search")}>
+          {(c) => (
+            <DeviceCard
+              label={c.name}
+              title={
+                <>
+                  <span className="font-medium" dir="auto">
+                    {c.name}
+                  </span>
+                  <p className="truncate text-xs text-muted-foreground">
+                    <bdi>{[c.info.os, c.info.arch].filter(Boolean).join(" · ")}</bdi>
+                  </p>
+                </>
+              }
+              menu={menu(c)}
+              badges={<MoodBadge computer={c} />}
+              actions={<LiveButton wide on={c.online} onOpen={() => onOpen("live", c.id)} />}
+            >
+              <dl className="space-y-1.5 text-[13px]">
+                {(
+                  [
+                    [t("Active program"), <span className="block truncate" dir="auto">{(c.online && c.status?.app) || "–"}</span>],
+                    [t("Processor"), <Meter wide value={c.online ? c.status?.cpu : null} label={t("Processor")} />],
+                    [t("Memory"), c.online ? used(c.status?.memory_used, c.status?.memory_total) : "–"],
+                    [t("Agent"), <Version c={c} />],
+                    [t("Last seen"), c.online ? t("now") : <Time at={c.last_seen_at} />],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="grid grid-cols-[7rem_1fr] items-center gap-2">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex items-center justify-between gap-2 text-[13px]">
+                <span className="text-muted-foreground">{t("MCP Access")}</span> <AccessBox device={c} />
+              </div>
+            </DeviceCard>
+          )}
+        </DeviceCards>
+      ) : (
+        <DataTable
+          rows={shown}
+          empty={t("Nothing matches your search")}
+          id={(c) => c.id}
+          first={["name", 1]}
+          columns={[
+            {
+              key: "name",
+              label: t("Name"),
+              sort: (c) => c.name,
+              cell: (c) => (
+                <>
+                  <span className="font-medium" dir="auto">
+                    {c.name}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    <bdi>{[c.info.os, c.info.arch].filter(Boolean).join(" · ")}</bdi>
+                  </span>
+                </>
               ),
-          },
-        ]}
-      />
+            },
+            { key: "open", label: t("Open"), cell: (c) => <LiveButton on={c.online} onOpen={() => onOpen("live", c.id)} /> },
+            { key: "mcp", label: t("MCP Access"), sort: (c) => Number(!c.mcp_enabled), cell: (c) => <AccessBox device={c} /> },
+            { key: "state", label: t("Status"), sort: (c) => Number(!c.online), cell: (c) => <MoodBadge computer={c} /> },
+            {
+              key: "app",
+              label: t("Active program"),
+              className: "max-w-56",
+              cell: (c) => (
+                <span className="block truncate" dir="auto" title={c.status?.title}>
+                  {(c.online && c.status?.app) || "–"}
+                </span>
+              ),
+            },
+            { key: "latency", label: t("Delay"), sort: (c) => c.latency_ms, cell: (c) => <span className="tabular-nums">{ms(c.online ? c.latency_ms : null)}</span> },
+            { key: "cpu", label: t("Processor"), sort: (c) => c.status?.cpu, cell: (c) => <Meter value={c.online ? c.status?.cpu : null} label={t("Processor")} /> },
+            { key: "memory", label: t("Memory"), sort: (c) => c.status?.memory_used, cell: (c) => <span className="whitespace-nowrap">{c.online ? used(c.status?.memory_used, c.status?.memory_total) : "–"}</span> },
+            { key: "agent", label: t("Agent"), sort: (c) => c.info.agent_version, cell: (c) => <Version c={c} /> },
+            { key: "seen", label: t("Last seen"), sort: (c) => (c.online ? Infinity : c.last_seen_at), cell: (c) => (c.online ? t("now") : <Time at={c.last_seen_at} />) },
+            {
+              key: "menu",
+              label: t("Actions"),
+              quiet: true,
+              cell: menu,
+            },
+          ]}
+        />
+      )}
       {naming && <Rename computer={naming} onClose={() => setNaming(null)} />}
     </Card>
   );

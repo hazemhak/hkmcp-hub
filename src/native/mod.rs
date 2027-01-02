@@ -61,6 +61,10 @@ pub enum Manager {
 }
 impl Manager {
     pub const ALL: [Self; 5] = [Self::Ssh, Self::Windows, Self::Esxi, Self::Synology, Self::Infrastructure];
+    /// Whether an administrator can let AI apps do everything on one of these machines.
+    pub fn can_be_given_away(self) -> bool {
+        matches!(self, Self::Ssh | Self::Windows)
+    }
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ssh => "ssh",

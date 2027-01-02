@@ -16,7 +16,7 @@ You manage it in a web dashboard, in English or Arabic.
 - **Services Library.** 235 online services in 14 categories, such as Gmail, Notion, GitHub, TickTick, Trello and Shopify. You sign in on the service's own login page. One Google sign-in covers all the Google services you tick.
 - **Marketplace.** The official MCP Registry, kept up to date and searchable without internet. Optional npm, GitHub, Docker and private registries. Nothing runs before an administrator approves the exact command.
 - **Gateway.** Local programs, npx, uvx, Docker, remote servers (Streamable HTTP and the older HTTP+SSE), REST APIs and OpenAPI documents. Requests go straight to the right server. No AI model sits in between.
-- **SSH Manager and Windows Manager.** Look after Linux servers, NAS, Raspberry Pi and Windows computers from the dashboard, and let AI apps help within limits you set. Every machine starts with *look, not touch*, and risky steps wait for your approval. For a Linux server you trust to an app completely, one switch gives it [full control](docs/MANAGERS.md#full-control-of-one-ssh-server). Nothing is installed on the other machines. [How to start](docs/MANAGERS.md)
+- **SSH Manager and Windows Manager.** Look after Linux servers, NAS, Raspberry Pi and Windows computers from the dashboard, and let AI apps help within limits you set. Every machine starts with *look, not touch*, and risky steps wait for your approval. For a Linux server you trust to an app completely, one switch gives it [full control](docs/MANAGERS.md#full-control-of-one-machine). Nothing is installed on the other machines. [How to start](docs/MANAGERS.md)
 - **VMware ESXi.** Virtual machines, storage, networks and snapshots of standalone hosts, without vCenter. The screen of each machine opens in the dashboard, also on a phone. New Ubuntu, Debian, Rocky, AlmaLinux and Windows Server machines install themselves from one sentence. Whole machines are backed up to a NAS. [How to start](docs/ESXI.md)
 - **Synology NAS.** Storage and health, files, containers and Compose projects, backups, users, cameras, Drive and downloads. The hub asks each NAS what it can do. [How to start](docs/SYNOLOGY.md)
 - **You decide which devices AI apps see.** Each server, computer, host and NAS has a switch *Allow MCP Access*, off at the start, and one page for all of them. [More](docs/MANAGERS.md#which-devices-ai-apps-may-use)
@@ -101,9 +101,11 @@ The end of the output shows the address for the first setup, with a setup code i
 
 If you use the Ubuntu firewall, allow the port for your network: `sudo ufw allow 8030/tcp`.
 
+Version 0.18.0 is for these systems only. The links for the others below lead to version 0.17.0.
+
 ### Windows
 
-1. Download [HKMCP-Hub-Windows-x64.msi](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it.
+1. Download [HKMCP-Hub-Windows-x64.msi](https://github.com/hazemhak/hkmcp-hub/releases/download/v0.17.0/HKMCP-Hub-Windows-x64.msi) and open it.
 2. The file is not signed with a commercial certificate, so Windows may show a SmartScreen warning. Choose **More info**, then **Run anyway**.
 3. In the Start menu, right-click **HKMCP Hub** and choose **Run as administrator**. This is only needed for the first setup, because only administrators may read the setup code.
 
@@ -118,8 +120,8 @@ New-NetFirewallRule -DisplayName "HKMCP Hub" -Direction Inbound -Protocol TCP -L
 In the Terminal app:
 
 ```
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
-sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.17.0/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/download/v0.17.0
 ```
 
 The script downloads the program, checks it, and installs it as a background service that starts with the Mac. The end of
@@ -131,8 +133,8 @@ The program is not signed with an Apple developer certificate. The script takes 
 ### Other Linux systems
 
 ```
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/install.sh
-sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/latest/download
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.17.0/install.sh
+sudo bash install.sh --url https://github.com/hazemhak/hkmcp-hub/releases/download/v0.17.0
 ```
 
 It works like the package, on Intel, AMD and 64-bit ARM. Alpine Linux and systems without systemd need [Docker](#docker).
@@ -143,7 +145,7 @@ The image is for Intel, AMD and 64-bit ARM.
 
 ```
 mkdir hkmcp-hub && cd hkmcp-hub
-curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/latest/download/docker-compose.yml
+curl -fLO https://github.com/hazemhak/hkmcp-hub/releases/download/v0.17.0/docker-compose.yml
 docker compose up -d
 docker compose logs hkmcp-hub
 ```
@@ -447,7 +449,7 @@ Your data stays in every case. Before a new version changes the database, the hu
 | Installed with | How to update |
 |---|---|
 | Ubuntu, Debian, Raspberry Pi | Run the two [install commands](#ubuntu-debian-and-raspberry-pi) again. Delete the old file first, or `wget` saves the new one under another name |
-| Windows | Download the new [`.msi`](https://github.com/hazemhak/hkmcp-hub/releases/latest/download/HKMCP-Hub-Windows-x64.msi) and open it |
+| Windows | Download the new [`.msi`](https://github.com/hazemhak/hkmcp-hub/releases/download/v0.17.0/HKMCP-Hub-Windows-x64.msi) and open it |
 | macOS, other Linux | Run the two install commands again |
 | Docker | In the `hkmcp-hub` folder: `docker compose pull`, then `docker compose up -d` |
 

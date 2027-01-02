@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2027-01-02, version 0.17.0.
+Only what was really run is listed as tested. Last update: 2027-01-02, version 0.18.0.
 
 ## Done
 
@@ -125,6 +125,9 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 | Voice | Windows' own voice said "Open the calculator, please" into a file, and Windows' own recognition understood it. Finding where speech starts and ends, with made-up sound | Pass |
 
 ## Not tested
+
+- **Everything new in 0.18.0**: full control of a Windows computer, lists as cards, the buttons for terminal, PowerShell, Remote Desktop and live view, and the hidden top bar in full screen. It was only built: the code compiles and the dashboard passes its type check. The tests for full control were changed with it but not run. The owner tries this version on their own computers. The installers of 0.18.0 were not tried either
+- **The Mac**, from 0.18.0 on. Its tests are left out for now
 
 - **A real ESXi host**, of any version. Logs, start with the host, and taking disks out through VMware's export are not in the simulator at all. They follow VMware's documents
 - **A real Synology NAS.** Synology has no public guide for most functions besides files, downloads and cameras. Most likely to need a fix: reverse proxy, system logs, Drive search, details of backups, and building Compose projects

@@ -76,6 +76,7 @@ AI apps do not see it until you turn on **Allow MCP Access**. [Why](MANAGERS.md#
 
 It starts with **Monitoring**: apps can look, not touch. [What the profiles mean](MANAGERS.md#what-an-ai-app-may-do).
 For *Operator*, fill in the allowed folders, services, applications and scheduled tasks. Empty means none.
+**Full control** lets apps do everything without asking you. [Read this first](MANAGERS.md#full-control-of-one-machine).
 
 ## Remote Desktop
 

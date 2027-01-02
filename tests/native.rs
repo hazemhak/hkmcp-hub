@@ -793,12 +793,16 @@ async fn full_control() {
     assert!(on("box", "echo hi", false).await.contains("not_allowed"));
     let v = hub.admin.get("/audit").await.to_string();
     assert!(v.contains("native.target.full_control") && v.contains("box: off"), "{v}");
-    // Windows computers do not have it.
+    // Windows computers have the same switch, and it has nothing to do with sudo.
     let mut w = t("pc");
     w["manager"] = json!("windows");
     w["enabled"] = json!(false);
     let w = add(&hub, w, json!({})).await;
-    assert_eq!(hub.admin.call(Method::POST, &format!("/native/targets/{w}/full-control"), Some(json!({"on": true, "understood": true}))).await.0, 400);
+    let pc = format!("/native/targets/{w}/full-control");
+    assert_eq!(hub.admin.call(Method::POST, &pc, Some(json!({"on": true}))).await.0, 409);
+    assert_eq!(hub.admin.call(Method::POST, &pc, Some(json!({"on": true, "understood": true, "elevation": "sudo"}))).await.0, 400);
+    assert_eq!(hub.admin.post(&pc, json!({"on": true, "understood": true})).await["config"]["full_control"], true);
+    assert_eq!(hub.admin.post(&pc, json!({"on": false})).await["config"]["full_control"], false);
 }
 
 /// The kept PowerShell sessions, through a "computer" whose `powershell` is PowerShell 7 on this machine. What needs Windows
