@@ -16,7 +16,6 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("synology_network", "Network, reverse proxy and certificates of a NAS."),
     ("synology_surveillance", "Cameras, events and recordings of Surveillance Station."),
     ("synology_drive", "Files, versions and links in Synology Drive."),
-    ("synology_photos", "Search and look at Synology Photos."),
     ("synology_downloads", "Downloads of Download Station."),
     ("synology_jobs", "Background work on a NAS."),
 ];
@@ -37,8 +36,6 @@ const TASK: Param = req("download_id", Ty::Text(200), "Id of the download");
 const DRIVE: Param = req("path", Ty::Text(4096), "Path in Drive, such as /mydrive/folder or /team-folders/name, or id:123");
 const FROM: Param = opt("from", Ty::Text(40), "Not before this time, such as 2027-01-31T08:00:00Z, or a number with m, h or d for that long ago");
 const UNTIL: Param = opt("until", Ty::Text(40), "Not after this time");
-const PHOTO: Param = req("photo_id", Ty::Int(0, i64::MAX), "Id of the photo");
-const SPACE: Param = opt("space", Ty::One(&["personal", "shared"]), "Personal space or the shared one. personal when missing");
 const CONTENT: Param = req("compose", Ty::Text(512 << 10), "The whole compose file");
 
 /// What a reverse proxy rule consists of.
@@ -200,14 +197,6 @@ pub const OPS: &[Op] = ops![
     Synology "synology_drive_versions" Drive Operator true No Low One "Older versions of a file in Synology Drive." &[DRIVE, OFFSET, LIMIT], [("synology_drive", "versions", &[])];
     Synology "synology_drive_share_links" Drive Operator true No Low One "What the account shares from Synology Drive, or how one file is shared." &[opt("path", Ty::Text(4096), "One file or folder"), OFFSET, LIMIT], [("synology_drive", "links", &[])];
     Synology "synology_drive_sync_status" Drive Monitoring true No Low One "State of Synology Drive Server and its connected computers." &[], [("synology_drive", "status", &[])];
-
-    // ---- photos ----
-    Synology "synology_photos_search" Photos Operator true No Low One "Find photos." &[req("text", Ty::Text(200), "Words to look for"), SPACE, OFFSET, LIMIT], [("synology_photos", "search", &[])];
-    Synology "synology_photos_list" Photos Operator true No Low One "Photos, newest first, or those of an album." &[opt("album_id", Ty::Int(0, i64::MAX), "Only this album"), SPACE, OFFSET, LIMIT], [("synology_photos", "list", &[])];
-    Synology "synology_photos_albums" Photos Operator true No Low One "Albums." &[OFFSET, LIMIT], [("synology_photos", "albums", &[])];
-    Synology "synology_photos_metadata" Photos Operator true No Low One "Time, place, camera and tags of a photo." &[PHOTO, SPACE], [("synology_photos", "info", &[])];
-    Synology "synology_photos_thumbnail" Photos Operator true No Low One "A small version of a photo as a picture. Only when the device allows it." &[PHOTO, SPACE, opt("size", Ty::One(&["sm", "m", "xl"]), "m when missing")], [("synology_photos", "thumbnail", &[])];
-    Synology "synology_photos_download" Photos Operator true No Low One "The original photo as Base64. Only when the device allows it." &[PHOTO, SPACE], [("synology_photos", "download", &[])];
 
     // ---- downloads ----
     Synology "synology_download_list" Downloads Monitoring true No Low One "Downloads with state and progress." LIST, [("synology_downloads", "list", &[])];

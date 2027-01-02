@@ -37,12 +37,13 @@ pub enum Category {
     Containers,
     Cameras,
     Drive,
+    /// Was in 0.15.0. Kept so that settings saved there still load.
     Photos,
     Downloads,
     Workflows,
 }
 impl Category {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 24] = [
         Self::Connection,
         Self::Monitoring,
         Self::Commands,
@@ -65,7 +66,6 @@ impl Category {
         Self::Containers,
         Self::Cameras,
         Self::Drive,
-        Self::Photos,
         Self::Downloads,
         Self::Workflows,
     ];
@@ -387,6 +387,10 @@ const SHELL: &[Op] = ops![
 static BY_NAME: LazyLock<HashMap<&'static str, &'static Op>> = LazyLock::new(|| OPS.iter().map(|o| (o.name, o)).collect());
 pub fn find(name: &str) -> Option<&'static Op> {
     BY_NAME.get(name).copied()
+}
+/// Permissions and tools of 0.15.0 that are gone. Saved rules and settings may still name them, which does nothing.
+pub fn gone(name: &str) -> bool {
+    name == "category:photos" || name.starts_with("synology_photos")
 }
 
 #[rustfmt::skip]

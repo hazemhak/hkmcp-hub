@@ -308,11 +308,11 @@ impl Files<'_> {
         Ok(v)
     }
 
-    async fn size_of(&self, p: &str) -> Result<u64, Fail> {
+    async fn size_of(&self, p: &str) -> Result<Option<u64>, Fail> {
         let dir = || Fail::invalid(format!("{p} is a folder"));
         if self.m() == Manager::Windows {
             let v = self.win("info", json!({"path": p, "follow": true})).await?;
-            return if v["kind"] == "folder" { Err(dir()) } else { Ok(v["size"].as_u64().unwrap_or(0)) };
+            return if v["kind"] == "folder" { Err(dir()) } else { Ok(v["size"].as_u64()) };
         }
         let a = self.n.sftp(self.h).await?.metadata(p).await.map_err(|e| sftp_fail(e, p))?;
         if a.is_dir() {
@@ -321,24 +321,30 @@ impl Files<'_> {
         if !a.is_regular() {
             return Err(Fail::invalid(format!("{p} is not a regular file")));
         }
-        Ok(a.size.unwrap_or(0))
+        Ok(a.size)
     }
 
     /// Opens a file for reading. Returns its size too.
     pub async fn reader(&self, p: &str, offset: u64) -> Result<(String, u64, Reader), Fail> {
         let p = self.resolve(p, Use::Existing).await?;
-        let size = self.size_of(&p).await?;
+        // Also refuses folders.
+        let said = self.size_of(&p).await?;
+        // The open file knows its size best: Windows says 0 for a link to a file, and a file can change in between.
+        let size;
         let r: Reader = if self.h.target.load().local {
             let mut f = tokio::fs::File::open(&p).await.map_err(|e| io_fail(&e, &p))?;
+            size = f.metadata().await.ok().map(|m| m.len());
             f.seek(std::io::SeekFrom::Start(offset)).await.map_err(|e| io_fail(&e, &p))?;
             Box::new(f)
         } else {
             let mut f = self.n.sftp(self.h).await?.open_with_flags(self.wire(&p), OpenFlags::READ).await.map_err(|e| sftp_fail(e, &p))?;
+            size = f.metadata().await.ok().and_then(|m| m.size);
             if offset > 0 {
                 f.seek(std::io::SeekFrom::Start(offset)).await.map_err(|e| io_fail(&e, &p))?;
             }
             Box::new(f)
         };
+        let size = size.or(said).ok_or_else(|| Fail::new("failed", format!("The computer did not say how large {p} is.")))?;
         Ok((p, size, r))
     }
 

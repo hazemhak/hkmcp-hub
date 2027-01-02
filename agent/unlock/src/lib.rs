@@ -85,9 +85,12 @@ impl Asked for State {
             i.screen.as_ref().map(|s| (s.0.clone(), s.1))
         };
         // Not while the state is held, because the sign-in screen may call back at once.
-        let (events, context) = screen?;
-        unsafe { events.CredentialsChanged(context) }.ok()?;
-        Some(rx)
+        let told = screen.is_some_and(|(events, context)| unsafe { events.CredentialsChanged(context) }.is_ok());
+        if !told {
+            // Nobody waits for this request any more, so it must not be used later.
+            self.get().ready = None;
+        }
+        told.then_some(rx)
     }
     fn knock(&self) {
         if !self.waiting() {

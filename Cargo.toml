@@ -6,7 +6,7 @@ resolver = "3"
 
 [package]
 name = "hkmcp-hub"
-version = "0.15.0"
+version = "0.17.0"
 edition = "2024"
 rust-version = "1.94"
 description = "HKMCP Hub: self-hosted MCP gateway and management platform"

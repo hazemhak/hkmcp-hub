@@ -481,3 +481,68 @@ async fn locking_and_unlocking() {
     let of = |op: &str| h["entries"].as_array().unwrap().iter().filter(|e| e["op"] == op).count();
     assert!(of("computer_unlock") >= 8 && of("computer_lock") == 2, "{h}");
 }
+
+/// After a restart nobody is signed in, so no agent runs. The service of the computer is there and signs in who is asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_in_before_anybody_is_there() {
+    let lab = Lab::new().await;
+    let (agent, id) = lab.pair("Desk").await;
+    let c = lab.hub.mcp("", &lab.hub.key(json!({"name": "assistant"})).await).await;
+    let sign_in = async |account: Option<&str>| {
+        let mut a = json!({"computer_id": "Desk", "action": "sign_in"});
+        if let Some(n) = account {
+            a["account"] = json!(n);
+        }
+        json_of(&say(&c, "computer_control", a).await)
+    };
+    lab.rules(&id, |r| r["permissions"]["unlock"] = json!(true)).await;
+    assert_eq!(sign_in(None).await["error"]["code"], "sign_in_not_set_up");
+
+    // Both are connected with the same token. The service does not push the agent away, nor change what is known of it.
+    std::fs::copy(lab.token("Desk"), lab.token("service")).unwrap();
+    let service = lab.agent("service", None);
+    eventually("the service", async || lab.one("Desk").await["service"]["accounts"].as_array().is_some_and(|a| a.len() == 3)).await;
+    let v = lab.one("Desk").await;
+    assert!(v["online"] == true && v["info"]["name"] == "Desk" && v["info"]["service"] == false, "{v}");
+    assert_eq!(sign_in(Some("tester")).await["note"], "This account was signed in already.");
+    assert_eq!(sign_in(Some("bob")).await["error"]["code"], "in_use");
+
+    // The computer restarts.
+    drop(agent);
+    eventually("nobody", async || lab.one("Desk").await["online"] == false).await;
+    let v = json_of(&say(&c, "computer_list", json!({})).await);
+    assert!(v["computers"][0]["state"] == "signed_out" && v["computers"][0]["can_sign_in"] == json!(["TESTPC\\tester", "TESTPC\\bob"]), "{v}");
+    let v = exec(&c, "Desk", json!([{"action": "wait", "ms": 1}])).await;
+    assert!(v["error"]["code"] == "signed_out" && v["error"]["message"].as_str().unwrap().contains("sign_in"), "{v}");
+
+    // Off until an administrator allows it, and each time with a yes for this account alone.
+    lab.rules(&id, |r| r["permissions"]["unlock"] = json!(false)).await;
+    assert_eq!(sign_in(Some("tester")).await["error"]["code"], "not_allowed");
+    assert!(!say(&c, "computer_list", json!({})).await.contains("bob"));
+    lab.rules(&id, |r| r["permissions"]["unlock"] = json!(true)).await;
+    assert_eq!(sign_in(None).await["error"]["code"], "invalid_request");
+    assert_eq!(sign_in(Some("eve")).await["error"]["code"], "not_found");
+    assert_eq!(sign_in(Some("old")).await["error"]["code"], "unlock_refused");
+    assert_eq!(sign_in(Some("tester")).await["error"]["code"], "approval_required");
+    let w = lab.hub.admin.get("/native/approvals?pending=true&manager=computer").await;
+    let w = w.as_array().unwrap().iter().find(|a| a["op"] == "computer_sign_in").cloned().unwrap();
+    let seen = lab.hub.admin.get(&format!("/native/approvals/{}", w["id"].as_str().unwrap())).await.to_string();
+    assert!(seen.contains("tester") && seen.contains("Sign an account in"), "{seen}");
+    lab.hub.admin.post(&format!("/native/approvals/{}/decide", w["id"].as_str().unwrap()), json!({"approve": true})).await;
+    assert_eq!(sign_in(Some("bob")).await["error"]["code"], "approval_required", "the yes was for the other one");
+
+    // Signed in: the service starts the agent there, and the app can work.
+    let (v, agent) = tokio::join!(sign_in(Some("tester")), async {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        lab.agent("Desk", None)
+    });
+    assert!(v["ok"] == true && v["locks_again_after_secs"] == 180, "{v}");
+    assert_eq!(exec(&c, "Desk", json!([{"action": "wait", "ms": 1}])).await["ok"], true);
+    let h = lab.hub.admin.get("/native/activity?manager=computer").await.to_string();
+    assert!(h.contains("computer_sign_in") && h.contains("TESTPC"), "{h}");
+
+    // Without its access the service is gone too.
+    lab.hub.admin.post(&format!("/computers/{id}/revoke"), json!({})).await;
+    eventually("no service", async || lab.one("Desk").await["service"].is_null()).await;
+    drop((agent, service));
+}

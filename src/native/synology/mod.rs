@@ -415,7 +415,6 @@ pub const FEATURES: &[(&str, &str, &[&str])] = &[
     ("certificates", "Certificates", &["SYNO.Core.Certificate.CRT"]),
     ("surveillance", "Surveillance Station", &["SYNO.SurveillanceStation.Camera"]),
     ("drive", "Synology Drive", &["SYNO.SynologyDrive.Files"]),
-    ("photos", "Synology Photos", &["SYNO.Foto.Browse.Item"]),
     ("downloads", "Download Station", &["SYNO.DownloadStation.Task", "SYNO.DownloadStation2.Task"]),
     ("cloud_sync", "Cloud Sync", &["SYNO.CloudSync"]),
     ("vpn", "VPN Server", &["SYNO.VPNServer.Management.Connection"]),
@@ -440,7 +439,7 @@ pub async fn detect(ctx: &Ctx<'_>) -> Result<(), Fail> {
 }
 async fn facts(c: &Client) -> Result<Value, Fail> {
     let d = c.call("SYNO.DSM.Info", "getinfo", 2, &[]).await?;
-    // Only administrators may see this one. Everyone else still has files, photos and so on.
+    // Only administrators may see this one. Everyone else still has files, cameras and so on.
     let s = match c.call("SYNO.Core.System", "info", 3, &[]).await {
         Ok(v) => Some(v),
         Err(f) if matches!(f.code, "permission_denied" | "unsupported") => None,
@@ -501,9 +500,9 @@ pub fn experimental(op: &str) -> bool {
     use ops::Category as C;
     !(DOCUMENTED.contains(&op) || op.starts_with("job_") || op.starts_with("list_devices") || matches!(o.category, C::Files | C::Downloads))
 }
-/// Pictures, recordings and photos: what people see, not what machines need.
+/// Pictures and recordings: what people see, not what machines need.
 pub fn shows_media(op: &str) -> bool {
-    matches!(op, "camera_snapshot" | "download_recording" | "photos_thumbnail" | "photos_download")
+    matches!(op, "camera_snapshot" | "download_recording")
 }
 
 pub async fn run(ctx: &Ctx<'_>, op: &str, a: &Map<String, Value>) -> Result<Value, Fail> {
@@ -517,7 +516,7 @@ pub async fn run(ctx: &Ctx<'_>, op: &str, a: &Map<String, Value>) -> Result<Valu
     if !t.config.media && shows_media(op) && !ctx.admin() {
         return Err(Fail::new(
             "not_allowed",
-            format!("AI apps may not see camera pictures, recordings and photos of {}. An administrator can allow it in the device's settings.", t.name),
+            format!("AI apps may not see camera pictures and recordings of {}. An administrator can allow it in the device's settings.", t.name),
         ));
     }
     let c = client(ctx).await?;
@@ -603,7 +602,7 @@ mod tests {
         assert!(!a["SYNO.API.Auth"].json && a["SYNO.API.Auth"].max == 7);
         assert_eq!(a["SYNO.DownloadStation.Task"].path, "DownloadStation/task.cgi");
         let f = features(&a);
-        for k in ["files", "docker", "projects", "backup", "surveillance", "drive", "photos", "downloads", "reverse_proxy"] {
+        for k in ["files", "docker", "projects", "backup", "surveillance", "drive", "downloads", "reverse_proxy"] {
             assert_eq!(f[k], true, "{k}");
         }
         assert_eq!(f["virtual_machines"], false);

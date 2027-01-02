@@ -76,8 +76,8 @@ static PRIMARY: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         ),
         tool(
             "computer_control",
-            "Pause a computer, let it go on, lock or unlock it, or ask how it is. Unlock only for work you were asked to do; it locks again after the work.",
-            json!({"computer_id": id, "action": {"enum": ["status", "pause", "resume", "unlock", "lock"]}}),
+            "Pause a computer, let it go on, lock or unlock it, sign in one of its accounts (can_sign_in in computer_list), or ask how it is. Unlock or sign in only for work you were asked to do; it locks again after the work.",
+            json!({"computer_id": id, "action": {"enum": ["status", "pause", "resume", "unlock", "lock", "sign_in"]}, "account": {"type": "string", "description": "For sign_in"}}),
             &["computer_id", "action"],
             false,
             false,
@@ -166,6 +166,9 @@ pub fn help(op: &str) -> Option<&'static str> {
     match op {
         "computer_execute" => Some("Control mouse, keyboard and programs of a Windows computer."),
         "computer_unlock" => Some("Unlock a Windows computer with the password that is stored on it. Anybody near its screen can use it until it locks again."),
+        "computer_sign_in" => {
+            Some("Sign an account in on a Windows computer with the password that is stored on it. Anybody near its screen can use it until it locks again.")
+        }
         _ => None,
     }
 }
@@ -185,7 +188,7 @@ pub fn request(v: Value) -> Result<Request, Fail> {
 
 /// Codes of the agent. A code the hub does not know becomes a general one.
 pub fn code(c: &str) -> &'static str {
-    const KNOWN: [&str; 18] = [
+    const KNOWN: [&str; 20] = [
         "not_found",
         "not_allowed",
         "cancelled",
@@ -204,6 +207,8 @@ pub fn code(c: &str) -> &'static str {
         "unlock_failed",
         "unlock_refused",
         "unlock_not_set_up",
+        "in_use",
+        "sign_in_not_yet",
     ];
     KNOWN.into_iter().find(|k| *k == c).unwrap_or("failed")
 }
@@ -360,7 +365,8 @@ pub async fn run(
             if action == "stop" {
                 return Err(Fail::invalid("use computer_stop"));
             }
-            vec![text(&c.control(who, &need(computer, "computer_id")?, &action, ct).await?)]
+            let account = take(&mut args, "account")?;
+            vec![text(&c.control(who, &need(computer, "computer_id")?, &action, account.as_deref(), ct).await?)]
         }
         "computer_stop" => {
             let id = take(&mut args, "execution_id")?;

@@ -12,7 +12,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { api, errorText, useAction } from "@/lib/api";
-import { canUnlock, type Computer, type Computers, useComputers } from "@/lib/computer";
+import { canSignIn, canUnlock, type Computer, type Computers, moodOf, useComputers } from "@/lib/computer";
 import { dateTime, ms, number, useNow } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -65,15 +65,17 @@ export function Overview({ data, onOpen }: { data: Computers; onOpen: Open }) {
                 {t("Last seen")} <Time at={c.last_seen_at} />
               </p>
             )}
-            {c.online && can("operator") && (
+            {(c.online || c.service) && can("operator") && (
               <div className="mt-auto flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="outline" onClick={() => onOpen("live", c.id)}>
-                  <ScreenShare /> {t("Live view")}
-                </Button>
+                {c.online && (
+                  <Button size="sm" variant="outline" onClick={() => onOpen("live", c.id)}>
+                    <ScreenShare /> {t("Live view")}
+                  </Button>
+                )}
                 <Controls computer={c} />
-                {c.status?.mood === "locked" && !canUnlock(c) && (
+                {(moodOf(c) === "locked" || moodOf(c) === "signed_out") && !canUnlock(c) && !canSignIn(c).length && (
                   <Button size="sm" variant="outline" onClick={() => onOpen("permissions", c.id)}>
-                    <LockOpen /> {t("Set up remote unlock")}
+                    <LockOpen /> {moodOf(c) === "locked" ? t("Set up remote unlock") : t("Permissions")}
                   </Button>
                 )}
               </div>
@@ -186,7 +188,7 @@ export function ComputerList({ data, onOpen }: { data: Computers; onOpen: Open }
                         <MenuItem onSelect={() => setNaming(c)}>
                           <Pencil /> {t("Rename")}
                         </MenuItem>
-                        {c.newer && c.online && c.info.updates && data.signed && (
+                        {c.newer && (c.online ? c.info.updates : c.service?.updates) && data.signed && (
                           <MenuItem onSelect={() => void update(c)}>
                             <CircleArrowUp /> {t("Update the agent")}
                           </MenuItem>

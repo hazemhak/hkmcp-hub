@@ -23,6 +23,8 @@ export type Rules = {
 export type Monitor = { index: number; name: string; x: number; y: number; width: number; height: number; scale: number; primary: boolean };
 export type Info = { name: string; agent_version: string; os: string; arch: string; user: string; elevated: boolean; monitors: Monitor[]; permissions: Record<Permission, boolean>; hotkey: boolean; updates: boolean; features: string[]; unlock: "off" | "ready" | "refused" | "unsupported" };
 export type Status = { mood: Mood; app: string; title: string; cpu: number; memory_used: number; memory_total: number; agent_cpu: number; agent_memory: number; task: string | null };
+/** An account that somebody set up at the computer for signing in from here. Only operators get them. */
+export type Account = { id: string; name: string; signed_in: boolean; front: boolean; refused: boolean };
 export type Computer = {
   id: string;
   name: string;
@@ -42,13 +44,15 @@ export type Computer = {
   address?: string | null;
   manual_by?: string | null;
   newer?: string | null;
+  /** The part of the agent that is there before anybody signs in. */
+  service?: { version: string; updates: boolean; accounts?: Account[] };
 };
 export type Computers = { enabled: boolean; computers: Computer[]; actions: string[]; agent_version: string | null; signed: boolean };
 export type Workflow = { id: string; name: string; description: string; actions: unknown[]; inputs: string[]; created_by: string; updated_at: number; runs: number; last_run_at: number | null };
 
 export const useComputers = () => useApi<Computers>("/computers", { every: 3000 });
 
-export const moods: Record<Mood | "offline" | "off" | "revoked", { label: string; tone: "good" | "neutral" | "warning" | "bad" | "accent"; dot: string }> = {
+export const moods: Record<Mood | "signed_out" | "offline" | "off" | "revoked", { label: string; tone: "good" | "neutral" | "warning" | "bad" | "accent"; dot: string }> = {
   ready: { label: mark("Ready"), tone: "good", dot: "bg-[var(--good-mark)]" },
   working: { label: mark("AI is working"), tone: "accent", dot: "bg-[var(--series-1)] animate-pulse" },
   waiting: { label: mark("Somebody is using it"), tone: "warning", dot: "bg-[var(--warning-mark)]" },
@@ -56,14 +60,23 @@ export const moods: Record<Mood | "offline" | "off" | "revoked", { label: string
   stopped: { label: mark("Emergency stop"), tone: "bad", dot: "bg-[var(--critical-mark)]" },
   manual: { label: mark("Manual control"), tone: "accent", dot: "bg-[var(--series-1)]" },
   locked: { label: mark("Locked by Windows"), tone: "warning", dot: "bg-[var(--warning-mark)]" },
+  signed_out: { label: mark("Nobody is signed in"), tone: "warning", dot: "bg-[var(--warning-mark)]" },
   offline: { label: mark("Offline"), tone: "neutral", dot: "bg-muted-foreground/50" },
   off: { label: mark("Off"), tone: "neutral", dot: "bg-muted-foreground/50" },
   revoked: { label: mark("Access taken away"), tone: "bad", dot: "bg-[var(--critical-mark)]" },
 };
-export const moodOf = (c: Computer) => (c.revoked ? "revoked" : !c.enabled ? "off" : !c.online ? "offline" : (c.status?.mood ?? "ready"));
+export const moodOf = (c: Computer) => (c.revoked ? "revoked" : !c.enabled ? "off" : !c.online ? (c.service ? "signed_out" : "offline") : (c.status?.mood ?? "ready"));
 
 /** Whether it can be unlocked from here: allowed on both sides, and set up at the computer. */
 export const canUnlock = (c: Computer) => c.rules.permissions.unlock && c.info.permissions.unlock && c.info.unlock === "ready";
+/** The accounts that can be signed in from here now: nobody is signed in, or the screen is locked for somebody else. */
+export const canSignIn = (c: Computer) => {
+  const all = c.rules.permissions.unlock ? (c.service?.accounts ?? []).filter((a) => !a.refused) : [];
+  const mood = moodOf(c);
+  return mood === "signed_out" ? all : mood === "locked" ? all.filter((a) => !(a.front && canUnlock(c))) : [];
+};
+/** `person` of `COMPUTER\\person`. */
+export const shortName = (a: Account) => a.name.split("\\").pop()!;
 export const canLock = (c: Computer) => c.info.features.includes("lock");
 
 export const permissions: { key: Permission; label: string; hint: string }[] = [

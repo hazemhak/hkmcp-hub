@@ -369,6 +369,25 @@ async fn remote_desktop() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Files arrive whole, also through a link, for which Windows itself says 0 bytes.
+async fn downloads(hub: &TestHub, id: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let d = std::path::absolute(dir.path()).unwrap();
+    std::fs::write(d.join("small.txt"), "hello").unwrap();
+    std::fs::write(d.join("big.bin"), vec![7u8; 3_000_001]).unwrap();
+    std::fs::write(d.join("empty.txt"), "").unwrap();
+    std::os::windows::fs::symlink_file(d.join("big.bin"), d.join("link.bin")).unwrap();
+    for (name, size) in [("small.txt", 5), ("big.bin", 3_000_001), ("link.bin", 3_000_001), ("empty.txt", 0)] {
+        let path = d.join(name).display().to_string();
+        let path = format!("/native/targets/{id}/download?path={}", percent_encoding::utf8_percent_encode(&path, percent_encoding::NON_ALPHANUMERIC));
+        let v = hub.admin.get(&format!("{path}&check=true")).await;
+        let r = hub.admin.http.get(format!("{}/api/v1{path}", hub.base())).send().await.unwrap();
+        let (status, got) = (r.status(), r.bytes().await.unwrap().len());
+        println!("download {name}: {v}, {status}, {got} bytes");
+        assert!(v["size"] == size && status == 200 && got == size, "{name}");
+    }
+}
+
 /// Most computers only have the PowerShell that comes with Windows. Its sessions have to answer again and again as well.
 async fn older(hub: &TestHub, mut t: Value) {
     t["name"] = json!("older PowerShell");
@@ -385,6 +404,7 @@ async fn older(hub: &TestHub, mut t: Value) {
         run(hub, "windows_pending_reboot", &id, json!({})).await;
     }
     assert_eq!(pids.len(), 1, "one session is kept and used again");
+    downloads(hub, &id).await;
     // The script is a readable file that only administrators can change.
     let c = "$p = Join-Path $env:ProgramFiles 'HKMCP Windows Manager\\HKMCP-Windows-Manager.ps1'; (Get-Content $p -TotalCount 1); @((Get-Acl $p).Access | Where-Object { $_.IdentityReference -like '*\\Users' -and $_.FileSystemRights -match 'Write|Modify|FullControl' }).Count";
     let v = run(hub, "windows_powershell", &id, json!({"command": c})).await;

@@ -507,7 +507,7 @@ impl Settings {
                     Some(m) => crate::native::ops::known_tool(m, name),
                     None => crate::computer::tools::all().iter().any(|t| t.name == *name),
                 };
-                if !known {
+                if !known && !crate::native::ops::gone(name) {
                     bail!("\"{name}\" is not a tool of this service");
                 }
             }
@@ -621,6 +621,10 @@ mod tests {
         assert_eq!(["ssh", "windows", "computer", "esxi"].map(|m| s.tools.mode(m)), [Mode::Full, Mode::Compact, Mode::Full, Mode::Compact]);
         let mut s = Settings::default();
         s.tools.ssh = Exposure { mode: Choice::Custom, picked: ["ssh_files".to_string(), "ssh_cpu_usage".into()].into() };
+        s.validate().unwrap();
+        // Synology Photos was only in 0.15.0.
+        s.tools.synology.picked.insert("synology_photos_list".into());
+        s.native.synology_categories_off = serde_json::from_str("[\"photos\"]").unwrap();
         s.validate().unwrap();
         s.tools.ssh.picked.insert("windows_files".into());
         assert!(s.validate().is_err());

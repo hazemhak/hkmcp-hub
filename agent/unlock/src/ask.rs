@@ -1,8 +1,9 @@
 //! The pipe on which the agent brings signed requests. Only the people who set it up can open it, only from the session
 //! whose sign-in screen this is or, on the computer's own screen, from one without a screen, and only with a signature of their hub does anything happen.
+//! The agent's service, which is Windows itself, can ask for every account that was set up. It needs the same signature, for that account.
 use crate::store::{self, Entry, Rights, wide};
 use ed25519_dalek::{Signature, VerifyingKey};
-use hkcua_protocol::unlock::{ACCEPTED, BAD_SIGNATURE, HELLO, NONCE, NOT_NOW, REFUSED, SIGNATURE, pipe, text};
+use hkcua_protocol::unlock::{ACCEPTED, BAD_SIGNATURE, HELLO, HELLO_FOR, NONCE, NOT_NOW, REFUSED, SIGNATURE, pipe, text, text_for};
 use std::{
     sync::mpsc::{Receiver, RecvTimeoutError},
     time::Duration,
@@ -206,6 +207,9 @@ pub fn listen(asked: &impl Asked, stop: HANDLE) {
     }
 }
 
+/// Windows itself, as which the service runs.
+const SYSTEM: &str = "S-1-5-18";
+
 fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
     let mut hello = [0];
     p.read(&mut hello, 5000)?;
@@ -214,14 +218,27 @@ fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
         p.write(&[&[code][..], &status.0.to_le_bytes()].concat())?;
         unsafe { FlushFileBuffers(p.pipe.0) }
     };
-    let e = store::read(&sid).filter(|e| !e.refused && hello[0] == HELLO);
+    // Somebody else than the person at the other end, which only Windows itself may ask for.
+    let other = hello[0] == HELLO_FOR && sid == SYSTEM;
+    let e = if other {
+        let mut n = [0];
+        p.read(&mut n, 5000)?;
+        let mut who = vec![0; usize::from(n[0])];
+        p.read(&mut who, 5000)?;
+        // Only names of entries that exist, so that no path can be made of it.
+        store::all().into_iter().find(|e| e.sid.as_bytes() == who)
+    } else {
+        store::read(&sid).filter(|_| hello[0] == HELLO)
+    };
+    let e = e.filter(|e| !e.refused);
     let Some(e) = e else { return end(NOT_NOW, NTSTATUS(0)) };
     let mut nonce = [0; NONCE];
     unsafe { BCryptGenRandom(None, &mut nonce, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok()?;
     p.write(&nonce)?;
     let mut signature = [0; SIGNATURE];
     p.read(&mut signature, 20_000)?;
-    if !signed(&e, &nonce, &signature) {
+    let what = if other { text_for(&e.computer, &e.sid, &nonce) } else { text(&e.computer, &nonce) };
+    if !signed(&e, &what, &signature) {
         // Slow, so that nobody can try many.
         std::thread::sleep(Duration::from_secs(1));
         return end(BAD_SIGNATURE, NTSTATUS(0));
@@ -234,7 +251,7 @@ fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
         }
         return end(REFUSED, NTSTATUS(why.code().0));
     }
-    let Some(news) = asked.begin(e) else { return end(NOT_NOW, NTSTATUS(0)) };
+    let Some(news) = asked.begin(e) else { return end(NOT_NOW, NTSTATUS(1)) };
     let mut heard = news.recv_timeout(Duration::from_secs(if far { 2 } else { 20 }));
     // In its own session the agent does this.
     for _ in 0..6 {
@@ -247,15 +264,17 @@ fn serve(asked: &impl Asked, p: &Pipe) -> Result<()> {
     match heard {
         Ok((s, sub)) if s.0 < 0 => end(REFUSED, if sub.0 < 0 { sub } else { s }),
         Ok(_) => end(ACCEPTED, NTSTATUS(0)),
-        Err(_) => end(NOT_NOW, NTSTATUS(0)),
+        // The number says why, for whoever reads the message: the screen was just being built, or never took the request.
+        Err(RecvTimeoutError::Disconnected) => end(NOT_NOW, NTSTATUS(2)),
+        Err(RecvTimeoutError::Timeout) => end(NOT_NOW, NTSTATUS(3)),
     }
 }
 
-fn signed(e: &Entry, nonce: &[u8], signature: &[u8; SIGNATURE]) -> bool {
+fn signed(e: &Entry, what: &[u8], signature: &[u8; SIGNATURE]) -> bool {
     let key: Option<[u8; 32]> = (e.key.len() == 64 && e.key.is_ascii())
         .then(|| (0..32).map(|i| u8::from_str_radix(&e.key[2 * i..2 * i + 2], 16)).collect::<std::result::Result<Vec<_>, _>>().ok()?.try_into().ok())
         .flatten();
-    key.and_then(|k| VerifyingKey::from_bytes(&k).ok()).is_some_and(|k| k.verify_strict(&text(&e.computer, nonce), &Signature::from_bytes(signature)).is_ok())
+    key.and_then(|k| VerifyingKey::from_bytes(&k).ok()).is_some_and(|k| k.verify_strict(what, &Signature::from_bytes(signature)).is_ok())
 }
 
 #[cfg(test)]
@@ -269,11 +288,13 @@ mod tests {
         let key: String = k.verifying_key().to_bytes().iter().map(|b| format!("{b:02x}")).collect();
         let e = Entry { computer: "c1".into(), key, ..Entry::default() };
         let s = |k: &SigningKey, c: &str, n: &[u8]| k.sign(&text(c, n)).to_bytes();
-        assert!(signed(&e, &[1; 32], &s(&k, "c1", &[1; 32])));
-        assert!(!signed(&e, &[2; 32], &s(&k, "c1", &[1; 32])));
-        assert!(!signed(&e, &[1; 32], &s(&k, "c2", &[1; 32])));
-        assert!(!signed(&e, &[1; 32], &s(&SigningKey::from_bytes(&[8; 32]), "c1", &[1; 32])));
-        assert!(!signed(&Entry { key: "zz".into(), ..e }, &[1; 32], &[0; 64]));
+        let (one, two) = (text("c1", &[1; 32]), text("c1", &[2; 32]));
+        assert!(signed(&e, &one, &s(&k, "c1", &[1; 32])));
+        assert!(!signed(&e, &two, &s(&k, "c1", &[1; 32])));
+        assert!(!signed(&e, &one, &s(&k, "c2", &[1; 32])));
+        assert!(!signed(&e, &one, &s(&SigningKey::from_bytes(&[8; 32]), "c1", &[1; 32])));
+        assert!(!signed(&e, &text_for("c1", "S-1", &[1; 32]), &s(&k, "c1", &[1; 32])));
+        assert!(!signed(&Entry { key: "zz".into(), ..e }, &one, &[0; 64]));
     }
 
     #[test]
