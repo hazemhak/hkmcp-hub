@@ -1,6 +1,6 @@
 # Tasks
 
-Only what was really run is listed as tested. Last update: 2027-01-01, version 0.15.0.
+Only what was really run is listed as tested. Last update: 2027-01-02, version 0.17.0.
 
 ## Done
 
@@ -25,11 +25,11 @@ Only what was really run is listed as tested. Last update: 2027-01-01, version 0
 
 | What | How | Result |
 |---|---|---|
-| Rust tests | 141 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 8 for device access and Synology, 4 for ESXi, 8 gateway, 10 security, 8 operations, 6 marketplace, 3 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
+| Rust tests | 146 unit tests, 5 for the agent's protocol, 5 for Tailscale and Cloudflare Tunnel, 8 for device access and Synology, 4 for ESXi, 8 gateway, 10 security, 1 for Remote Desktop, 8 operations, 6 marketplace, 3 library. Version 0.1.0 on GitHub also on Windows Server 2022 and ARM64 | Pass |
 | Real servers | npm and PyPI packages through the hub; install, upgrade and rollback of an npm package | Pass |
 | Official registry | Full download, 108,708 entries in 115 s | Pass |
 | Docker catalog | Live download, 313 entries | Pass |
-| Dashboard | 37 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
+| Dashboard | 42 browser tests in Chrome; pictures in light, dark, English, Arabic and phone size looked at | Pass |
 | Services Library | Login, pasted address, renewal and refusals against a mock provider, with and without an own client ID and secret. Several servers behind one login, and changing which. An account that the provider refuses with status 403 and an ordinary answer, as Google does. Real providers up to the login page: Notion and Linear accepted the hub, and the hub built Google's login address for one and for several services with a made-up client. For the 33 services added after 0.2.0, and for those marked "may refuse" before, the provider's own OAuth document offers registration. Of the 136 added in 0.5.0, 129 offer registration in that document, and Mailchimp in its guide (its address was not reached). The other six take the hub's public description instead, which needs a public https address and was not tried | Pass |
 | Signed updates | `tests/update.sh`: good update, changed file, wrong version, older version, broken update that changed the database | Pass |
 | Updates of the installed package | `tests/update.sh --service`: Ubuntu 24.04 with systemd in a container and a stand-in for a private GitHub repository. Token needed, update from the dashboard, changed file refused by the root side, broken update undone, package removed | Pass |
@@ -107,6 +107,14 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 | Dashboard | 3 tests in Chrome, and every page and dialog looked at in English, Arabic, light, dark and phone size | Pass |
 | Speed | [docs/PERFORMANCE.md](docs/PERFORMANCE.md#devices-esxi-and-synology) | Measured |
 
+**Remote Desktop in the Windows Manager**
+
+| What | How | Result |
+|---|---|---|
+| Windows itself | Windows Server 2022 on GitHub, with an account made for the test, through the computer's own SSH server: Remote Desktop turned on by the hub, a wrong password refused, first sign-in, a text of 400 letters in German and Arabic with an emoji typed into Notepad, the clipboard both ways, the menu of the right mouse button, a new size without a new sign-in, sound, a second window that takes over and finds Notepad as it was, signing out. Pictures of it looked at | Pass |
+| The hub's side | FreeRDP's server on Linux, AMD64 and ARM64: off at first, only administrators, other pages refused, no password, wrong password, nothing listening, picture, mouse, keys, turned off while open, no password in the log | Pass |
+| Dashboard | In Chrome with FreeRDP's server: setting up, asking for the password, mouse, keys, keys that stay pressed are let go, Ctrl+V sends the text first. On a phone, in Arabic and dark: two fingers zoom, one moves, a tap clicks, the phone's keyboard types | Pass |
+
 **Chat and voice of the agent, without a hub**
 
 | What | How | Result |
@@ -124,6 +132,9 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 - **Signatures (GPG) of installation images.** The hub only compares the SHA-256 from the maker's site
 - **Windows 11 as a virtual machine.** Not offered, because a standalone host has no virtual TPM
 - **ChatGPT, Claude and Hermes with the new tools.** The tests use the official MCP library
+
+- **Remote Desktop to Windows 10 and 11**, to computers at home, and with Microsoft, work or domain accounts. Only a local account on Windows Server 2022 was used
+- **Remote Desktop on a real phone**, in Firefox and Safari, the touchpad mode and its dragging, and how sound and films feel over a slow connection. Sound arrived from Windows, but nobody listened to it in a browser
 
 - **The chat with real accounts**: OpenAI, a ChatGPT subscription, Gemini, Ollama and LM Studio. Only stand-ins were used
 - **Talking with a real microphone and loudspeaker**, and Arabic speech
@@ -164,6 +175,7 @@ written for these tests. It offers the functions that a real NAS with DSM 7.2 li
 
 ## Open
 
+- [ ] Use Remote Desktop with your own Windows 10 and 11 computers, and from your phone
 - [ ] Open the screen of a machine on a real ESXi host. So far only a stand-in gave out the ticket, with its own small VNC server and with the one of QEMU
 - [ ] Try the ESXi and Synology services on real devices, first with *Monitoring*
 - [ ] Try an update from one signed release to the next

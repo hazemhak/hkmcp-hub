@@ -5,6 +5,7 @@
 mod access;
 mod account;
 mod computer;
+mod desktop;
 mod devices;
 mod groups;
 pub(crate) mod library;
@@ -253,6 +254,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     computer::routes(&mut a);
     devices::routes(&mut a);
     terminal::routes(&mut a);
+    desktop::routes(&mut a);
     screens::routes(&mut a);
     access::routes(&mut a);
     system::routes(&mut a);

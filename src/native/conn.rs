@@ -14,10 +14,12 @@ use serde::Serialize;
 use serde_json::json;
 use std::{
     borrow::Cow,
+    pin::Pin,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering},
     },
+    task::{Context, Poll},
     time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
@@ -405,6 +407,44 @@ impl Link {
             r = tokio::time::timeout(Duration::from_secs(10), self.handle.channel_open_session()) => r.unwrap_or(Err(russh::Error::ConnectionTimeout)),
             () = self.lost.cancelled() => Err(russh::Error::Disconnect),
         }
+    }
+}
+
+impl Link {
+    /// A connection to a port on the server itself, which ends together with this one.
+    pub async fn tunnel(self, port: u16) -> Result<Tunnel, Fail> {
+        use russh::ChannelOpenFailure as Why;
+        let c = tokio::time::timeout(Duration::from_secs(15), self.handle.channel_open_direct_tcpip("127.0.0.1", port.into(), "127.0.0.1", 0)).await;
+        match c {
+            Ok(Ok(c)) => Ok(Tunnel { stream: c.into_stream(), _link: self }),
+            Ok(Err(russh::Error::ChannelOpenFailure(Why::AdministrativelyProhibited))) => Err(Fail::new(
+                "no_forwarding",
+                "The SSH server of this computer does not pass connections on. Set \"AllowTcpForwarding yes\" in C:\\ProgramData\\ssh\\sshd_config there, then restart the service sshd.",
+            )),
+            Ok(Err(russh::Error::ChannelOpenFailure(_))) | Err(_) => Err(super::desktop::nothing(port)),
+            Ok(Err(_)) => Err(Fail::new("closed", "The SSH connection to the computer was lost.")),
+        }
+    }
+}
+/// A forwarded connection, with the SSH connection that carries it.
+pub struct Tunnel {
+    stream: russh::ChannelStream<client::Msg>,
+    _link: Link,
+}
+impl tokio::io::AsyncRead for Tunnel {
+    fn poll_read(mut self: Pin<&mut Self>, c: &mut Context<'_>, b: &mut tokio::io::ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(c, b)
+    }
+}
+impl tokio::io::AsyncWrite for Tunnel {
+    fn poll_write(mut self: Pin<&mut Self>, c: &mut Context<'_>, b: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(c, b)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, c: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(c)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, c: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(c)
     }
 }
 

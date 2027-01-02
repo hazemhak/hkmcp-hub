@@ -2,6 +2,8 @@
 //! What changes the computer uses a program, a task and a folder of its own, and only runs on GitHub's throwaway machines.
 #![cfg(windows)]
 mod common;
+#[path = "common/desk.rs"]
+mod desk;
 use common::*;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -207,6 +209,164 @@ async fn over_ssh() {
     everything(&hub, &id).await;
 
     older(&hub, t).await;
+}
+
+/// The desktop of an account that was made for this test, with HKMCP_TEST_RDP_PASSWORD. The computer signs in to itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn remote_desktop() {
+    use desk::*;
+    let (Ok(key), Ok(password)) = (std::env::var("HKMCP_TEST_WINSSH_KEY"), std::env::var("HKMCP_TEST_RDP_PASSWORD")) else {
+        eprintln!("skipped: HKMCP_TEST_WINSSH_KEY and HKMCP_TEST_RDP_PASSWORD are not set");
+        return;
+    };
+    const ACCOUNT: &str = "hkmcp-desk";
+    let hub = TestHub::new().await;
+    hub.settings(|s| s["logs"]["level"] = json!("debug")).await;
+    hub.admin.post("/servers/native-windows/enabled", json!({"enabled": true})).await;
+    let mut t = json!({"manager": "windows", "name": "desk", "host": "127.0.0.1", "username": std::env::var("USERNAME").unwrap(), "auth": "key",
+        "secret": {"key": std::fs::read_to_string(key).unwrap()}});
+    t["host_key"] = hub.admin.call(Method::POST, "/native/test", Some(t.clone())).await.1["error"]["key"].clone();
+    let id = hub.admin.post("/native/targets", t).await["id"].as_str().unwrap().to_string();
+    let path = format!("/native/targets/{id}/desktop");
+
+    let v = hub.admin.post(&format!("{path}/state"), json!({})).await;
+    println!("before: {v}");
+    let v = hub.admin.post(&format!("{path}/state"), json!({"turn_on": true})).await;
+    println!("after: {v}");
+    assert!(v["supported"] == true && v["on"] == true && v["listens"] == true, "{v}");
+    let port = v["port"].clone();
+    let save = async |password: &str| {
+        let b = json!({"enabled": true, "port": port, "username": ACCOUNT, "password": password});
+        assert_eq!(hub.admin.call(Method::PUT, &path, Some(b)).await.0, 200);
+    };
+    let (cookie, csrf) = session(&hub.admin, PASSWORD).await;
+    let open = async |more| Desk::open(&hub.admin, &cookie, &id, &csrf, more).await;
+    save("not the password").await;
+    let mut d = open(json!({})).await;
+    assert!(d.until(60, |d| d.over.is_object()).await);
+    assert_eq!(d.over["code"], "auth_failed", "{}", d.over);
+    save(&password).await;
+
+    let began = Instant::now();
+    let mut d = open(json!({"width": 1280, "height": 800, "sound": true})).await;
+    let came = d.until(60, |d| d.over.is_object() || d.whole()).await;
+    assert!(came && d.over.is_null(), "{} after {} pictures", d.over, d.pictures);
+    assert_eq!((d.width, d.height), (1280, 800));
+    println!("SPEED whole screen after {} ms, {} bytes", began.elapsed().as_millis(), d.bytes);
+    // The first sign-in of an account makes its folders, which takes a while.
+    let running = async |name: &str| {
+        let c = format!(
+            "@(Get-CimInstance Win32_Process -Filter \"Name='{name}'\" | Where-Object {{ (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User -eq '{ACCOUNT}' }}).Count"
+        );
+        run(&hub, "windows_powershell", &id, json!({"command": c, "timeout_secs": 30})).await["stdout"].as_str().unwrap().trim().parse::<u32>().unwrap() > 0
+    };
+    let mut up = false;
+    for _ in 0..60 {
+        d.until(3, |_| false).await;
+        up = running("explorer.exe").await;
+        if up {
+            break;
+        }
+    }
+    d.keep("windows-signed-in");
+    assert!(up, "nobody is signed in: {}", d.over);
+    d.until(20, |_| false).await;
+    d.keep("windows-desktop");
+
+    // One run on GitHub takes long, so it goes on after a problem and names all of them at the end.
+    let mut wrong: Vec<String> = vec![];
+    let mut check = |ok: bool, what: String| {
+        if !ok {
+            println!("WRONG {what}");
+            wrong.push(what);
+        }
+    };
+    // Keys, letters of any language, and the clipboard both ways.
+    let mut there = false;
+    for _ in 0..4 {
+        d.press(&["MetaLeft", "KeyR"]).await;
+        d.until(3, |_| false).await;
+        d.send(json!([{"k": "text", "text": "notepad\n"}])).await;
+        d.until(6, |_| false).await;
+        there = running("notepad.exe").await;
+        if there {
+            break;
+        }
+    }
+    d.keep("windows-notepad");
+    check(there, format!("Notepad did not start: {}", d.over));
+    let long: String = (0..60).map(|n| format!("word{n} ")).collect();
+    d.send(json!([{"k": "text", "text": format!("Grüße سلام 🙂 {long}")}])).await;
+    d.press(&["ShiftLeft", "KeyA"]).await;
+    d.send(json!([{"k": "clip", "text": "from the\nbrowser"}])).await;
+    d.until(2, |_| false).await;
+    d.press(&["ControlLeft", "KeyV"]).await;
+    d.until(2, |_| false).await;
+    d.press(&["ControlLeft", "KeyA"]).await;
+    d.press(&["ControlLeft", "KeyC"]).await;
+    let text = format!("Grüße سلام 🙂 {long}Afrom the\nbrowser");
+    let copied = d.until(20, |d| d.clips.iter().any(|c| *c == text)).await;
+    d.keep("windows-text");
+    check(copied, format!("copied: {:?}", d.clips));
+    check(d.pointers > 0, "no pointer".into());
+
+    // The mouse: the right button opens a menu, the left one on the empty desktop closes it again.
+    let before = d.rgb.clone();
+    for (button, x, name) in [(2, 640, "windows-menu"), (0, 1200, "windows-menu-closed")] {
+        for down in [true, false] {
+            d.send(json!([{"k": "button", "x": x, "y": 300, "button": button, "down": down}])).await;
+        }
+        d.until(3, |_| false).await;
+        d.keep(name);
+        check(button == 0 || d.rgb != before, "the right button did nothing".into());
+    }
+
+    // A new size, without signing in again.
+    d.send(json!([{"k": "size", "width": 1600, "height": 900, "scale": 125}])).await;
+    let new = d.until(30, |d| d.over.is_object() || (d.width, d.height) == (1600, 900) && d.whole()).await;
+    d.until(3, |_| false).await;
+    d.keep("windows-resized");
+    check(new && d.over.is_null(), format!("new size: {} {}x{}", d.over, d.width, d.height));
+
+    d.press(&["MetaLeft", "KeyR"]).await;
+    d.until(2, |_| false).await;
+    d.send(json!([{"k": "text", "text": "powershell -c \"(New-Object Media.SoundPlayer (dir C:\\Windows\\Media\\*.wav)[0].FullName).PlaySync()\"\n"}])).await;
+    let heard = d.until(25, |d| d.sound > 50_000).await;
+    println!("{} bytes of sound", d.sound);
+    d.keep("windows-sound");
+    for l in hub.log().lines().filter(|l| l.contains("sound") || l.contains("ironrdp")).take(40) {
+        println!("LOG {l}");
+    }
+    check(heard, "no sound".into());
+
+    // Somebody else with the same account takes over, and finds the programs as they were.
+    let mut second = open(json!({"width": 1280, "height": 800})).await;
+    d.until(40, |d| d.over.is_object()).await;
+    check(d.over["code"] == "taken", format!("taken over: {}", d.over));
+    assert!(second.until(40, |d| d.over.is_object() || d.whole()).await && second.over.is_null(), "{}", second.over);
+    second.until(3, |_| false).await;
+    second.keep("windows-second");
+    check(running("notepad.exe").await, "Notepad is gone".into());
+    println!("{} pictures, {} photos, {} bytes", d.pictures, d.photos, d.bytes);
+    second.press(&["MetaLeft", "KeyR"]).await;
+    second.until(2, |_| false).await;
+    second.send(json!([{"k": "text", "text": "taskkill /f /im notepad.exe\n"}])).await;
+    second.until(4, |_| false).await;
+    second.keep("windows-before-signing-out");
+    second.press(&["MetaLeft", "KeyR"]).await;
+    second.until(2, |_| false).await;
+    second.send(json!([{"k": "text", "text": "logoff\n"}])).await;
+    if !second.until(20, |d| d.over.is_object()).await {
+        // Windows still works on the first sign-in of the account, and asks. "Sign out anyway" is there.
+        for down in [true, false] {
+            second.send(json!([{"k": "button", "x": 430, "y": 616, "button": 0, "down": down}])).await;
+        }
+        second.until(60, |d| d.over.is_object()).await;
+    }
+    second.keep("windows-signed-out");
+    check(second.over["code"] == "signed_out", format!("signed out: {}", second.over));
+    assert!(!hub.log().contains(&password));
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Files arrive whole, also through a link, for which Windows itself says 0 bytes.

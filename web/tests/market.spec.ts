@@ -21,7 +21,7 @@ test("add a registry, browse it, and install only after approval", async ({ page
   await page.getByLabel("Address", { exact: true }).fill(`http://127.0.0.1:${(registry.address() as AddressInfo).port}`);
   await page.getByLabel("Allow private network addresses").click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByText(/40 entries/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/40 entries/)).toBeVisible();
 
   await page.getByRole("tab", { name: "Browse" }).click();
   await page.getByPlaceholder("Search the catalog").fill("weather 17");

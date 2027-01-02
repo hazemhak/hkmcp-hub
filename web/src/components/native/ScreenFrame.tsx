@@ -284,7 +284,8 @@ export function ScreenFrame({
       >
         {children}
         {status && (
-          <div role="status" dir="auto" className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/70 p-4 text-center text-sm text-white">
+          // What stands here can have fields and buttons of its own, whose keys stay here.
+          <div role="status" dir="auto" onKeyDown={(e) => e.stopPropagation()} onKeyUp={(e) => e.stopPropagation()} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/70 p-4 text-center text-sm text-white">
             <div className="max-w-md space-y-3">{status}</div>
           </div>
         )}

@@ -77,6 +77,26 @@ AI apps do not see it until you turn on **Allow MCP Access**. [Why](MANAGERS.md#
 It starts with **Monitoring**: apps can look, not touch. [What the profiles mean](MANAGERS.md#what-an-ai-app-may-do).
 For *Operator*, fill in the allowed folders, services, applications and scheduled tasks. Empty means none.
 
+## Remote Desktop
+
+The tab **Remote Desktop** of a computer shows its whole desktop, and you use it with mouse, keyboard or touch. Nothing has to be installed on the computer, and its port 3389 does not have to be open: the hub goes there inside its SSH connection.
+
+1. Open the computer, **Remote Desktop**, **Set up Remote Desktop**.
+2. Press **Check the computer**. When Remote Desktop is off there, **Turn on there** turns it on. This needs an SSH account that is an administrator. The firewall of the computer stays as it is.
+3. Choose the Windows account. The account of the SSH connection works when it signs in with a password. Otherwise enter another one: for a Microsoft account its e-mail address and its password. A PIN does not work.
+4. Turn on **Allow Remote Desktop in the hub**, save, and press **Open the desktop**.
+
+Good to know:
+
+- Windows Home does not have this. Windows 10 and 11 Pro, Enterprise and Education and Windows Server do.
+- While you are connected, the computer's own screen shows the sign-in page, and whoever sat there is asked first or is disconnected. Programs keep running. Sign in at the computer, and its screen shows them again. To help somebody while both of you look, use the live view of the [Computer Use Manager](COMPUTER-USE.md) instead.
+- The desktop takes the size of your window. Choose a fixed size at the top if a program needs it.
+- On a phone a finger is the mouse: tap to click, hold for the right button, hold and move to drag, two fingers to scroll or to zoom. The hand button turns the screen into a touchpad. Full screen gives the most room.
+- Ctrl+Alt+Del, the Windows key and others that your browser keeps are under **Extra keys**. In full screen, and when the dashboard uses https, Chrome and Edge pass most of them on by themselves.
+- Text goes through the clipboard both ways. Ctrl+V works everywhere. What you copy on the computer arrives by itself when the dashboard uses https; otherwise press **Clipboard**. Pictures and files are not shared, use the **File Manager**.
+- Sound is off until you turn it on at the top.
+- Six desktops can be open at once in the whole hub. Each one costs the hub some processor time while the picture moves.
+
 ## The hub's script and your antivirus
 
 When the hub connects, it puts one PowerShell script on the computer and runs it. The script is plain text with an explanation at the top, so that you
@@ -109,6 +129,18 @@ look for another way when it is blocked. After you remove the computer from the 
 - **PowerShell 7** is used when it is installed, otherwise Windows PowerShell 5.1. *Advanced settings* lets you choose.
 
 ## If it does not work
+
+**Remote Desktop:**
+
+| Message | What helps |
+|---|---|
+| Nothing answers on port 3389 | Remote Desktop is off there: **Settings**, **Check the computer**, **Turn on there** |
+| Windows did not accept the user name or password | Use the password, not the PIN. For a Microsoft account, enter the e-mail address. If you never typed this password at the computer, sign in there with it once |
+| This account may not use Remote Desktop | Add it to the group *Remote Desktop Users* on the computer |
+| Somebody else connected with this account | Windows allows one connection for each account. **Connect again** takes it back |
+| The connection is never there behind a proxy | The proxy must pass WebSockets on |
+
+**Everything else:**
 
 | Message | Try |
 |---|---|

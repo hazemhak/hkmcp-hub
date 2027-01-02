@@ -1,8 +1,11 @@
 # Changes
 
-## Not released yet
+## 0.17.0
 
+- **Remote Desktop in the Windows Manager.** See the whole Windows desktop of a computer in the dashboard and use it with mouse, keyboard, touch, clipboard and sound, on a computer or a phone. It runs inside the SSH connection, so the port of Remote Desktop can stay closed in the firewall. Off for each computer until an administrator turns it on, only for administrators, and not for AI apps. Windows Home cannot be reached this way. See [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md#remote-desktop)
 - **Screens of virtual machines.** See and control the screen of a machine on an ESXi host in the dashboard, with mouse, touch and keyboard, on a computer or a phone. It is VMware's own console, so it also works during an installation or without a network. Off for each host until an administrator allows it, only for administrators, and not for AI apps. See [docs/ESXI.md](docs/ESXI.md#the-screen-of-a-machine). **Only tried with a stand-in for the host, not with a real one**
+- Only the hub changed. The agent on your computers stays at 0.16.0
+- What was tested, and what was not, is in [TASKS.md](TASKS.md). Remote Desktop was tried with Windows Server 2022, not with Windows 10 or 11, Microsoft accounts or a real phone
 
 ## 0.16.0
 
