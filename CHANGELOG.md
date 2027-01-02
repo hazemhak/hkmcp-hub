@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- **Screens of virtual machines.** See and control the screen of a machine on an ESXi host in the dashboard, with mouse, touch and keyboard, on a computer or a phone. It is VMware's own console, so it also works during an installation or without a network. Off for each host until an administrator allows it, only for administrators, and not for AI apps. See [docs/ESXI.md](docs/ESXI.md#the-screen-of-a-machine). **Only tried with a stand-in for the host, not with a real one**
+
 ## 0.16.0
 
 - **Sign-in from the hub.** The hub can sign an account in on a Windows computer while nobody is signed in, also after a restart, and with any account of the computer that you add. The computer then shows **Nobody is signed in** with a button, and AI apps use `computer_control` with the action `sign_in`. The passwords are entered once at the computer and stay there, encrypted. Off until you turn it on in the hub and at the computer; apps ask you each time, and the computer locks again after the work. How to set it up: [docs/COMPUTER-USE.md](docs/COMPUTER-USE.md#sign-in-from-the-hub). What it means: [SECURITY.md](SECURITY.md#sign-in-from-the-hub)

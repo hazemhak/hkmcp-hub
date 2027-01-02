@@ -21,6 +21,7 @@ import { EventViewer, Logs } from "./events";
 import { FileManager } from "./files";
 import { FullControl, FullControlBadge } from "./full-control";
 import { HostKey } from "./host-key";
+import { ScreensRow } from "./screens-row";
 import { Processes, Services } from "./manage";
 import { RowMenu, useActs, Work } from "./ops";
 import { PermissionsDialog } from "./permissions";
@@ -119,6 +120,11 @@ function About({ target: x }: { target: Target }) {
       {can("admin") && (
         <Card className="px-4 py-1">
           <AccessRow value={x.mcp_enabled} disabled={access.busy} onChange={(on) => void access.set([x], on)} />
+        </Card>
+      )}
+      {can("admin") && x.manager === "esxi" && (
+        <Card className="px-4 py-1">
+          <ScreensRow target={x} />
         </Card>
       )}
       {can("admin") && x.manager === "ssh" && (

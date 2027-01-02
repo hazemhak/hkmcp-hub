@@ -43,6 +43,10 @@ name = "mock-nas"
 path = "tests/support/mock_nas.rs"
 
 [[example]]
+name = "mock-esxi"
+path = "tests/support/mock_esxi.rs"
+
+[[example]]
 name = "installer-media"
 path = "tests/support/installer_media.rs"
 required-features = ["test-tools"]
@@ -50,7 +54,7 @@ required-features = ["test-tools"]
 [features]
 default = []
 # Builds the mock MCP server. Never shipped in releases.
-test-tools = ["dep:tokio-tungstenite"]
+test-tools = []
 
 [dependencies]
 age = "0.13"
@@ -106,7 +110,7 @@ thiserror = "2"
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["sync", "io-util"] }
-tokio-tungstenite = { version = "0.29", optional = true }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7", features = ["rt", "io"] }
 totp-rs = "6"
 tower = { version = "0.5", features = ["util"] }

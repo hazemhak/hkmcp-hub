@@ -4,6 +4,7 @@ pub mod xml;
 
 mod answers;
 mod backup;
+pub mod console;
 mod deploy;
 mod disks;
 mod host;

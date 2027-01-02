@@ -90,7 +90,7 @@ pub fn routes(a: &mut Api) {
 
 type Reply = ApiResult<Response>;
 
-fn said(e: crate::error::anyhow_lite::Error) -> ApiError {
+pub(super) fn said(e: crate::error::anyhow_lite::Error) -> ApiError {
     ApiError::bad(e.to_string())
 }
 fn native(c: &Ctx) -> &Arc<Native> {
@@ -207,11 +207,11 @@ async fn list(c: Ctx, Query(q): Query<Which>) -> ApiResult<Json<Value>> {
     let all = all.iter().filter(|(t, _)| q.manager.is_none_or(|m| m == t.manager));
     Ok(Json(json!(all.filter_map(|(t, _)| Some(view(&c, t, more.iter().find(|m| m.id == t.id)?))).collect::<Vec<_>>())))
 }
-async fn find(c: &Ctx, id: &str) -> ApiResult<Target> {
+pub(super) async fn find(c: &Ctx, id: &str) -> ApiResult<Target> {
     let all = native(c).load_targets().await?;
     all.into_iter().map(|x| x.0).find(|t| t.id == id).ok_or_else(|| ApiError::not_found("Server"))
 }
-async fn shown(c: &Ctx, id: &str) -> ApiResult<Value> {
+pub(super) async fn shown(c: &Ctx, id: &str) -> ApiResult<Value> {
     let t = find(c, id).await?;
     let more: Vec<More> = sqlx::query_as(MORE).fetch_all(&c.hub.db).await?;
     let m = more.iter().find(|m| m.id == id).ok_or_else(|| ApiError::not_found("Server"))?;
@@ -487,6 +487,7 @@ async fn create(c: Ctx, Body(b): Body<SaveTarget>) -> Reply {
     let mut t = b.target(&crypto::new_id());
     t.credential_id = b.credential_id.clone();
     t.config.full_control = false;
+    t.config.screens = false;
     write(&c, &mut t, b, true).await?;
     Ok(audited(format!("{}: {}{}", t.manager.as_str(), t.name, if t.mcp { ", AI access on" } else { "" }), shown(&c, &t.id).await?))
 }
@@ -509,7 +510,9 @@ async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<SaveTarget>) -> Re
     };
     t.credential_id = b.credential_id.clone().or(old.credential_id.filter(|_| old.auth == b.auth));
     // Has its own request with its own warning. Another machine or account is not the one that was given away.
-    t.config.full_control = old.config.full_control && (&old.host, old.port, &old.username) == (&t.host, t.port, &t.username);
+    let same = (&old.host, old.port, &old.username) == (&t.host, t.port, &t.username);
+    t.config.full_control = old.config.full_control && same;
+    t.config.screens = old.config.screens && same;
     write(&c, &mut t, b, false).await?;
     if !access.is_empty() {
         c.hub.gateway.notify_clients();
@@ -561,7 +564,7 @@ async fn store_copy(c: &Ctx, t: &Target) -> ApiResult<()> {
 async fn duplicate(c: Ctx, Path(id): Path<String>) -> Reply {
     let old = find(&c, &id).await?;
     // Off until someone enters a credential. A local or agent sign-in has none to enter, but the copy still needs a look.
-    let config = TargetConfig { full_control: false, ..old.config.clone() };
+    let config = TargetConfig { full_control: false, screens: false, ..old.config.clone() };
     let t = Target {
         id: crypto::new_id(),
         name: free_name(&c, old.manager, &old.name).await?,
