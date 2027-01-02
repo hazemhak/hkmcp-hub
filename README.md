@@ -9,7 +9,7 @@ You manage it in a web dashboard, in English or Arabic.
 [**Download the latest release**](https://github.com/hazemhak/hkmcp-hub/releases/latest) ·
 [Install](#install) · [First steps](#first-steps) · [Set up each service](#set-up-each-service) · [Update](#update) · [Help](#help) · [What changed](CHANGELOG.md)
 
-![The Overview page: six servers online, 41 tools, and charts of requests and response times](docs/images/overview.webp)
+![The Overview page: six servers online, 43 tools, and charts of requests and response times](docs/images/overview.webp)
 
 ## What it does
 
@@ -20,27 +20,45 @@ You manage it in a web dashboard, in English or Arabic.
 - **VMware ESXi.** Virtual machines, storage, networks and snapshots of standalone hosts, without vCenter. The screen of each machine opens in the dashboard, also on a phone. New Ubuntu, Debian, Rocky, AlmaLinux and Windows Server machines install themselves from one sentence. Whole machines are backed up to a NAS. [How to start](docs/ESXI.md)
 - **Synology NAS.** Storage and health, files, containers and Compose projects, backups, users, cameras, Drive and downloads. The hub asks each NAS what it can do. [How to start](docs/SYNOLOGY.md)
 - **You decide which devices AI apps see.** Each server, computer, host and NAS has a switch *Allow MCP Access*, off at the start, and one page for all of them. [More](docs/MANAGERS.md#which-devices-ai-apps-may-use)
-- **Computer Use Manager.** AI apps see and use your Windows 10 and 11 computers: programs, mouse, keyboard, Chrome and Edge, a whole task in one call. You set the limits, watch live, take over, and stop everything with Ctrl+Alt+F12. A small program on the computer does the work. [How to start](docs/COMPUTER-USE.md)
+- **Computer Use Manager.** AI apps see and use your Windows 10 and 11 computers: programs, mouse, keyboard, Chrome and Edge, a whole task in one call. You set the limits, watch live, take over, and stop everything with Ctrl+Alt+F12. The hub can also unlock a locked computer or sign an account in after a restart, once you set that up. A small program on the computer does the work, and you can chat or talk with it there, also without the hub. [How to start](docs/COMPUTER-USE.md)
+- **Work over several devices.** One check of all devices, files from any device to any other, and copies of servers and whole virtual machines on a NAS. [More](docs/MANAGERS.md#work-over-several-devices)
 - **Terminals.** Full terminals on your Linux servers, in the browser and as many as you like, for programs such as mc, htop, vim and tmux. Each can keep running when you close the browser. [More](docs/SSH-MANAGER.md#terminal)
 - **Remote Desktop.** The whole desktop of your Windows computers in the browser, also on a phone, without opening a port. [More](docs/WINDOWS-MANAGER.md#remote-desktop)
 - **Tailscale and Cloudflare Tunnel.** Give the hub a secure `https` address without opening a port. With Tailscale Funnel you need no domain. On Ubuntu the dashboard installs and manages both, and shows all your Tailscale devices. On other systems it explains the steps. [How to start](docs/SECURE-ACCESS.md)
-- **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/research`, each with its own tools, users and limits.
+- **Endpoints.** As many addresses as you like, such as `/mcp/home` or `/mcp/research`, each with its own tools, users and limits. For your devices, apps see a short list of grouped tools, the full list, or the ones you tick. [More](docs/MANAGERS.md#compact-full-and-custom-mode)
 - **Security.** Accounts and roles, two-factor sign-in, API keys, OAuth, encrypted credentials, an audit log, and read-only access that only includes tools an administrator confirmed.
 - **Operation.** Runs as a service on Linux, Windows and macOS, or in Docker. Encrypted backups, usage charts, live logs, and network changes that undo themselves if you cannot reach the new address.
 
+### New in the latest versions
+
+| Version | |
+|---|---|
+| 0.17 | Remote Desktop for Windows computers, and the screens of ESXi machines, in the dashboard |
+| 0.16 | Sign-in from the hub on a Windows computer where nobody is signed in, and zoom in the live view |
+| 0.15 | VMware ESXi, Synology NAS, work over several devices, and the switch *Allow MCP Access* for each device |
+| 0.14 | Remote unlock, and chat and voice in the Windows agent |
+
+Everything else is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Screenshots
+
+Version 0.17.0, with example servers and devices.
 
 | Services Library | Marketplace |
 |---|---|
-| ![Services in categories, each with a Connect button](docs/images/library.webp) | ![The server catalog with categories and filters](docs/images/marketplace.webp) |
+| ![Your own devices and online services in categories](docs/images/library.webp) | ![The server catalog with categories and filters](docs/images/marketplace.webp) |
 | **SSH Manager** | **Terminal** |
-| ![One Linux server with its connection, processor, memory and system](docs/images/ssh.webp) | ![The file manager mc in a terminal in the browser](docs/images/terminal.webp) |
-| **Tailscale**, with example devices | **Playground** |
-| ![A list of four devices with address, system and state](docs/images/tailscale.webp) | ![A tool that was run, with its result](docs/images/playground.webp) |
-| **Device Access**, with example devices | |
-| ![A list of devices, each with a switch for AI apps, its state and permissions](docs/images/devices.webp) | |
-| **Connect a client** | **Arabic and dark** |
-| ![Ready-made configuration for Claude Code](docs/images/connect.webp) | ![The Services Library in Arabic with the dark theme](docs/images/arabic.webp) |
+| ![One Linux server with its connection, processor, memory and switches for AI apps](docs/images/ssh.webp) | ![The file manager mc in a terminal in the browser](docs/images/terminal.webp) |
+| **Windows Manager** | **Computer Use Manager** |
+| ![One Windows computer with its connection, processor, memory and system](docs/images/windows.webp) | ![Switches for what AI apps may do on a computer, such as mouse, keyboard and programs](docs/images/computer-use.webp) |
+| **VMware ESXi**, the screen of a machine | **Synology NAS** |
+| ![The console of a virtual machine in the dashboard](docs/images/esxi-screen.webp) | ![A NAS with its load, a warning about a drive, its model and system](docs/images/synology.webp) |
+| **Device Access** | **Tailscale** |
+| ![A list of devices, each with a switch for AI apps, its state and permissions](docs/images/devices.webp) | ![A list of four devices with address, system and state](docs/images/tailscale.webp) |
+| **Playground** | **Connect a client** |
+| ![A tool that was run, with its result](docs/images/playground.webp) | ![Ready-made configuration for Claude Code](docs/images/connect.webp) |
+| **Arabic and dark** | |
+| ![The Services Library in Arabic with the dark theme](docs/images/arabic.webp) | |
 
 <details>
 <summary>On a phone</summary>
@@ -156,8 +174,9 @@ Turn on only what you need. This is what each one needs before it works:
 | [MCP Marketplace and own servers](#mcp-marketplace-and-your-own-servers) | Node.js, uv or Docker on the hub's computer, if the server uses it |
 | [SSH Manager and terminals](#ssh-manager-and-terminals) | An SSH server on the Linux machine or NAS |
 | [Windows Manager](#windows-manager) | OpenSSH Server on the Windows computer |
-| [VMware ESXi](docs/ESXI.md) | An account on the host. Not the free licence, if apps should change something |
-| [Synology NAS](docs/SYNOLOGY.md) | An account in DSM, in the group *administrators* for everything but files |
+| [Remote Desktop](#remote-desktop) | The computer in the Windows Manager, and Windows Pro, Enterprise, Education or Server. Not Home |
+| [VMware ESXi](#vmware-esxi) | An account on the host. Not the free licence, if apps should change something |
+| [Synology NAS](#synology-nas) | An account in DSM, in the group *administrators* for everything but files |
 | [Computer Use Manager](#computer-use-manager) | An `https` address for the hub, and the agent on a Windows 10 or 11 computer |
 | [Tailscale](#tailscale) | A free Tailscale account |
 | [Cloudflare Tunnel](#cloudflare-tunnel) | A domain that uses Cloudflare |
@@ -285,6 +304,45 @@ Use an administrator account if the hub should change services, updates or softw
 
 **The hub's own computer**, when the hub runs on Windows, needs no OpenSSH: choose the connection type *This computer, where the hub runs*.
 More: [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md).
+
+### Remote Desktop
+
+The whole desktop of a Windows computer in the browser, also on a phone. Only administrators of the hub have it, and AI apps do not.
+The computer must be in the [Windows Manager](#windows-manager) first. Its port 3389 can stay closed.
+
+1. Open the computer in **Windows Manager**, its tab **Remote Desktop**, and press **Set up Remote Desktop**.
+2. Press **Check the computer**. If Remote Desktop is off there, press **Turn on there**. This needs an SSH account that is an administrator.
+3. Choose the Windows account. For a Microsoft account enter its e-mail address and its password. A PIN does not work.
+4. Turn on **Allow Remote Desktop in the hub**, press **Save**, then **Open the desktop**.
+
+While you are connected, the computer's own screen shows the sign-in page. More: [docs/WINDOWS-MANAGER.md](docs/WINDOWS-MANAGER.md#remote-desktop).
+
+### VMware ESXi
+
+For standalone hosts, made for ESXi 6.7. Nothing is installed on the host, and SSH can stay off.
+
+1. On the host's web page make an account for the hub: **Host**, **Manage**, **Security & users**, **Users**, **Add user**. Then give it a role in **Host**,
+   **Actions**, **Permissions**: *Read-only* to look, *Administrator* for changes and installations.
+2. In the hub open **Services Library** and press **Add Service** at **VMware ESXi**.
+3. Enter the address, the account and the password. The port is 443. Press **Test and detect system**.
+4. Compare the fingerprint of the certificate with the one on the host's screen (*View support information*), tick the box and press **Trust this certificate**. Then **Save and Connect**.
+5. If AI apps should use it, turn on **Allow MCP Access**, and choose what they may do with **Permissions**. At first they can only look.
+6. To see and use the screens of its machines, turn on **Screens of the virtual machines** on the host's page. Then choose **Screen** in the menu of a machine.
+
+With the free licence the host only allows looking. New machines, backups, limits: [docs/ESXI.md](docs/ESXI.md).
+
+### Synology NAS
+
+For DSM 7 and 6.2. No package and no SSH is needed.
+
+1. In DSM make an account for the hub: **Control Panel**, **User & Group**, **Create**. Put it in the group *administrators*, unless files are enough.
+2. In the hub open **Services Library** and press **Add Service** at **Synology NAS**.
+3. Enter the address, the account and the password. The port is 5001. Press **Test and detect system**.
+4. If the hub shows a fingerprint, compare it with the one of the certificate in your browser, tick the box and press **Trust this certificate**. Then **Save and Connect**.
+5. If the account uses 2-factor authentication, enter one code of the authenticator app.
+6. If AI apps should use it, turn on **Allow MCP Access**, and choose what they may do with **Permissions**. At first they can only look.
+
+What works and what does not: [docs/SYNOLOGY.md](docs/SYNOLOGY.md).
 
 ### Computer Use Manager
 
@@ -448,6 +506,8 @@ More answers are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Still stuck? Open 
 ## Good to know
 
 - An MCP server you install is software you trust. Read [SECURITY.md](SECURITY.md) for what the hub protects and what it does not.
+- VMware ESXi and Synology NAS were tested with simulators, not with real devices, and Remote Desktop with Windows Server 2022, not with Windows 10 or 11.
+  Start with permissions that only look. [TASKS.md](TASKS.md#tested) lists what was tested.
 - The entries in the Services Library were checked against the providers' public information. Not every login was tried
   with a real account, and a provider can still refuse the hub. The library marks the ones where that is likely.
 
