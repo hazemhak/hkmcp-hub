@@ -100,11 +100,12 @@ enter it in the dashboard as the update address, ending in `/latest.json`.
 
 ## GitHub Actions
 
-- `ci.yml` runs all checks on Linux, Linux ARM, Windows and macOS.
+- `ci.yml` runs all checks on Linux, Linux ARM and Windows. The Mac is left out for now.
 - `agent.yml` builds the agent, makes its files, and tests both on Windows Server 2022 and 2025 and on Windows 11 for ARM, where the program runs in emulation. GitHub has no Windows 10, and no Windows 11 for Intel and AMD processors, so `agent/virtual/run.sh` installs Microsoft's evaluations of both in virtual machines and runs the same tests there. Releases do not wait for those two. `release.yml` starts it first.
 - `release.yml` with *systems* set to `ubuntu` builds, tests and releases only the two `.deb` packages. The links for other systems in README.md
   and INSTALLATION.md must then name the last release that has their files, because `releases/latest` no longer does. The next release for
   every system needs them back at `releases/latest`.
+- `release.yml` without *tests* and with *systems* set to `ubuntu` is the fast way: nothing is tested, and the agent is taken from the last release when it did not change. The Mac files are only tested with *test_mac*.
 - `release.yml` is started by hand. It builds everything and tests the installers on real Linux, Windows
   and macOS machines. With *draft_release* it then makes a **draft** release with the files for every system, for the version in
   `Cargo.toml`. Publishing the draft on GitHub creates the version tag. The Docker image is only pushed when you choose

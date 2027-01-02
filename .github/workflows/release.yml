@@ -9,6 +9,14 @@ on:
         type: choice
         options: [all, ubuntu]
         default: all
+      tests:
+        description: Test the files. Without it, "ubuntu" also takes the computer use agent of the last release, when that did not change
+        type: boolean
+        default: true
+      test_mac:
+        description: Test the Mac files too
+        type: boolean
+        default: false
       draft_release:
         description: Make a draft release with the files for every system
         type: boolean
@@ -56,9 +64,39 @@ jobs:
   # The hub contains the files of the computer use agent, so they come first.
   agent:
     needs: signing-key
+    if: inputs.tests || inputs.systems == 'all'
     uses: ./.github/workflows/agent.yml
     with: { sign: true }
     secrets: inherit
+  # The same agent is not built again. Its files come from the last release, and only the signature is made anew.
+  agent-again:
+    needs: signing-key
+    if: ${{ !inputs.tests && inputs.systems == 'ubuntu' }}
+    runs-on: ubuntu-24.04
+    env:
+      MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+      MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: |
+          last="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          git diff --quiet "$last" -- agent protocol packaging/agent.sh ||
+            { echo "::error::The agent changed since $last. Start this with tests, which builds it."; exit 1; }
+          mkdir -p agent-dist
+          gh release download "$last" --dir agent-dist --pattern 'HKCUA*' --pattern SHA256SUMS.txt
+          cd agent-dist && sha256sum -c SHA256SUMS.txt
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' ../agent/Cargo.toml | head -1)"
+          echo "$version" >version.txt
+          [ -n "$MINISIGN_KEY" ] || exit 0
+          sudo apt-get update && sudo apt-get install -y minisign
+          ../scripts/signing-key-file.sh "$RUNNER_TEMP/key"
+          printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$RUNNER_TEMP/key" -m HKCUA.exe -t "HKCUA $version" >/dev/null
+          rm "$RUNNER_TEMP/key"
+          minisign -V -P "$HKMCP_UPDATE_PUBKEY" -m HKCUA.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: agent, path: agent-dist }
   windows-program:
     needs: agent
     if: inputs.systems == 'all'
@@ -100,7 +138,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: macos-program, path: dist/HKMCP-Hub-macOS }
   build:
-    needs: [agent, windows-program, macos-program]
+    needs: [agent, agent-again, windows-program, macos-program]
     # Skipped jobs must not skip the ones after them.
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
@@ -134,7 +172,7 @@ jobs:
         with: { name: files, path: dist }
   windows:
     needs: build
-    if: ${{ inputs.systems == 'all' && !failure() && !cancelled() }}
+    if: ${{ inputs.tests && inputs.systems == 'all' && !failure() && !cancelled() }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
@@ -145,7 +183,7 @@ jobs:
         run: ./packaging/windows/test-install.ps1
   linux:
     needs: build
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ inputs.tests && !failure() && !cancelled() }}
     strategy:
       matrix:
         include:
@@ -161,7 +199,7 @@ jobs:
       - run: chmod +x dist/*.sh && sudo ./packaging/test-install.sh dist ${{ matrix.name }}
   macos:
     needs: build
-    if: ${{ inputs.systems == 'all' && !failure() && !cancelled() }}
+    if: ${{ inputs.test_mac && inputs.systems == 'all' && !failure() && !cancelled() }}
     runs-on: macos-15-intel
     steps: &macos-test
       - uses: actions/checkout@v5
@@ -172,12 +210,12 @@ jobs:
   # Look at its result before you publish. Without one, the Apple chip version is untested.
   macos-apple-chip:
     needs: build
-    if: ${{ inputs.systems == 'all' && !failure() && !cancelled() }}
+    if: ${{ inputs.test_mac && inputs.systems == 'all' && !failure() && !cancelled() }}
     runs-on: macos-26
     steps: *macos-test
   draft:
     if: ${{ inputs.draft_release && !failure() && !cancelled() }}
-    needs: [windows, linux, macos]
+    needs: [build, windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

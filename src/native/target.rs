@@ -210,8 +210,8 @@ impl Target {
         if self.manager != Manager::Ssh && c.elevation != Elevation::None {
             bail!("sudo is only for the SSH Manager");
         }
-        if self.manager != Manager::Ssh && c.full_control {
-            bail!("Full control is only for the SSH Manager");
+        if !self.manager.can_be_given_away() && c.full_control {
+            bail!("Full control is only for the SSH Manager and the Windows Manager");
         }
         if self.manager != Manager::Esxi && c.screens {
             bail!("Screens of virtual machines are only for ESXi");

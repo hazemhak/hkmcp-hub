@@ -510,7 +510,7 @@ async fn update(c: Ctx, Path(id): Path<String>, Body(b): Body<SaveTarget>) -> Re
     };
     t.credential_id = b.credential_id.clone().or(old.credential_id.filter(|_| old.auth == b.auth));
     // Has its own request with its own warning. Another machine or account is not the one that was given away.
-    let same = (&old.host, old.port, &old.username) == (&t.host, t.port, &t.username);
+    let same = (old.local, &old.host, old.port, &old.username) == (t.local, &t.host, t.port, &t.username);
     t.config.full_control = old.config.full_control && same;
     t.config.screens = old.config.screens && same;
     write(&c, &mut t, b, false).await?;
@@ -671,7 +671,7 @@ struct FullControl {
     /// The administrator has read what this allows. Needed to turn it on.
     #[serde(default)]
     understood: bool,
-    /// How the hub becomes root there. Leave it out to keep what is set.
+    /// How the hub becomes root there, on an SSH server. Leave it out to keep what is set.
     #[serde(default)]
     elevation: Option<crate::native::Elevation>,
 }
